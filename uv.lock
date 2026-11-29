@@ -731,8 +731,8 @@ dev = [
 requires-dist = [
     { name = "django", specifier = ">=5.2" },
     { name = "django-allauth", marker = "extra == 'personal-data'", specifier = ">=65.19,<66" },
-    { name = "django-flex-menus", specifier = ">=0.4.5" },
-    { name = "django-mvp", specifier = ">=0.34.0" },
+    { name = "django-flex-menus", specifier = ">=0.4.5,<0.5" },
+    { name = "django-mvp", specifier = ">=0.34.0,<0.35" },
     { name = "markdown", specifier = ">=3.7" },
     { name = "nh3", specifier = ">=0.2" },
 ]
