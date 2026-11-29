@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.6.0] - 2026-11-29
+
 ### Changed
 
 - Requires django-mvp 0.41, up from 0.34, and below 0.42, and django-flex-menus below 0.5. The pages are drawn with django-mvp's `<c-card>` and its header, body and footer parts, as `<c-mvp.card>` is gone. A project upgrading adds `"mvp_layout"` to `INSTALLED_APPS`, below `"daisy_cotton"`, as django-mvp 0.41 asks. A project that overrides one of this package's templates and copied a `<c-mvp.card>` from it must change it the same way.
