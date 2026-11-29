@@ -115,7 +115,11 @@ ACCOUNT_MIDDLEWARE = "allauth.account.middleware.AccountMiddleware"
 def personal_data_messages(**overrides):
     """This check's messages, with the given settings overridden."""
     with override_settings(**overrides):
-        return [message for message in run_checks(databases=[]) if message.id in PERSONAL_DATA]
+        return [
+            message
+            for message in run_checks(databases=[])
+            if message.id in PERSONAL_DATA
+        ]
 
 
 def declared(*paths, **overrides):
@@ -152,7 +156,11 @@ class TestPersonalDataCheck:
     def test_a_bad_path_is_reported_with_the_routes_loaded(self, declare):
         declare("tests.kinds.Nothing")
 
-        ids = [message.id for message in run_checks(databases=[]) if message.id in PERSONAL_DATA]
+        ids = [
+            message.id
+            for message in run_checks(databases=[])
+            if message.id in PERSONAL_DATA
+        ]
 
         assert ids == ["mvp_compliance.E006"]
 
