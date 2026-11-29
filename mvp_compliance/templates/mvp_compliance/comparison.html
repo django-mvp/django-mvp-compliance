@@ -52,7 +52,7 @@
 {% endblock page.actions %}
 {% block page.content %}
   {% with older=comparison.older newer=comparison.newer %}
-    <c-mvp.card tight>
+    <c-card only><c-card.body tight>
       <ul class="list">
         <li class="list-row items-center">
           <div class="list-col-grow min-w-0">
@@ -81,7 +81,7 @@
           <a class="link text-sm" href="{% url 'mvp_compliance:document' document.slug %}?version={{ newer.number }}">{% blocktranslate with number=newer.number %}Read v{{ number }}{% endblocktranslate %}</a>
         </li>
       </ul>
-    </c-mvp.card>
+    </c-card.body></c-card>
     {% if comparison.same %}
       <c-alert variant="info" icon="info" data-comparison-same>
         <span>{% if older.pk == newer.pk %}{% translate "You are comparing a version with itself, so there is nothing to mark." %}{% else %}{% blocktranslate with older=older.number newer=newer.number %}v{{ older }} and v{{ newer }} have the same wording.{% endblocktranslate %}{% endif %}</span>

@@ -9,7 +9,7 @@
     {% endif %}
     <c-mvp.page.title :title="page.title_args.title" :lead="page.title_args.lead" />
     <div id="personal-data" class="flex flex-col gap-4 max-w-3xl">
-      <c-mvp.card title="{% translate "Download a copy" %}">
+      <c-card only><c-card.header title="{% translate "Download a copy" %}" /><c-card.body>
         <p class="max-w-prose">
           {% translate "The copy is a single .zip file. Inside it is a page you can open in any web browser, the same records in a JSON file for use in other software, and the files you uploaded." %}
         </p>
@@ -19,7 +19,7 @@
             <c-button type="submit" variant="primary" icon="download" text="{% translate "Download a copy" %}" />
           </div>
         </form>
-      </c-mvp.card>
+      </c-card.body></c-card>
     </div>
   </c-mvp.page>
 {% endblock account.content %}

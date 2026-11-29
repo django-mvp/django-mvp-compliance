@@ -379,7 +379,9 @@ class TestDocumentView:
             version_address(document, current.number)
         ).content.decode()
 
-        assert without_param == with_param
+        # The shell's sign-in link carries the address it was opened from, so the
+        # only difference between the pages is that address.
+        assert without_param == with_param.replace(f"%3Fversion%3D{current.number}", "")
 
     def test_a_later_publication_leaves_an_earlier_versions_wording_alone(self, client):
         document = DocumentFactory()
@@ -554,7 +556,8 @@ class TestVersionSwitcher:
 
         _content, switcher = self.switcher(client, document_address(document))
 
-        assert switcher.count("href=") == 1
+        # The slice also reaches the shell's sign-in link, so count version links.
+        assert switcher.count("?version=") == 1
 
     def test_the_switcher_is_present_on_a_single_version_document(self, client):
         document = DocumentFactory()
