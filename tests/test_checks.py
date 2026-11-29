@@ -22,7 +22,7 @@ class SiteAuthenticationMiddleware(AuthenticationMiddleware):
 def reported(*middleware):
     """The ids of this package's checks that fire with ``middleware`` listed."""
     with override_settings(MIDDLEWARE=list(middleware)):
-        return {message.id for message in run_checks()} & OURS
+        return {message.id for message in run_checks(databases=[])} & OURS
 
 
 class TestAgreementChecks:
@@ -61,7 +61,7 @@ class TestListSettingChecks:
         with override_settings(
             MIDDLEWARE=[SESSIONS, AUTHENTICATION, AGREEMENT], **{setting: "/help/"}
         ):
-            ids = {message.id for message in run_checks()}
+            ids = {message.id for message in run_checks(databases=[])}
 
         assert "mvp_compliance.E003" in ids
 
@@ -76,7 +76,7 @@ class TestListSettingChecks:
         with override_settings(
             MIDDLEWARE=[SESSIONS, AUTHENTICATION, AGREEMENT], **{setting: ["/help/"]}
         ):
-            ids = {message.id for message in run_checks()}
+            ids = {message.id for message in run_checks(databases=[])}
 
         assert "mvp_compliance.E003" not in ids
 
@@ -86,7 +86,7 @@ class TestListSettingChecks:
             MIDDLEWARE=[SESSIONS, AUTHENTICATION, AGREEMENT],
             MVP_COMPLIANCE_AGREEMENT_CHECK_INTERVAL=interval,
         ):
-            ids = {message.id for message in run_checks()}
+            ids = {message.id for message in run_checks(databases=[])}
 
         assert "mvp_compliance.E004" in ids
 
@@ -96,7 +96,7 @@ class TestListSettingChecks:
             MIDDLEWARE=[SESSIONS, AUTHENTICATION, AGREEMENT],
             MVP_COMPLIANCE_AGREEMENT_CHECK_INTERVAL=interval,
         ):
-            ids = {message.id for message in run_checks()}
+            ids = {message.id for message in run_checks(databases=[])}
 
         assert "mvp_compliance.E004" not in ids
 
@@ -115,7 +115,7 @@ ACCOUNT_MIDDLEWARE = "allauth.account.middleware.AccountMiddleware"
 def personal_data_messages(**overrides):
     """This check's messages, with the given settings overridden."""
     with override_settings(**overrides):
-        return [message for message in run_checks() if message.id in PERSONAL_DATA]
+        return [message for message in run_checks(databases=[]) if message.id in PERSONAL_DATA]
 
 
 def declared(*paths, **overrides):
@@ -152,7 +152,7 @@ class TestPersonalDataCheck:
     def test_a_bad_path_is_reported_with_the_routes_loaded(self, declare):
         declare("tests.kinds.Nothing")
 
-        ids = [message.id for message in run_checks() if message.id in PERSONAL_DATA]
+        ids = [message.id for message in run_checks(databases=[]) if message.id in PERSONAL_DATA]
 
         assert ids == ["mvp_compliance.E006"]
 

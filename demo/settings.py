@@ -37,8 +37,10 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "django.contrib.sites",
     "mvp",
+    "object_preferences",
     "mvp_sphinx",
     "daisy_cotton",
+    "mvp_layout",
     "easy_icons",
     "crispy_forms",
     "mvp_forms",
@@ -48,8 +50,11 @@ INSTALLED_APPS = [
     "allauth",
     "allauth.account",
     "mvp_compliance",
+    "demo.users",
     "demo",
 ]
+
+AUTH_USER_MODEL = "users.User"
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -57,6 +62,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "mvp.middleware.PreferencesMiddleware",
     "mvp_compliance.middleware.AgreementMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "allauth.account.middleware.AccountMiddleware",
@@ -129,7 +135,7 @@ MVP_COMPLIANCE_AGREEMENT_EXEMPT_USERS = ["monitoring.user"]
 # rendering any page raises until the host project registers them.
 FLEX_MENUS = {
     "renderers": {
-        "sidebar": "mvp.renderers.SidebarRenderer",
+        "sidebar": "mvp_sphinx.renderers.SidebarRenderer",
         "dock": "mvp.renderers.MobileFooterNavRenderer",
     }
 }

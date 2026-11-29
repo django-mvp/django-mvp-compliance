@@ -17,7 +17,7 @@
     {% endif %}
     <c-mvp.page.title :title="page.title_args.title" :lead="page.title_args.lead" />
     <div id="delete-account" class="flex flex-col gap-4 max-w-3xl">
-      <c-mvp.card title="{% translate "What will be deleted" %}">
+      <c-card only><c-card.header title="{% translate "What will be deleted" %}" /><c-card.body>
         <ul class="list">
           <li class="list-row px-0" data-section="account">
             <div>
@@ -36,9 +36,9 @@
             </li>
           {% endfor %}
         </ul>
-      </c-mvp.card>
+      </c-card.body></c-card>
       {% if kept %}
-        <c-mvp.card title="{% translate "What is kept" %}">
+        <c-card only><c-card.header title="{% translate "What is kept" %}" /><c-card.body>
           <ul class="list">
             <li class="list-row px-0" data-kept="{{ kept.key }}">
               <div>
@@ -49,9 +49,9 @@
               </div>
             </li>
           </ul>
-        </c-mvp.card>
+        </c-card.body></c-card>
       {% endif %}
-      <c-mvp.card title="{% translate "Delete your account" %}">
+      <c-card only><c-card.header title="{% translate "Delete your account" %}" /><c-card.body>
         <div class="flex flex-col gap-4">
           {% if copy_url %}
             <c-alert variant="info" icon="info">
@@ -71,7 +71,7 @@
             </div>
           </c-mvp.form>
         </div>
-      </c-mvp.card>
+      </c-card.body></c-card>
     </div>
   </c-mvp.page>
 {% endblock account.content %}
