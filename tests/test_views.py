@@ -379,9 +379,13 @@ class TestDocumentView:
             version_address(document, current.number)
         ).content.decode()
 
-        # The shell's sign-in link carries the address it was opened from, so the
-        # only difference between the pages is that address.
-        assert without_param == with_param.replace(f"%3Fversion%3D{current.number}", "")
+        # The shell's sign-in link carries the address it was opened from, and its
+        # sidebar id is derived from that address, so the only differences between
+        # the pages are that address and the id.
+        sidebar_id = re.compile(r"sidebar-[0-9a-f]{12}")
+        assert sidebar_id.sub("sidebar", without_param) == sidebar_id.sub(
+            "sidebar", with_param.replace(f"%3Fversion%3D{current.number}", "")
+        )
 
     def test_a_later_publication_leaves_an_earlier_versions_wording_alone(self, client):
         document = DocumentFactory()
