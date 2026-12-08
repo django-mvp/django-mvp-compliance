@@ -26,8 +26,8 @@ urlpatterns = [
 The pages render inside the shell, and the shell needs the menu renderers django-mvp
 documents for its install. Without `FLEX_MENUS` in your settings, rendering any
 django-mvp page raises. The package adds nothing to your own menus: which pages appear in
-navigation is your decision. It adds one entry, described under [The menu](#the-menu), to
-the account area's menu.
+navigation is your decision. It adds three entries, described under [The menu](#the-menu),
+to the account area's menu.
 
 The list of what a person agreed to belongs to the account area, whose breadcrumb it links
 to. Mount django-mvp's own URLs as well, as django-mvp documents:
@@ -361,11 +361,13 @@ answers `GET` and `HEAD` only, and opening it writes nothing.
 ## The menu
 
 The package adds nothing to your own menus, `AppMenu` and `MobileFooterMenu`: which pages
-appear in navigation is your decision. It adds one entry, labelled "Agreements", to
-django-mvp's account area menu, `AccountCenterMenu`. The entry leads to the list above and is
-the selected one on it. If your project does not mount the package's URLs, the address does
-not resolve and the menu leaves the entry out. If it does not mount django-mvp's URLs, there
-is no account area menu to hold the entry; see [Mounting the addresses](#mounting-the-addresses).
+appear in navigation is your decision. It adds three entries to django-mvp's account area
+menu, `AccountCenterMenu`, under a heading of their own, "Privacy": "Agreements", which leads to
+the list above and is the selected one on it, "Your data" and "Delete account". An entry whose
+address does not resolve is left out, and the heading is not drawn when nothing is left under it.
+So a project that does not mount the package's URLs gets no heading and no entries. If it does
+not mount django-mvp's URLs, there is no account area menu to hold them; see
+[Mounting the addresses](#mounting-the-addresses).
 
 A host project adds its own entry, here pointing at one document's page:
 

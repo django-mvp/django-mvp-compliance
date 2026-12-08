@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The Agreements, Your data and Delete account entries in the account area's sidebar sit under a heading of their own, "Privacy". They used to be added with no heading, so they were drawn under whichever heading another app had added before them.
+
 ## [v0.6.3] - 2026-12-06
 
 ## [v0.6.2] - 2026-12-02

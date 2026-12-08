@@ -9,7 +9,7 @@ def agreed_entries(request):
     """The processed account-area entries that lead to the list of agreed documents."""
     return [
         child
-        for child in AccountCenterMenu.process(request).children
+        for child in AccountCenterMenu.process(request).descendants
         if child.name == "agreed-documents"
     ]
 
@@ -58,3 +58,42 @@ class TestWithoutThePackagePages:
         response = client.get(reverse("account-center"))
 
         assert response.status_code == 200
+
+
+@pytest.mark.django_db
+class TestPrivacyHeading:
+    """The package's entries sit under one heading of their own in the account area."""
+
+    def test_the_three_entries_are_under_the_privacy_heading(self):
+        group = AccountCenterMenu.get("privacy", maxlevel=1)
+
+        assert group.extra_context["label"] == "Privacy"
+        assert [entry.name for entry in group.children] == [
+            "agreed-documents",
+            "personal-data",
+            "delete-account",
+        ]
+
+    def test_no_entry_of_the_package_sits_outside_the_heading(self, rf, user):
+        request = rf.get(reverse("account-center"))
+        request.user = user
+
+        names = [child.name for child in AccountCenterMenu.process(request).children]
+
+        assert not {"agreed-documents", "personal-data", "delete-account"} & set(names)
+
+
+@pytest.mark.django_db
+@pytest.mark.urls("tests.urls_mvp_only")
+class TestPrivacyHeadingWithoutThePackagePages:
+    """Without the package's pages the heading has nothing under it and is not drawn."""
+
+    def test_the_heading_is_left_out(self, rf, user):
+        request = rf.get("/account/")
+        request.user = user
+
+        menu = AccountCenterMenu.process(request)
+
+        assert [
+            c.name for c in menu.children if c.name == "privacy" and c.visible
+        ] == []

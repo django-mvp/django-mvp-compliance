@@ -325,14 +325,18 @@ msgid "MVP_COMPLIANCE_DOCUMENTS cannot be applied:"
 msgstr "MVP_COMPLIANCE_DOCUMENTS cannot be applied:"
 
 #: mvp_compliance/menus.py:15
+msgid "Privacy"
+msgstr "Privacy"
+
+#: mvp_compliance/menus.py:20
 msgid "Agreements"
 msgstr "Agreements"
 
-#: mvp_compliance/menus.py:23 mvp_compliance/views.py:551
+#: mvp_compliance/menus.py:25 mvp_compliance/views.py:551
 msgid "Your data"
 msgstr "Your data"
 
-#: mvp_compliance/menus.py:31
+#: mvp_compliance/menus.py:30
 msgid "Delete account"
 msgstr "Delete account"
 
