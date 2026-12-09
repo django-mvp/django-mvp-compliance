@@ -3446,7 +3446,7 @@ class TestPersonalDataPage:
         with pytest.raises(NoReverseMatch):
             personal_data_address()
         assert "personal-data" not in [
-            child.name for child in AccountCenterMenu.process(request).children
+            child.name for child in AccountCenterMenu.process(request).descendants
         ]
 
     def test_with_a_declaration_the_route_resolves_and_the_menu_leads_to_it(
@@ -3458,7 +3458,7 @@ class TestPersonalDataPage:
 
         entries = [
             child
-            for child in AccountCenterMenu.process(request).children
+            for child in AccountCenterMenu.process(request).descendants
             if child.name == "personal-data"
         ]
 
@@ -3822,7 +3822,7 @@ class TestDeleteAccountPage:
         with pytest.raises(NoReverseMatch):
             delete_address()
         assert "delete-account" not in [
-            child.name for child in AccountCenterMenu.process(request).children
+            child.name for child in AccountCenterMenu.process(request).descendants
         ]
 
     @pytest.mark.parametrize(
@@ -3843,7 +3843,7 @@ class TestDeleteAccountPage:
         with pytest.raises(NoReverseMatch):
             delete_address()
         assert "delete-account" not in [
-            child.name for child in AccountCenterMenu.process(request).children
+            child.name for child in AccountCenterMenu.process(request).descendants
         ]
 
     def test_when_every_kind_says_how_the_route_resolves_and_the_menu_leads_to_it(
@@ -3855,7 +3855,7 @@ class TestDeleteAccountPage:
 
         entries = [
             child
-            for child in AccountCenterMenu.process(request).children
+            for child in AccountCenterMenu.process(request).descendants
             if child.name == "delete-account"
         ]
 
