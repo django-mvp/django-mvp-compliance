@@ -365,7 +365,10 @@ appear in navigation is your decision. It adds three entries to django-mvp's acc
 menu, `AccountCenterMenu`, under a heading of their own, "Privacy": "Agreements", which leads to
 the list above and is the selected one on it, "Your data" and "Delete account". An entry whose
 address does not resolve is left out, and the heading is not drawn when nothing is left under it.
-So a project that does not mount the package's URLs gets no heading and no entries. If it does
+So a project that does not mount the package's URLs gets no heading and no entries. "Your data"
+and "Delete account" are offered under the same conditions their pages are mounted: "Your data"
+while `MVP_COMPLIANCE_PERSONAL_DATA` is set, and "Delete account" while `deletion_offered()` is
+true. Without them the menu does not try to reach those pages, so it logs nothing about them. If it does
 not mount django-mvp's URLs, there is no account area menu to hold them; see
 [Mounting the addresses](#mounting-the-addresses).
 

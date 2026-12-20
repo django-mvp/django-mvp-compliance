@@ -291,6 +291,17 @@ if kinds is not None:
     sections = [kind.collect(user) for kind in kinds]
 ```
 
+`personal_data_declared()` says whether the setting is present, an empty list included,
+without importing any kind. It is the condition under which the **Your data** page is mounted
+and its menu entry offered:
+
+```python
+from mvp_compliance.personal_data import personal_data_declared
+
+if personal_data_declared():
+    ...
+```
+
 ## The checks
 
 `manage.py check` reports a declaration that cannot work:

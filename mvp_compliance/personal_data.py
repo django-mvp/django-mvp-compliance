@@ -325,6 +325,16 @@ def kind_path(kind: PersonalData) -> str:
     return f"{type(kind).__module__}.{type(kind).__qualname__}"
 
 
+def personal_data_declared() -> bool:
+    """Say whether the project declares what it holds about a person.
+
+    Returns:
+        ``True`` while ``MVP_COMPLIANCE_PERSONAL_DATA`` is set, an empty list
+        included, and ``False`` while it is absent. Nothing declared is imported.
+    """
+    return getattr(settings, "MVP_COMPLIANCE_PERSONAL_DATA", None) is not None
+
+
 def deletion_offered() -> bool:
     """Say whether the project has declared how every kind it holds is deleted.
 
