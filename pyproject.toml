@@ -170,3 +170,11 @@ extend_exclude = ["tests/", "demo/", "docs/"]
 # and read their colours from the daisyUI theme it supplies. Dropping the
 # dependency would leave every page unthemed even if the imports still resolved.
 DEP002 = ["django-mvp"]
+
+[tool.scriv]
+format = "md"
+fragment_directory = "changelog.d"
+categories = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"]
+md_header_level = "2"
+md_html_anchors = false
+entry_title_template = "[v{{ version }}] - {{ date.strftime('%Y-%m-%d') }}"
