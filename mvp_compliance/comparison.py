@@ -127,7 +127,8 @@ class Comparison:
 
     def words_of(self, block: list[str]) -> list[str]:
         """The words of a block: its tokens without tags or whitespace."""
-        return [t for t in block if not self.is_tag(t) and not t.isspace()]
+        # The tag test is ``is_tag``, written out: this runs once per token.
+        return [t for t in block if not t.startswith("<") and not t.isspace()]
 
     def blocks(self, html: str) -> list[list[str]]:
         """Split stored HTML into its top-level elements, each a list of tokens.
@@ -185,18 +186,27 @@ class Comparison:
         found = (" ".join(self.words_of(block)) for block in self.blocks(html))
         return [words for words in found if words]
 
-    def alike(self, old: list[str], new: list[str]) -> float:
+    def alike(self, old_words: list[str], newer: SequenceMatcher) -> float:
         """How alike two elements read, from 0 to 1, by their words.
 
         An element with no words, or with more than ``longest``, is alike
-        nothing, so it is never paired.
+        nothing, so it is never paired: ``pairable`` decides it for each side.
+
+        Args:
+            old_words: The older element's words, from ``words_of``.
+            newer: A matcher holding the newer element's words as its second
+                sequence, which ``pair`` builds once for each pairable newer
+                element, so its words are indexed once however many older
+                elements are tried against it.
         """
-        old_words, new_words = self.words_of(old), self.words_of(new)
-        if not old_words or not new_words:
+        if not self.pairable(old_words):
             return 0.0
-        if max(len(old_words), len(new_words)) > self.longest:
-            return 0.0
-        return SequenceMatcher(None, old_words, new_words, autojunk=False).ratio()
+        newer.set_seq1(old_words)
+        return newer.ratio()
+
+    def pairable(self, words: list[str]) -> bool:
+        """Whether an element with these words may be paired at all."""
+        return 0 < len(words) <= self.longest
 
     def copied(self, blocks: list[list[str]]) -> list[str]:
         """Elements the newer version shares with the older, as the newer has them."""
@@ -256,16 +266,21 @@ class Comparison:
         removed whole, keeping its own markup.
         """
         out: list[str] = []
+        old_words = [self.words_of(block) for block in old]
         i = 0
         for block in new:
-            match = next(
-                (
-                    k
-                    for k in range(i, min(i + self.window, len(old)))
-                    if self.alike(old[k], block) >= self.similarity
-                ),
-                None,
-            )
+            new_words = self.words_of(block)
+            match = None
+            if self.pairable(new_words):
+                newer = SequenceMatcher(None, b=new_words, autojunk=False)
+                match = next(
+                    (
+                        k
+                        for k in range(i, min(i + self.window, len(old)))
+                        if self.alike(old_words[k], newer) >= self.similarity
+                    ),
+                    None,
+                )
             if match is None:
                 out.extend(self.added([block]))
                 continue
