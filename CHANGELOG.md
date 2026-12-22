@@ -7,12 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- The account area's menu no longer logs "Could not reverse URL" for "Your data" and "Delete
-  account" in a project that has not mounted those pages. Each entry is now offered only under
-  the condition its page is mounted.
-
 ## [v0.6.8] - 2026-12-14
 
 ### Changed
