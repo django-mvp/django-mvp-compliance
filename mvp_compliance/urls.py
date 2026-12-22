@@ -4,10 +4,9 @@ Mount them with ``path("legal/", include("mvp_compliance.urls"))`` and link
 with ``{% url 'mvp_compliance:document' 'privacy-policy' %}``.
 """
 
-from django.conf import settings
 from django.urls import path
 
-from mvp_compliance.personal_data import deletion_offered
+from mvp_compliance.personal_data import deletion_offered, personal_data_declared
 from mvp_compliance.views import (
     AccountDeletedView,
     AgreedDocumentsView,
@@ -30,7 +29,7 @@ urlpatterns = [
 # Only while the project declares what it holds, an empty list included: a
 # project that says nothing about its own data gets no page. Nothing declared is
 # imported here, so a path that cannot be is reported by the system check.
-if getattr(settings, "MVP_COMPLIANCE_PERSONAL_DATA", None) is not None:
+if personal_data_declared():
     urlpatterns.append(path("data/", PersonalDataView.as_view(), name="personal-data"))
 
 # Only while every declared kind says how it is deleted: a project that has not
