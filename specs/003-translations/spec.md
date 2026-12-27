@@ -164,6 +164,8 @@ A translator is an account holding the permissions on translations and `view_ver
 
 ### US-16 — A compliance editor is told a translation is in a language the site no longer offers
 
+Issue: https://github.com/django-mvp/django-mvp-compliance/issues/237
+
 **Acceptance scenarios**
 
 1. **Given** a translation in a language the site no longer lists in `LANGUAGES`, **When** its version's page is opened, **Then** its row says in words that the site no longer offers the language.

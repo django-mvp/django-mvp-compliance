@@ -101,6 +101,8 @@ A compliance editor who holds `publish_version`. Publishing is the one act in th
 
 ### US-9 — A compliance editor starts a new document's first version from the document's page
 
+Issue: https://github.com/django-mvp/django-mvp-compliance/issues/236
+
 A document with nothing in force has no version page to start from, so its own page is where its first version begins.
 
 **Acceptance scenarios**
