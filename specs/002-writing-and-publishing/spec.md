@@ -1,368 +1,246 @@
-# Feature Specification: Writing and publishing a document without a developer
+# FS-002: Writing and publishing a document in the admin
 
-**Feature Branch**: `002-writing-and-publishing`
+**Serves**: G1 (A legal document is reworded and published without touching the repository or waiting for a deploy), G3 (A user who has not accepted the current version is asked to before they continue), G6 (The documents a site actually needs are handled the same way: privacy policy, terms, user agreements, cookie policy)
 
-**Created**: 2026-09-21
+A compliance editor, whoever is responsible for the wording of a site's legal documents and not assumed to be a developer, an employee or familiar with Markdown, does all of their work in the Django admin, under **Compliance**. They write a version with an editor whose formatting controls stop at headings, bold, italics, lists, links and quotes, and what is stored is ordinary Markdown. A draft can be revised, left alone or discarded, and nobody without the permission to work on documents reaches it at any address. They read a draft back as the public will be served it, rendered by the same rendering publication uses, and they publish it as its own deliberate step, behind its own permission, `publish_version`, through a confirmation that says the wording cannot be changed afterwards. A published version is then readable and offers nothing to edit, and it shows who published it. The next version starts from the wording in force, with a summary of what changed written beside it, and a version saying exactly what the version in force says is refused at publication. On the documents list and each document's own form they see and set a document's name, its slug (suggested from the name, then fixed), its kind and whether it is enforced. Every rule this surface calls on, from immutability to numbering, belongs to the model (FS-001) and is never re-implemented or softened here.
 
-**Status**: Draft
+## User stories
 
-**Serves**: G1 · **Roadmap**: R1 · **Issue**: #5 · **Depends on**: FS-001 (#4)
+### US-1 — A compliance editor writes a version with formatting controls instead of Markdown
 
-**Input**: The reason to keep these documents in the database rather than in the codebase is so that
-changing one does not need an engineer, a pull request or a deployment. Whoever is responsible for
-the wording, often not a developer and sometimes not an employee, should be able to write the next
-version, read it back as it will appear to the public, and put it live when they are happy with it.
-Until they publish it, the draft is theirs alone: invisible to the public, carrying no legal weight,
-and safe to leave half-finished. Publishing is the deliberate act that changes that, and it should
-feel like one.
+A legal document needs structured prose and nothing more, and every control offered is one somebody has to be supported in using.
 
-## Scope
+**Acceptance scenarios**
 
-FS-001 made publishing possible and permanent. This is the surface that makes it something a person
-can do.
+1. **Given** a compliance editor writing a version, **When** they use the editor's controls, **Then** the wording gains headings, bold, italics, bulleted and numbered lists, links and block quotes without them typing Markdown.
+2. **Given** the editor, **When** its controls are inspected, **Then** there is none for an image, an embed, a table, a tag or raw HTML, and none that previews, shows side by side or goes full screen.
+3. **Given** a compliance editor who knows Markdown, **When** they type it directly, **Then** it is stored unchanged, because the stored wording is ordinary Markdown either way.
+4. **Given** every control the editor offers, **When** its output is published, **Then** none of it is stripped, because the controls and the allow list applied at publication agree.
+5. **Given** the editor in the admin, **When** the page loads, **Then** every control has its own icon and the page makes no request to any other host.
 
-The person doing it is a **compliance editor**: whoever is responsible for the wording of a site's
-legal documents. Often not a developer, sometimes not an employee, and not assumed to know Markdown
-or anything else about how the site is built. Everything here is designed for them.
+### US-2 — A developer changes the controls the editor offers
 
-This feature calls into the rules FS-001 specified and never re-implements or softens them. The
-public pages a visitor reads are R2. Telling anybody that a publish happened is #12.
+**Acceptance scenarios**
 
-## User Scenarios & Testing *(mandatory)*
+1. **Given** a subclass of `MarkdownEditorWidget` with a different `TOOLBAR`, **When** a form uses it, **Then** the editor offers exactly the controls that subclass declares, in its order.
+2. **Given** a control added to the toolbar, **When** the developer reads the documentation, **Then** it says the control needs an icon rule in `markdown-editor.css` and that `MarkdownRenderer.allowed_tags` must allow what it produces, or its output vanishes at publication.
 
-### User Story 1 - Write a version without knowing Markdown (Priority: P1)
+### US-3 — A compliance editor keeps a draft private until it is published
 
-A compliance editor opens a new version and types the document the way they would type it anywhere
-else. Headings, bold, italics, lists, links and quotes are buttons, not syntax they have to learn.
-The buttons stop there. No images, no embeds, no tables, no tagging, no raw HTML. A legal document
-needs structured prose and nothing more, and every button that exists is a button somebody has to
-be supported in using.
+Any compliance editor can change any draft. What a draft has is privacy, not an owner.
 
-**Why this priority**: This is the whole of G1's second half. A version that only a developer can
-write leaves the documents in the codebase in every way that matters, whichever database row they
-happen to sit in.
+**Acceptance scenarios**
 
-**Independent Test**: Give somebody who has never written Markdown the editor, have them produce a
-document with headings, emphasis, a list and a link without typing a single Markdown character, and
-confirm what is stored is ordinary Markdown.
+1. **Given** a draft, **When** a compliance editor returns to it days later, **Then** it is as they left it and still fully editable.
+2. **Given** a draft, **When** a compliance editor discards it, **Then** it is gone and no other version of the document is affected.
+3. **Given** a draft, **When** somebody not signed in, a signed-in person who is not staff, or staff without the permissions to work on documents requests any address the package serves in the admin, **Then** they reach nothing.
+4. **Given** a document whose only version is a draft, **When** a visitor looks at the site, **Then** nothing about the document or its draft is visible (FS-004).
+5. **Given** several drafts of one document, **When** a compliance editor lists the versions, **Then** every draft is there and each is separately editable.
+6. **Given** a published version, **When** its page or the versions list is viewed, **Then** no delete action is offered for it.
 
-**Acceptance Scenarios**:
-
-1. **Given** a compliance editor writing a new version, **When** they use the editor's formatting
-   controls, **Then** the document gains headings, bold, italics, lists, links and block quotes
-   without them typing Markdown syntax.
-2. **Given** the editor, **When** its available controls are inspected, **Then** there is no control
-   for an image, an embed, a table, a tag or raw HTML.
-3. **Given** a compliance editor who does know Markdown, **When** they type it directly, **Then** it
-   works, because the stored content is ordinary Markdown either way.
-4. **Given** every control the editor offers, **When** the output of each is published, **Then**
-   none of it is stripped, because the controls and the allow list FS-001 specified agree.
-5. **Given** authored content the allow list would strip, **When** it is written anyway by typing it
-   by hand, **Then** the loss is visible in the preview rather than discovered after publication.
-
----
-
-### User Story 2 - A draft belongs to its author until it is published (Priority: P1)
-
-A half-written version is nobody's business but the person writing it. It is invisible to the
-public, it carries no legal weight, and it can be revised over weeks, left alone, or thrown away.
-Nothing about it is exposed at any address a visitor can reach, and nothing about it appears
-anywhere a member of the public looks.
-
-**Why this priority**: The freedom to leave something half-finished is what makes a draft useful.
-An author who suspects an unfinished policy might be reachable writes differently, or writes it
-somewhere else and pastes it in at the end, which is the behaviour this package exists to replace.
-
-**Independent Test**: Create a draft, confirm it is revisable and discardable, and confirm no
-request without the relevant permission can reach it by any address the package serves.
-
-**Acceptance Scenarios**:
-
-1. **Given** a draft, **When** its author returns to it days later, **Then** it is as they left it
-   and still fully editable.
-2. **Given** a draft, **When** its author discards it, **Then** it is gone, and no other version of
-   the document is affected.
-3. **Given** a draft, **When** somebody without the permission to work on documents attempts to
-   reach it, **Then** they cannot, at any address the package serves.
-4. **Given** a document whose only version is a draft, **When** a visitor looks at the site,
-   **Then** nothing about the document or its draft is visible to them.
-5. **Given** several drafts of the same document, **When** a compliance editor lists them, **Then**
-   all of them are there and each is separately editable.
-
----
-
-### User Story 3 - Read it back the way the public will see it (Priority: P1)
-
-Before publishing, the compliance editor sees the version rendered exactly as the published page
-will render it. Not the editor's own approximation of the formatting, but the real output produced
-by the real rendering, so that what they approve is what the public gets.
-
-**Why this priority**: Publishing cannot be undone. The preview is the last moment anybody can
-catch a broken heading or a mangled clause, and an approximate preview turns that last moment into
-a false reassurance.
-
-**Independent Test**: Write a version exercising every control the editor offers, preview it, then
-publish it, and confirm the published output matches what the preview showed.
-
-**Acceptance Scenarios**:
-
-1. **Given** a draft, **When** its author previews it, **Then** the rendering they see is produced
-   by the same rendering the published page will use.
-2. **Given** a previewed draft, **When** it is subsequently published, **Then** the stored output
-   matches what the preview showed.
-3. **Given** a draft containing content the allow list strips, **When** it is previewed, **Then**
-   the preview shows it stripped, because the preview does not flatter the draft.
-4. **Given** a preview, **When** somebody without the permission to work on documents requests it,
-   **Then** they are refused.
-5. **Given** the editor's own inline formatting display, **When** it is compared with the preview,
-   **Then** they are understood to be two different things: the first is a writing aid, the second
-   is what the public will get.
-
----
-
-### User Story 4 - Publishing is deliberate, and there is no way back (Priority: P1)
-
-Putting a version live is the one irreversible act in the package, and it is presented as one. It
-is a distinct action rather than a side effect of saving, it asks for confirmation, and the
-confirmation says plainly that the wording cannot be changed afterwards and that a correction means
-another version. It needs a permission of its own, because writing a draft and making something
-legally binding are different levels of trust. Once done, the admin offers no form that would edit
-what was published.
-
-**Why this priority**: An author who publishes by accident cannot undo it, and the package's
-central promise is precisely that they cannot. The interface has to carry the weight the data model
-already carries.
-
-**Independent Test**: Attempt to publish as somebody holding only the permission to write drafts
-and confirm the refusal, then publish with the right permission and confirm the confirmation step
-names the consequence, then confirm the published version presents no editable form.
-
-**Acceptance Scenarios**:
-
-1. **Given** a compliance editor holding only the permission to write drafts, **When** they attempt
-   to publish, **Then** they are refused and the version stays a draft.
-2. **Given** a compliance editor holding the permission to publish, **When** they publish, **Then**
-   they are asked to confirm first, and the confirmation states that the wording cannot be changed
-   afterwards and that a correction means another version.
-3. **Given** the confirmation step, **When** it is declined, **Then** nothing is published and the
-   draft is untouched.
-4. **Given** an ordinary save of a draft, **When** it completes, **Then** nothing has been
-   published, because publishing is never a side effect of saving.
-5. **Given** a published version, **When** a compliance editor opens it, **Then** they can read it
-   in full and there is no editable form, rather than a form whose save is refused.
-6. **Given** a version whose content renders to nothing, **When** publication is attempted, **Then**
-   the refusal FS-001 specifies reaches the author as an explanation they can act on.
-7. **Given** a version that is already published, **When** publication is attempted again, **Then**
-   the refusal reaches the author the same way.
-8. **Given** any text this feature shows a person, **When** it is read, **Then** nothing in it says
-   or implies that publishing makes the site compliant with anything.
-
----
-
-### User Story 5 - Start the next version from the one in force (Priority: P2)
-
-Most rewordings are edits to what is already there. A compliance editor asked to change one clause
-starts from the current wording rather than from an empty box, because retyping a policy to fix a
-sentence is how new errors arrive.
-
-**Why this priority**: A convenience rather than a capability, and the feature is usable without
-it. It is also the one most likely to be missed, because the person specifying it is not the person
-who will retype a four-thousand-word policy.
-
-**Independent Test**: With a document that has a version in force, begin the next version and
-confirm it opens holding the current wording, then confirm changing it leaves the published version
-untouched.
-
-**Acceptance Scenarios**:
-
-1. **Given** a document with a version in force, **When** a compliance editor begins the next
-   version, **Then** it opens holding the current wording, ready to be edited.
-2. **Given** a new version started from the current wording, **When** it is edited, **Then** the
-   published version it was copied from is unchanged.
-3. **Given** a document with no version in force, **When** a compliance editor begins a version,
-   **Then** it opens empty, and this is the ordinary case for a new document.
-
----
-
-### User Story 6 - Say what changed alongside the wording (Priority: P2)
-
-A compliance editor preparing a new version of a document people have already agreed to writes a
-sentence or two saying what is different, beside the wording. It goes live with the version and,
-like the wording, can never be changed once it has. A person asked to agree to the new version is
-shown it (FS-009), so they can tell what they are agreeing to without reading the whole document
-again.
-
-**Why this priority**: The document is usable without it, and a person can always read the
-wording in full. It is also the only way somebody who has agreed before learns what moved, short
-of comparing two versions line by line.
-
-**Independent Test**: Write a summary on a draft, publish it, and confirm the published version
-carries the summary and that every route which refuses a change to its wording refuses a change
-to its summary. Publish another draft with no summary and confirm it carries none.
-
-**Acceptance Scenarios**:
-
-1. **Given** a draft, **When** a compliance editor writes a summary beside the wording, **Then**
-   it is kept with the version and can be rewritten for as long as the version is a draft.
-2. **Given** a draft with a summary, **When** it is published, **Then** the published version
-   carries that summary.
-3. **Given** a draft with no summary, **When** it is published, **Then** the published version
-   carries none.
-4. **Given** a published version, **When** anybody attempts to change its summary, by any route
-   that refuses a change to its wording, **Then** the change is refused in the same way.
-5. **Given** a published version, **When** a compliance editor opens it, **Then** its summary is
-   readable in full and there is no editable form.
-6. **Given** a document with a version in force, **When** a compliance editor begins the next
-   version, **Then** it opens with the current wording and an empty summary.
-
----
-
-### Edge Cases
-
-- An author writes Markdown by hand that the allow list strips. The preview shows the loss, so it
-  is caught before publication rather than after, when it cannot be corrected.
-- An author leaves a draft for weeks and comes back to find the document has had another version
-  published in the meantime. Their draft is still a draft and still publishable, and publishing it
-  supersedes whatever is in force at that moment.
-- Somebody holding the permission to publish but not to write drafts. They can publish what exists
-  and write nothing, which is an unusual but coherent arrangement for a site where wording is
-  approved by somebody other than its author.
-- An author publishes and immediately realises there is a typo. There is no undo. They write and
-  publish the next version, and the typo remains readable forever, which is the cost the package
-  accepts deliberately.
-- A document is deleted while it has only drafts. Permitted, because nothing has been put in front
-  of anybody.
-
-## Requirements *(mandatory)*
-
-### Functional Requirements
-
-- **FR-001**: A compliance editor MUST be able to create a document and write versions of it
-  without a code change, a migration or a deployment. *(US-1)*
-- **FR-002**: Writing a version MUST offer formatting controls for headings, bold, italics, lists,
-  links and block quotes, so that no Markdown syntax has to be typed. *(US-1)*
-- **FR-003**: The formatting controls MUST NOT include images, embeds, tables, tagging or raw HTML.
-  *(US-1)*
-- **FR-004**: The set of formatting controls offered MUST agree with the allow list FS-001 applies
-  at publication, so that no control produces content that is later stripped. *(US-1)*
-- **FR-005**: Content stored for a version MUST be ordinary Markdown, so an author who prefers to
-  type it directly is not obstructed. *(US-1)*
-- **FR-006**: A draft MUST remain editable and discardable for as long as it is a draft. *(US-2)*
-- **FR-007**: A draft MUST NOT be reachable, at any address the package serves, by anybody lacking
-  the permission to work on documents. *(US-2)*
-- **FR-008**: A document with no published version MUST be invisible to visitors. *(US-2)*
-- **FR-009**: A compliance editor MUST be able to see every version of a document and its state.
-  *(US-2, US-5)*
-- **FR-010**: A draft MUST be previewable, rendered by the same rendering the published page uses.
-  *(US-3)*
-- **FR-011**: A preview MUST show content the allow list strips as stripped, rather than as
-  authored. *(US-3)*
-- **FR-012**: A preview MUST be refused to anybody lacking the permission to work on documents.
-  *(US-3)*
-- **FR-013**: Publishing MUST be a distinct action, never a side effect of saving a draft. *(US-4)*
-- **FR-014**: Publishing MUST require a permission separate from the one that allows writing
-  drafts. *(US-4)*
-- **FR-015**: Publishing MUST ask for confirmation, and the confirmation MUST state that the
-  wording cannot be changed afterwards and that a correction means another version. *(US-4)*
-- **FR-016**: Declining the confirmation MUST leave the draft untouched. *(US-4)*
-- **FR-017**: A published version MUST be readable in full and MUST present no editable form.
-  *(US-4)*
-- **FR-018**: Refusals raised by the rules FS-001 specifies, including publishing a version that
-  renders to nothing and publishing one that is already published, MUST reach the author as an
-  explanation they can act on rather than as an unhandled error. *(US-4)*
-- **FR-019**: No text this feature shows a person may state or imply that publishing makes a site
-  compliant with any regulation. *(US-4)*
-- **FR-020**: Every string this feature shows a person MUST be translatable. *(US-1..US-6)*
-- **FR-021**: Beginning a new version of a document that has one in force MUST offer the current
-  wording as the starting point. *(US-5)*
-- **FR-022**: Editing a version started from the current wording MUST leave the published version it
-  was copied from unchanged. *(US-5)*
-- **FR-023**: A version MUST be able to carry a summary of what changed, written beside the wording
-  while the version is a draft. A summary is optional, and a version published without one
-  carries none. *(US-6)*
-- **FR-024**: A published version's summary MUST NOT change. Every route that refuses a change to
-  a published version's wording MUST refuse a change to its summary. *(US-6)*
-- **FR-025**: A summary MUST be plain text, shown as it was written and never interpreted as
-  Markdown or markup. *(US-6)*
-- **FR-026**: A new version started from the current wording MUST start with an empty summary.
-  *(US-6)*
-
-### Key Entities
-
-- **Compliance editor**: Whoever is responsible for the wording of a site's legal documents. Not
-  assumed to be a developer, an employee, or familiar with Markdown. Holds the permission to work
-  on documents, and separately may hold the permission to publish. This term is new and joins
-  `CONTEXT.md` when the feature is built.
-- **Draft** and **Version**: as defined in `CONTEXT.md` and specified in FS-001. This feature adds
-  one thing to a version, its summary (US-6), and no state to either. FS-015 adds the pending
-  state, between draft and published, for a version locked for translation.
-- **Summary**: what changed in a version since the version before, as defined in `CONTEXT.md`.
-  Part of the version, and frozen with it at publication.
-
-## Success Criteria *(mandatory)*
-
-### Measurable Outcomes
-
-- **SC-001**: A person who has never written Markdown produces a document with headings, emphasis,
-  a list and a link without typing a Markdown character.
-- **SC-002**: Every formatting control the editor offers survives publication intact, with no
-  control whose output the allow list strips.
-- **SC-003**: No request lacking the permission to work on documents reaches a draft or a preview,
-  at any address the package serves.
-- **SC-004**: The output stored at publication is identical to what the preview showed for the same
-  content.
-- **SC-005**: Publishing cannot be reached without its own permission, and cannot happen without a
-  confirmation that names the consequence.
-- **SC-006**: A published version offers no editable form anywhere in the admin.
-- **SC-007**: Both refusals FS-001 raises at publication reach the author as readable explanations.
-- **SC-008**: No string in the feature claims compliance, and every string is translatable.
-- **SC-009**: No route that refuses a change to a published version's wording accepts a change to
-  its summary.
-
-## Clarifications
-
-### Session 2026-09-21
-
-- **Q**: Where does this surface live, the Django admin or a bespoke editor at its own addresses? →
-  **A**: The Django admin. It is where a site's staff already go, it comes free with the framework,
-  and the account-area surface in R9 serves a different audience entirely.
-- **Q**: Is the author assumed to know Markdown? → **A**: No. The editor offers formatting controls
-  so that no syntax has to be typed, and the stored content is ordinary Markdown regardless
-  (FR-002, FR-005).
-- **Q**: How far does the editor's toolbar go? → **A**: Headings, bold, italics, lists, links and
-  block quotes. No images, embeds, tables, tagging or raw HTML. A legal document needs structured
-  prose, and every control offered is one somebody has to be supported in using.
-- **Q**: Is the editor's own inline formatting display the same thing as the preview? → **A**: No.
-  The inline display is a writing aid belonging to the editor control. The preview is the real
-  rendering the published page will use, and it is what an author approves before publishing
-  (FR-010).
-- **Q**: Are writing a draft and publishing one permission or two? → **A**: Two. Writing wording and
-  making it legally binding are different levels of trust, and a site that wants one person to do
-  both grants both (FR-014).
-
-### Session 2026-10-26
-
-- **Q**: Does every version need a summary? → **A**: No. It is optional, and a version published
-  without one shows none (FR-023).
-- **Q**: Can a summary be formatted? → **A**: No. It is a sentence or two of plain text, with line
-  breaks kept (FR-025). Nothing has to be rendered at publication, and nothing in it can be read
-  as markup.
-- **Q**: Can a summary be corrected after publication? → **A**: No. It is part of the version and
-  frozen with the wording (FR-024). A wrong summary is corrected the way wrong wording is, by
-  publishing another version.
-
-## Assumptions
-
-- The surface is the Django admin. No bespoke editor mounted at its own addresses.
-- Access is governed by Django's own permissions, per model.
-- A published version's page in the admin is readable with no editable form at all, rather than a
-  form whose fields are disabled or whose save is refused.
-- Two people editing the same draft is not solved here. The last save wins, as it does everywhere
-  in the Django admin, and a solution waits for somebody to report the problem.
-- A draft may be previewed for as long as it exists. An unpublished wording is reachable by anybody
-  holding the permission to work on documents, and by nobody else.
-- Telling anyone that a publish happened is out of scope and tracked as #12.
-- The admin is a different surface from the site, with its own conventions. The requirement that
-  pages look like the rest of the site applies to R2, not here.
-- `CONTEXT.md` gains a **Compliance editor** entry when this feature is built. It cannot arrive in
-  the specification's own pull request, which carries the specification directory and nothing else.
+### US-4 — A compliance editor reads a draft back as the public will be served it
+
+**Acceptance scenarios**
+
+1. **Given** a saved draft, **When** a compliance editor opens **Preview** from its page, **Then** they see its wording rendered by the same renderer publication uses, with a link back to the version.
+2. **Given** a previewed draft, **When** it is published, **Then** the stored output is what the preview showed.
+3. **Given** a draft holding content the allow list strips, **When** it is previewed, **Then** the preview shows it stripped.
+4. **Given** a published version, **When** its preview is opened, **Then** it shows the HTML stored at publication, not a fresh rendering.
+5. **Given** a preview, **When** somebody without the permission to view versions requests it, **Then** they are refused.
+6. **Given** the editor's own inline formatting, **When** it is compared with the preview, **Then** the preview page says on its face that it is what a reader will be served, and the editor offers no preview of its own.
+
+### US-5 — A compliance editor says what changed beside the wording
+
+**Acceptance scenarios**
+
+1. **Given** a draft, **When** a compliance editor writes a summary beside the wording and saves, **Then** it is kept with the version and can be rewritten while the version is a draft.
+2. **Given** a draft with a summary, **When** it is published, **Then** the published version carries that summary; **Given** a draft with none, **Then** the published version carries none.
+3. **Given** a published version, **When** anything tries to change its summary by a route that refuses a change to its wording, **Then** it is refused the same way.
+4. **Given** a published version, **When** a compliance editor opens it, **Then** its summary is readable in full as plain text, with its line breaks, and there is no editable form.
+5. **Given** a draft with a summary, **When** its publication is confirmed, **Then** the confirmation page shows the summary beside the rendering.
+
+### US-6 — A compliance editor who may publish puts a version in force deliberately
+
+A compliance editor who holds `publish_version`. Publishing is the one act in the package that cannot be undone, and the screens say so.
+
+**Acceptance scenarios**
+
+1. **Given** a draft's page, **When** a caller holding `publish_version` views it, **Then** it offers **Publish**; **When** a caller without it views it, **Then** no such link is offered.
+2. **Given** a caller without `publish_version`, **When** they request the publish address, by GET or POST, **Then** they are refused and the version stays a draft.
+3. **Given** a caller holding `publish_version`, **When** they open **Publish**, **Then** a confirmation page names the version, shows the rendering about to go live, and says that once published the wording cannot be changed and a correction is published as another version, and nothing has been published yet.
+4. **Given** the confirmation page, **When** the caller follows **Back** instead of posting, **Then** nothing is published and the draft is untouched.
+5. **Given** the confirmation page, **When** it is posted, **Then** the version is published, the caller returns to the version's page with a success message, and the signed-in account is recorded as its publisher.
+6. **Given** a draft, **When** it is saved, **Then** nothing is published: there is no publish field, checkbox or list action.
+7. **Given** a version that renders to nothing, one already published, or one that says exactly what the version in force says, **When** its publication is posted, **Then** the refusal reaches the caller as an error message on the version's page, not as an error page.
+8. **Given** a published version, **When** a compliance editor opens it, **Then** they can read it in full and there is no editable form and no save control.
+9. **Given** a caller holding `view_version` and `publish_version` and not `change_version`, **When** they publish a draft somebody else wrote, **Then** it is published, and they cannot change its wording.
+10. **Given** a published version, **When** its confirmation page is opened again, **Then** it shows the HTML stored at publication.
+11. **Given** any text these pages show, **When** it is read, **Then** nothing in it says or implies that publishing makes a site compliant with anything.
+
+### US-7 — A compliance editor sees who published a version
+
+**Acceptance scenarios**
+
+1. **Given** a version published through the admin, **When** its page is viewed, **Then** **Published by** names the account beside **Published at**.
+2. **Given** the versions list, **When** it is read, **Then** each version shows its publisher; **Given** the documents list, **Then** each document shows who published its version in force.
+3. **Given** a version whose publisher's account has been removed, **When** it is viewed, **Then** it reads "Account removed"; **Given** one published with nobody recorded, **Then** it reads "Unknown publisher".
+4. **Given** the versions list or the documents list with many published versions, **When** either is served, **Then** the number of database queries does not grow with the number of rows.
+
+### US-8 — A compliance editor starts the next version from the one in force
+
+**Acceptance scenarios**
+
+1. **Given** the page of a version in force, **When** a compliance editor views it, **Then** it offers **Start the next version**; **Given** a draft's page, **Then** it does not.
+2. **Given** **Start the next version**, **When** it is followed, **Then** the add form opens with that document chosen, the wording in force already in the box and the summary empty.
+3. **Given** the add form opened for a document with no version in force, **When** it is shown, **Then** the box is empty.
+4. **Given** a new version started from the wording in force, **When** it is edited and saved, **Then** the published version it was copied from is unchanged.
+5. **Given** the versions list, **When** it is read, **Then** it offers no control to add a version; **Given** a request for the add form that names no document, or names one by an identifier that cannot be one, **Then** it is refused rather than answered with an error page.
+6. **Given** the add form, **When** it is shown, **Then** it offers no **Save and add another**.
+7. **Given** a draft saying exactly what the version in force says, ignoring line endings and surrounding whitespace, **When** it is saved, **Then** it is saved; **When** it is published, **Then** publication is refused with a message saying so.
+8. **Given** a draft repeating the wording of a superseded version, **When** it is published, **Then** it publishes.
+
+### US-9 — A compliance editor starts a new document's first version from the document's page
+
+A document with nothing in force has no version page to start from, so its own page is where its first version begins.
+
+**Acceptance scenarios**
+
+1. **Given** a document with no version in force, **When** a compliance editor opens its page or its narrowed version history, **Then** a control is offered that opens the add form for that document.
+2. **Given** that control, **When** it is followed, **Then** the add form opens with the document chosen and the box empty.
+
+### US-10 — A compliance editor finds a document's versions
+
+**Acceptance scenarios**
+
+1. **Given** a document's page, **When** it has a version in force, **Then** it offers **View current version**, leading to that version's page; **When** it has none, **Then** no such control is offered.
+2. **Given** a document's page, **When** it is viewed, **Then** it offers **Version history**, leading to the versions list narrowed to that document.
+3. **Given** the versions list, **When** it is read, **Then** each row shows the document, the number or "Draft" where a draft's number would be, the state and when it was published, and the list can be narrowed by document and by state and searched by document name.
+
+### US-11 — A compliance editor reads the documents list
+
+**Acceptance scenarios**
+
+1. **Given** the documents list, **When** it is read, **Then** each row shows the name, the kind, whether it is enforced, the version in force linked to its own page, when that version was published, who published it, and how many versions the document has published.
+2. **Given** a document that has never published anything, or has only a draft or a pending version, **When** the list is read, **Then** it reads "No version in force", as an ordinary state.
+3. **Given** a document with a version in force and a newer draft, **When** the list is read, **Then** the count of published versions counts current and superseded versions and never a draft or a pending version.
+4. **Given** the documents list, **When** it shows one document or many, **Then** it costs the same number of database queries.
+
+### US-12 — A compliance editor names a document and settles its slug
+
+**Acceptance scenarios**
+
+1. **Given** a new document being added, **When** its name is typed, **Then** a slug is suggested from the name and can be edited before saving.
+2. **Given** a document with no published version, **When** its slug is edited on its page, **Then** the change is saved.
+3. **Given** a document with a published version, **When** its page is opened, **Then** the slug is shown read-only, and a post carrying a different slug leaves it as it was; the name can still be changed.
+4. **Given** a declared document (FS-001), **When** its page is opened, **Then** its slug is shown read-only, even with no version, and its name, kind and enforcement can be changed.
+5. **Given** a new document, **When** it is given a slug one of the package's own addresses uses, **Then** the add form refuses it (FS-001).
+
+### US-13 — A compliance editor chooses and changes a document's kind
+
+**Acceptance scenarios**
+
+1. **Given** the documents list, **When** it is read, **Then** it shows each document's kind.
+2. **Given** a new document being added, **When** it is saved, **Then** its kind is the one chosen, or **Agreed to** when nobody chose.
+3. **Given** a document with published versions, **When** its kind is changed on its page, **Then** the change is saved and no version of it changes.
+4. **Given** a declared document with no version, **When** it is made a notice before its first version is published, **Then** publishing a version never makes it outstanding for anybody (FS-007).
+
+### US-14 — A compliance editor marks whether a document is enforced
+
+Whether a document is enforced decides whether a person who has not accepted it is stopped; the rule is FS-008's.
+
+**Acceptance scenarios**
+
+1. **Given** a new document being added, **When** **Enforced** is left as it is shown, **Then** the document is enforced; **When** it is cleared, **Then** it is not.
+2. **Given** a document's page, **When** **Enforced** is switched off and on again, **Then** each change is saved and no version and no acceptance changes.
+3. **Given** the documents list, **When** it is read, **Then** each row shows whether the document is enforced.
+
+### US-15 — A member of staff who manages accounts grants writing and publishing separately
+
+**Acceptance scenarios**
+
+1. **Given** the user admin, **When** a version's permissions are listed, **Then** `publish_version` ("Can publish a version") is there beside Django's four.
+2. **Given** an account holding every version permission except `publish_version`, **When** it works on a draft, **Then** it can write, preview, save and discard, and cannot publish.
+3. **Given** an account holding `delete_version`, **When** it discards a draft, **Then** the draft is gone; **Given** a published version, **Then** nobody can delete it.
+
+## Behaviour
+
+### Where the work happens
+
+- Everything here is in the Django admin, registered by `mvp_compliance/admin.py`: `DocumentAdmin` for documents and `VersionAdmin` for versions. The admin is a different surface from the site, with its own conventions; the requirement that pages look like the rest of the site (FS-004) does not apply.
+- Access is Django's own per-model permissions. `view_version` and `change_version` read and write, `add_version` starts a version, `delete_version` discards one, and `publish_version` (declared on `Version.Meta.permissions`) publishes. A request without them reaches nothing: the admin refuses it before any of the package's pages render.
+- Every page is translatable: each string in the package goes through Django's translation functions or `{% translate %}`, and the shipped catalog is regenerated from the repository root.
+
+### The editor
+
+- `MarkdownEditorWidget` (`mvp_compliance/widgets.py`) is a `Textarea` that the browser turns into EasyMDE. Its `TOOLBAR` lists seven controls in order: heading (stepping through the levels), bold, italic, bulleted list, numbered list, link and quote. The list travels to the page as `data-toolbar`, beside the marker attribute `data-mvp-compliance-markdown-editor`, and `markdown-editor.js` builds the editor from exactly that list. There is no preview, side-by-side or full-screen control.
+- EasyMDE 2.21.0 is vendored under `mvp_compliance/static/mvp_compliance/vendor/easymde/` with its licence and a `VERSION.md` recording the version and each file's hash (ADR 0007). Its stylesheet ships no icons, so `markdown-editor.css` draws each control from an inline SVG; no icon font and no request to another host. The editor fills the width available to it.
+- `VersionForm` (`mvp_compliance/forms.py`) posts exactly `document`, `markdown` (with the editor widget) and `summary`. `html`, `number`, `status`, `published_at` and the publisher are never postable.
+- The toolbar and the allow list `MarkdownRenderer.allowed_tags` are two statements of one decision: a test asserts that each control's output survives publication and that content outside the allow list is removed.
+
+### Drafts
+
+- A draft can be edited and discarded for as long as it is a draft. Two editors saving the same draft is not solved: the last save wins, as everywhere in the Django admin.
+- A published or pending version has no change permission (`VersionAdmin.has_change_permission`), so Django serves its read-only page: values as text, no inputs and no submit row. A published version has no delete permission (`VersionAdmin.has_delete_permission`). Pending is FS-003's.
+- A document holding any version, draft or published, refuses deletion through the version's `PROTECT` foreign key (ADR 0002); a document holding only drafts is removed by discarding them first.
+
+### The preview and the confirmation
+
+- `VersionAdmin.preview_view` serves `admin/mvp_compliance/version/preview.html` at the URL name `admin:mvp_compliance_version_preview`, to a caller with view permission on the version. It shows `VersionAdmin.output_for(version)`: a fresh rendering through `get_renderer()` of a draft's stored Markdown, and the stored `html` of a published version (Article XII). The preview reads what is saved, never the editor's unsaved text: save, then preview.
+- `VersionAdmin.publish_view` serves `admin/mvp_compliance/version/publish_confirmation.html` at `admin:mvp_compliance_version_publish`, behind `publish_version`. A GET shows the version, the explanation, the summary when there is one and `output_for(version)`. A POST calls `Version.publish(publisher=request.user)`, reports a `PublishError` as an error message, and redirects to the version's page with "Version … of … is now published." on success.
+- The change form template `admin/mvp_compliance/version/change_form.html` adds **Preview** to every saved version's object tools, **Publish** to an unpublished one for a caller holding `publish_version`, and **Start the next version** to the version in force. **Lock for translation** and **Return to draft** are FS-003's.
+
+### Publication refusals
+
+- `Version.publish()` refuses, with `PublishError`, a version already published, one whose rendered output is empty once whitespace is stripped, and one that says exactly what the version in force says (`same_wording`, which ignores carriage returns and surrounding whitespace). The duplicate check runs under the lock that holds one version in force, so a draft is judged against what is in force when it is published, not when it was written; restoring a superseded wording is allowed. The rules are FS-001's; this surface only turns them into a message.
+
+### Starting a version
+
+- A version is only added from a document: `VersionAdmin.has_add_permission` is false unless the query string's `document` names an existing document (`VersionAdmin.document_from`, which treats an identifier that cannot be one as no document). The versions list therefore offers no add control, and a bare request for the add form is refused.
+- `VersionAdmin.get_changeform_initial_data` puts the wording of the version in force into the new form; the summary starts empty. `VersionAdmin.render_change_form` hides **Save and add another**, whose redirect would drop the query string naming the document.
+- No page offers a way to add the first version of a document that has nothing in force (US-9, not built).
+
+### The document's form and the documents list
+
+- `DocumentAdmin` builds its form from every editable field: name, slug, kind and enforced. `prepopulated_fields` suggests the slug from the name. `DocumentAdmin.get_readonly_fields` makes the slug read-only for a declared document (`declared_documents()`) or one with a published version, and `DocumentAdmin.get_prepopulated_fields` then drops the suggestion, since a read-only field is not on the form.
+- The kind is a select defaulting to **Agreed to**; **Enforced** is a checkbox shown on. Both can be changed at any time with the document change permission alone; neither touches a version or an acceptance. What a change of kind does to what is outstanding is FS-007's; what enforcement does is FS-008's.
+- `DocumentAdmin.list_display` shows name, kind, enforced, `current_version` (a link to the version in force, or "No version in force"), `in_force_since`, `published_by` and `published_version_count`, and the list searches by name. `DocumentAdmin.get_queryset` annotates the published count and prefetches every version in force with its publisher in one query (#39).
+- The document page's template `admin/mvp_compliance/document/change_form.html` adds **View current version** when one is in force and **Version history**, the versions list filtered with `document__id__exact`.
+- `VersionAdmin` lists document, `version_number` ("Draft" until published), status, published at and `published_by`, filters by document, status and the translation filter (FS-003), searches by document name, and orders by document, then newest publication first with drafts on top.
+
+## Decisions
+
+Full reasoning, rejected alternatives and history: [decisions.md](decisions.md). Research: [research.md](research.md).
+
+- **The surface is the Django admin**, not a bespoke editor at its own addresses.
+- **The editor is EasyMDE, vendored**, with a toolbar declared as data that stops at structured prose and agrees with the allow list (ADR 0007). Its icons are the package's own inline SVGs.
+- **The editor's inline display is not the preview.** The preview is the real rendering of the stored row; a published version's preview and confirmation read its stored HTML.
+- **Writing and publishing are two permissions**, the second a model permission, `publish_version`. Publishing without writing is a coherent arrangement.
+- **A published version offers no editable form**, rather than a disabled or refused one.
+- **Every refusal at publication reaches the author as a message.**
+- **A version identical to the one in force is refused at publication, not at save**, and two wordings are the same when they read the same.
+- **A version is only added from a document**, named in the query string and checked before it is used.
+- **Concurrent editing of a draft is not solved**; the last save wins.
+- **The kind and enforcement need only the document change permission.**
+- **A summary is optional plain text, frozen with the wording.**
+
+## Out of scope
+
+- The model rules this surface calls on: states, immutability, rendering and the allow list, numbering, the publisher kept on a version, the kind, the slug rules, reserved slugs and declared documents: FS-001.
+- Locking a version for translation, returning it to draft, translations and their admin, the translation filter on the versions list: FS-003.
+- The public pages a visitor reads: FS-004. Comparing two versions: FS-005.
+- Telling anybody that a publication happened, `version_published` and the ready-made emails: FS-006.
+- What a change of kind does to the record of acceptances and to what is outstanding: FS-007.
+- What enforcement does, the site-wide check and the agree page, where a person sees a version's summary: FS-008.
+- The admin page that produces everything held about a person: FS-010.
+- Replacing the package's templates in a project: FS-014. The demo's seeded documents: FS-015.
+- A bespoke editing surface outside the admin, and solving two people editing one draft at once: not part of the package.
+
+## Code
+
+- `mvp_compliance/admin.py` (`DocumentAdmin`: `list_display`, `prepopulated_fields`, `get_readonly_fields`, `get_prepopulated_fields`, `get_queryset`, `version_in_force`, `current_version`, `in_force_since`, `published_by`, `published_version_count`; `VersionAdmin`: `form`, `readonly_fields`, `list_display`, `list_filter`, `ordering`, `version_number`, `published_by`, `has_delete_permission`, `has_change_permission`, `has_add_permission`, `render_change_form`, `get_changeform_initial_data`, `document_from`, `get_urls`, `output_for`, `version_page`, `preview_view`, `publish_view`; URL names `admin:mvp_compliance_version_preview`, `admin:mvp_compliance_version_publish`)
+- `mvp_compliance/forms.py` (`VersionForm`), `mvp_compliance/widgets.py` (`MarkdownEditorWidget`, `MarkdownEditorWidget.TOOLBAR`)
+- `mvp_compliance/models.py` (`Version.Meta.permissions` `publish_version`, `Version.publish`, `same_wording`, `Version.publisher_display`, `Document.Kind`, `Document.enforced`, `declared_documents`), `mvp_compliance/exceptions.py` (`PublishError`)
+- `mvp_compliance/templates/admin/mvp_compliance/version/change_form.html`, `version/preview.html`, `version/publish_confirmation.html`, `document/change_form.html`
+- `mvp_compliance/static/mvp_compliance/markdown-editor.js`, `markdown-editor.css`, `vendor/easymde/` (`easymde.min.js`, `easymde.min.css`, `LICENSE`, `VERSION.md`)
+- `mvp_compliance/locale/en/LC_MESSAGES/django.po`
+- Docs: `docs/authoring.md`, `README.md` (Writing a version, Permissions, Publishing), `CONTEXT.md` (**Compliance editor**, **Draft**, **Summary**, **Publisher**, **Enforcement**), `CONSTITUTION.md` Articles XII and XIII, and `docs/adr/0002-document-deletion-is-refused-by-the-foreign-key.md`, `0007-the-markdown-editor-is-vendored.md`, `0023-enforcement-is-set-on-the-document-and-a-new-document-is-enforced.md`
