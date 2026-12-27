@@ -4257,7 +4257,10 @@ class TestReturningToDraftLocksTheVersion:
 @pytest.mark.django_db
 @pytest.mark.usefixtures("site_languages")
 class TestPutLiveWordingOnAPendingVersionIsFrozen:
-    """A wording put live never changes, whatever its version's status (FS-003 US-13)."""
+    """A wording put live never changes, whatever its version's status.
+
+    FS-003 US-13.
+    """
 
     @pytest.fixture
     def live(self, pending_version):

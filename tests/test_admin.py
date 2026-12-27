@@ -1023,7 +1023,10 @@ class TestDeclaredDocumentAdmin:
 @pytest.mark.django_db
 @pytest.mark.urls(__name__)
 class TestDocumentEnforcement:
-    """FS-002 US-14, FS-008 US-7: enforcement is chosen on the form and shown in the list."""
+    """Enforcement is chosen on the form and shown in the list.
+
+    FS-002 US-14, FS-008 US-7.
+    """
 
     @staticmethod
     def held_about(document):
