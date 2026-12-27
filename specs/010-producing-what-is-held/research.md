@@ -1,11 +1,29 @@
-# Research: Producing everything held about one person's acceptances
+# FS-010 research
+
+Built from:
+
+- https://github.com/django-mvp/django-mvp-compliance/blob/6696e6a78cdbfe7563fb178564736b1ba3634d83/specs/004-producing-everything-held/research.md (the whole file: the opening and R1 to R8)
+- https://github.com/django-mvp/django-mvp-compliance/blob/6696e6a78cdbfe7563fb178564736b1ba3634d83/specs/014-comparing-versions/research.md (the opening and "Planning notes" N3, which FS-005 also carries; from "The sketch" the row on the staff page in each of its two tables, and from "What already exists" the rows "admin address of a version" and "permission to view a version", which FS-005 carries in full)
+
+Each section below keeps its own numbers. A D-number, and an FR-, SC- or US-number, belongs to the old specification named in its section's "From" line: 004 (producing everything held about one person's acceptances), now FS-010, the main source; 014 (comparing two versions of a document), now FS-005 apart from the offers on the agree page (FS-008) and in the account area (FS-009) and the staff page's link to a version (FS-010, its share here); 005 (announcing that a version was published), now FS-006, whose D4 FS-006 also carries. A T-number names a task in that specification's task list. Two sections may carry the same D-number when they come from different old specifications; the "From" line above them says which. N3 names the maintainer's note on the prototype of 014, kept in [planning-notes.md](planning-notes.md). Where the text names an old specification in its "FS-0NN" form and means a subject the package has now, it carries the new number of the specification that holds that subject (old 003, the acceptance record, is FS-007); where it means the old specification itself, the prefix is dropped. In 004's research, R1 to R8 heading a section, and "R2 answers which" at the end of R1, name its own sections; every other R-number (R3, R8, R9, R10, R11 in the text) is an item of `docs/ROADMAP.md`, so "the cookie choices in R8" is the roadmap item and not the section on the client address. An "Article" is an article of `CONSTITUTION.md`, numbered as it was when the section was written. A file the text names beside it (`spec.md`, `plan.md`, `tasks.md`, `sketch.md`) belonged to the old specification's own folder. Issue and pull request numbers are this repository's: #21 is the issue 004 was written for, #22 the issue on erasing a person's records (closed as rejected), #52 a proposed section listing the versions a person published (closed as not planned), and #133 the issue 014 was written for. File and line references point at the code, and at Django's source, as they stood when each section was written; what the code does now is in [decisions.md](decisions.md), "Where the code differs".
+
+## How this research was done
+
+From 004.
 
 The questions the design rests on, each answered from the code on main, Django's own source, or
 the constitution — never from recollection.
 
----
+From 014.
 
-## R1 — Where can this surface live, when the package serves no address of its own?
+Written against main at 129adef, which carries the summaries of what changed (#132), and the
+approved sketch.
+
+## Where the page lives, and on which model
+
+From 004.
+
+### R1 — Where can this surface live, when the package serves no address of its own?
 
 **Question.** The spec assumes the answer is produced "by somebody who already works in the site's
 staff surfaces, rather than at a new place of its own". This package registers no URLconf:
@@ -24,9 +42,7 @@ would have to adopt. Only the first is available to a package.
 **Consequence.** The page hangs off a `ModelAdmin`, which means it needs a model to hang off. R2
 answers which.
 
----
-
-## R2 — Which model hosts the page and the permission?
+### R2 — Which model hosts the page and the permission?
 
 **Question.** `ModelAdmin.get_urls()` needs a registered model. The three candidates are `Document`,
 `Version` and `Acceptance`, and a fourth option is a proxy model that exists only to name the act.
@@ -60,11 +76,13 @@ Django does create the routine `add`/`change`/`delete`/`view` permissions for a 
 They are unavoidable and they grant nothing: the admin hooks below ignore them, and a test grants
 every one of them to somebody and confirms the page still refuses.
 
----
+## Naming a person
 
-## R3 — How is a person named, when a record can outlive their account?
+From 004.
 
-**Question.** FS-003 stores two identifiers: `user`, a nullable foreign key cleared when the
+### R3 — How is a person named, when a record can outlive their account?
+
+**Question.** FS-007 stores two identifiers: `user`, a nullable foreign key cleared when the
 account is removed, and `subject`, the account's primary key held as text and written once
 (`models.py`, `Acceptance.subject_of()`). US-4 needs the answer to work when only the second
 survives. But somebody fielding a request knows an email address, not a primary key.
@@ -93,9 +111,11 @@ The ambiguity is real and small: an account whose username is literally another 
 key resolves as the account. Documented at the field, and the produced answer names the subject it
 was produced for, so the person reading it can see which reading was taken.
 
----
+## What the answer holds, and how it is built
 
-## R4 — What makes the same answer twice identical?
+From 004.
+
+### R4 — What makes the same answer twice identical?
 
 **Question.** FR-006 and SC-005 require two productions with no change to the records to say the
 same thing.
@@ -114,9 +134,7 @@ therefore has none, and a test produces the same answer twice and compares.
 That is a real cost — a printed answer does not say when it was produced — and it is the
 specification's choice, recorded in `decisions.md`.
 
----
-
-## R5 — One query, whatever the number of documents
+### R5 — One query, whatever the number of documents
 
 **Question.** SC-008: the number of lookups must not grow with the number of documents a site runs.
 
@@ -125,12 +143,10 @@ specification's choice, recorded in `decisions.md`.
 
 **Answer.** `Acceptance.objects.for_subject(subject).select_related("version",
 "version__document")`, materialised once. One query, whatever the number of documents, versions or
-acceptances. Asserted with `django_assert_num_queries`, which the suite already uses for FS-003's
+acceptances. Asserted with `django_assert_num_queries`, which the suite already uses for FS-007's
 `outstanding_for()` bound.
 
----
-
-## R6 — Serving the stored wording
+### R6 — Serving the stored wording
 
 **Question.** FR-007 puts each version's wording in the answer. `Version.html` is HTML, so the
 template has to render it unescaped.
@@ -149,9 +165,7 @@ upgrade or an allow-list change would make the answer show something nobody was 
 A draft cannot appear here at all — `Acceptance.objects.record()` refuses a version that has never
 been published — so there is no path by which an entry carries an empty `html`.
 
----
-
-## R7 — What shape lets a further kind of record join?
+### R7 — What shape lets a further kind of record join?
 
 **Question.** FR-017: the answer must be able to carry a further kind of record without its shape
 changing, so the cookie choices in R8 join it rather than arriving as a second answer.
@@ -174,11 +188,9 @@ work is a dataclass, a builder line and a partial.
 What this deliberately is not: anything a host project or another app can register into. That is
 R11, it is aspirational, and FR-018 forbids it here.
 
----
+### R8 — Does the answer carry the optional client address?
 
-## R8 — Does the answer carry the optional client address?
-
-**Question.** FS-003 US-5 lets a project record the address a request came from, off by default.
+**Question.** 003's US-5 lets a project record the address a request came from, off by default.
 FR-001 says the answer holds "everything it holds about them"; FR-003 names the document, the
 version and the moment, and is silent about the address.
 
@@ -190,3 +202,35 @@ be a partial answer presented as a complete one, which Article XIII names as wor
 read at produce time — what governs the page is whether the record in front of it holds an address,
 which is also what keeps records written before the setting was turned on looking exactly as they
 did.
+
+## The link to a version, and no comparison
+
+From 014.
+
+### N3 — No comparison on the staff page, and "version <version>" links to the version in the admin
+
+**Adopted, with one condition.** The staff page offers no comparison. Each acceptance's version
+text links to that version's admin change page. The page is open to anyone holding
+`produce_disclosure` alone (ADR 0011), and such a person usually cannot view versions in the admin.
+A link that answers "403" is a defect, so the link is drawn only when the person reading may view
+versions (`mvp_compliance.view_version`), and the text stays plain otherwise. Showing the whole
+document there is a separate issue and is not touched.
+
+From 014, the sketch's table "What the screens need from the code", the row for this page.
+
+| Need | How it is met |
+|---|---|
+| On the staff page, each acceptance's version | `AcceptanceEntry` gains `version_id`. `produce()` already loads the version, so no query is added |
+
+From 014, the sketch's table "What the sketch faked, and what becomes of it", the row for this page.
+
+| Faked | Becomes |
+|---|---|
+| The staff page's link is added by wrapping entries, with an extra query | `AcceptanceEntry.version_id`, and the template reverses the admin address. `with_version_links` is deleted |
+
+From 014, "What already exists", the rows for this page.
+
+```
+admin address of a version         · 4, Django · the admin's named URL admin:mvp_compliance_version_change
+permission to view a version       · 4, Django · {{ perms.mvp_compliance.view_version }}
+```
