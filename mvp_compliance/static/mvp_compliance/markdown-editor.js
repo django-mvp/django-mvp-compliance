@@ -1,5 +1,5 @@
 /* The toolbar comes from `data-toolbar`, never from here, so it is the widget's own
- * list. No preview control: the preview is a server-rendered page (FS-002). */
+ * list. No preview control: the preview is a server-rendered page (FS-002 US-4). */
 (function () {
   "use strict";
 

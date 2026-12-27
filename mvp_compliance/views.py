@@ -94,9 +94,9 @@ class DocumentView(VersionLeadMixin, MVPDetailView):
     """The document's one canonical page: the version in force by default, or any
     published version shown with ``?version=<number>``.
 
-    Readable by anyone (FR-005). A slug that names no document, a document with
+    Readable by anyone (FS-004 US-1). A slug that names no document, a document with
     nothing published, or a ``?version=`` value that names no published version
-    of it, is "not found" for everybody, signed in or not (FR-007, FR-008).
+    of it, is "not found" for everybody, signed in or not (FS-004 US-1, US-2).
     Nothing here offers a link to edit or delete: the authoring surface is the
     admin.
     """
@@ -119,7 +119,7 @@ class DocumentView(VersionLeadMixin, MVPDetailView):
         """The version shown: named by ``?version=``, or the one in force.
 
         One query over ``published().with_replaced_at()``, so the query count
-        stays the same whether or not the parameter is given (SC-006).
+        stays the same whether or not the parameter is given (FS-004 US-2).
         """
         number = self.request.GET.get("version")
         versions = self.object.versions.published().with_replaced_at()
@@ -141,7 +141,7 @@ class DocumentView(VersionLeadMixin, MVPDetailView):
 
 
 class ComparisonView(MVPDetailView):
-    """Two published versions of one document, compared word by word (FS-014).
+    """Two published versions of one document, compared word by word (FS-005).
 
     ``?from=`` and ``?to=`` name the two by number, in either order. Readable
     by anyone, like the document's page, and "not found" for anything that is

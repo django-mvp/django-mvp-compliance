@@ -1,5 +1,5 @@
 /* EasyMDE ships no icons, only Font Awesome class names, so each button is drawn
- * from an inline SVG: no icon font and no outbound request (FS-002). */
+ * from an inline SVG: no icon font and no outbound request (FS-002 US-1). */
 
 .editor-toolbar button.mvp-compliance-toolbar-heading,
 .editor-toolbar button.mvp-compliance-toolbar-bold,
