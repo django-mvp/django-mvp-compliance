@@ -1,8 +1,20 @@
-# Research — 015 Translations of a published version
+# FS-003 research
 
-Read against `main` at 2026-11-06 (FS-001 to FS-014 delivered).
+Built from:
 
-## Planning notes
+- https://github.com/django-mvp/django-mvp-compliance/blob/6696e6a78cdbfe7563fb178564736b1ba3634d83/specs/015-translations-of-a-version/research.md (all of it: the opening line, Planning notes (N1), Approach, Unknowns settled and What already exists)
+
+Each section below keeps its own numbers. A D-number, and an FR-, SC- or US-number, belongs to the old specification 015 (translations of a published version, now FS-003), the only source of this file; N1 names the maintainer's planning note in [planning-notes.md](planning-notes.md), and a code such as TRN-001 names a finding of the code review recorded in that specification. Where the text names an old specification in its "FS-0NN" form and means a subject the package has now, it carries the new number of the specification that holds that subject; where it means the old specifications themselves, the prefix is dropped. An R-number ("R7") is an item of `docs/ROADMAP.md`. An "Article" is an article of `CONSTITUTION.md`, numbered as it was when the section was written. Issue and pull request numbers are this repository's: #155 is the issue 015 was written for, and #156 the issue for serving translations to readers. File and line references point at the code as it stood when each section was written; what the code does now is in [decisions.md](decisions.md), "Where the code differs".
+
+## How this research was done
+
+From 015.
+
+Read against `main` at 2026-11-06 (the specifications 001 to 014 delivered).
+
+## Translation packages
+
+From 015. Its section "Planning notes", which answers the maintainer's planning note N1.
 
 ### N1 — "Django-model-translations" (`django-modeltranslation` and `django-parler`)
 
@@ -32,6 +44,8 @@ to that. The reasoning is published in
 `docs/explanation/why-translations-are-not-built-on-a-translation-package.md`.
 
 ## Approach
+
+From 015.
 
 A translation is shaped exactly like the thing it translates. The package already has the
 machinery a translation needs, for `Version`: drafts, a preview, publication behind its own
@@ -66,6 +80,8 @@ all of it.
 
 ## Unknowns settled
 
+From 015.
+
 - **Discarding a draft version** removes its translations by `on_delete=CASCADE`. The
   collector deletes through a raw query, past `TranslationQuerySet.delete()`. That is only
   reachable for a draft version, because a published one cannot be deleted
@@ -77,6 +93,8 @@ all of it.
   wording in force under a lock on the version row, as `Version.publish()` locks the document.
 
 ## What already exists
+
+From 015.
 
 | New piece | Found at | Use |
 |---|---|---|
