@@ -123,7 +123,7 @@ def same_wording(one: str, other: str) -> bool:
 
 #: A slug is lowercase letters and digits, joined by single hyphens. Django's
 #: own ``SlugField`` validator also accepts capitals and underscores, which no
-#: address of the pages matches (FR-015).
+#: address of the pages matches (FS-001 US-10).
 lowercase_slug = RegexValidator(
     regex=r"^[a-z0-9]+(?:-[a-z0-9]+)*\Z",
     message=_("Use lowercase letters, digits and single hyphens only."),
@@ -175,7 +175,7 @@ class DocumentQuerySet(models.QuerySet):
         """Every document with a version in force, each carrying it on ``current_versions``.
 
         A document with only drafts, or none at all, is absent: nothing of it
-        is published for a visitor to read (FR-007). The version is prefetched
+        is published for a visitor to read (FS-004 US-1). The version is prefetched
         so a page reading it costs no further query per document.
         """
         return self.filter(versions__status=Version.Status.CURRENT).prefetch_related(
@@ -190,7 +190,7 @@ class DocumentQuerySet(models.QuerySet):
         """Narrow to the documents whose version in force ``user`` has not accepted.
 
         One query with a subquery rather than a loop, so the cost does not
-        grow with the number of documents (FS-003). A document with no version
+        grow with the number of documents (FS-007 US-5). A document with no version
         in force is not outstanding: there is nothing in force to accept. Nor is
         a notice: nobody accepts one, so nothing of it is ever outstanding.
 
@@ -672,7 +672,7 @@ class Version(models.Model):
             "never been published."
         ),
     )
-    # Cleared by account removal through the plain base manager (FS-005). Never set
+    # Cleared by account removal through the plain base manager (FS-001 US-7). Never set
     # Meta.base_manager_name: it would route that through VersionQuerySet.update()
     # and make removing an account raise.
     publisher = models.ForeignKey(
@@ -714,7 +714,7 @@ class Version(models.Model):
             "pk",
         ]
         # Writing a version and making one legally binding are different levels
-        # of trust, so publishing has a permission of its own (FS-002).
+        # of trust, so publishing has a permission of its own (FS-002 US-15).
         permissions = [("publish_version", _("Can publish a version"))]
         constraints = [
             models.UniqueConstraint(

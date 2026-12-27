@@ -18,7 +18,7 @@ def agreed_entries(request):
 
 @pytest.mark.django_db
 class TestAccountAreaEntry:
-    """US-1 scenario 10, SC-004: the list is reached from the account area's own menu."""
+    """FS-009 US-3: the list is reached from the account area's own menu."""
 
     def test_a_signed_in_request_finds_an_entry_to_the_list_in_the_account_menu(
         self, rf, user
@@ -45,7 +45,7 @@ class TestAccountAreaEntry:
 @pytest.mark.django_db
 @pytest.mark.urls("tests.urls_mvp_only")
 class TestWithoutThePackagePages:
-    """US-3 scenario 3: a project that mounts only django-mvp's pages gets no entry
+    """FS-009 US-4: a project that mounts only django-mvp's pages gets no entry
     for the list and no failure."""
 
     def test_the_account_menu_has_no_entry_for_the_list(self, rf, user):

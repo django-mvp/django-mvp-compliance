@@ -460,7 +460,7 @@ Anywhere in Germany, within three working days.
 
 #: Three versions of a notice, for comparing: a word changed in a long
 #: paragraph, a list item added, a link changed, a paragraph removed and one
-#: moved (FS-014).
+#: moved (FS-005).
 ACCESSIBILITY = """\
 ## How accessible this site is
 

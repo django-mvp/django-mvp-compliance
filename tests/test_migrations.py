@@ -74,7 +74,8 @@ class TestHistoricalAcceptance:
 
 @pytest.mark.django_db(transaction=True)
 class TestEnforcedColumn:
-    """FR-024: a document that existed before the column is enforced, and nothing else moves.
+    """FS-008 US-8: a document that existed before the column is enforced, and nothing
+    else moves.
 
     SQLite's schema editor will not run inside a transaction, so the class runs
     outside one and puts the database back at the latest migration afterwards.

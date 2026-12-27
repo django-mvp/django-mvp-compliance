@@ -241,7 +241,7 @@ class TestDocumentSlug:
 
 @pytest.mark.django_db
 class TestDeclaredSlug:
-    """US-2 scenarios 2-4, FR-011 to FR-013: a declared slug is fixed from the
+    """FS-001 US-13: a declared slug is fixed from the
     start, before any version is published.
     """
 
@@ -364,7 +364,7 @@ class TestDeclaredSlug:
 
 @pytest.mark.django_db
 class TestReservedSlug:
-    """US-3 scenario 4, FR-014: the slug of the list of agreed documents is not available."""
+    """FS-001 US-11: the slug of the list of agreed documents is not available."""
 
     def test_the_slug_of_the_list_is_refused_with_the_reserved_code(self):
         document = Document(name="Agreed", slug="agreed")
@@ -2510,7 +2510,7 @@ def held_about(document):
 
 @pytest.mark.django_db
 class TestChangingTheKind:
-    """US-2 scenarios 3-6, FR-007, FR-008, SC-003: the kind changes and nothing recorded does."""
+    """FS-001 US-8, FS-007 US-7: the kind changes and nothing recorded does."""
 
     @pytest.fixture
     def agreed_document(self, user):
@@ -2602,7 +2602,7 @@ class TestChangingTheKind:
 
 @pytest.mark.django_db
 class TestAcceptancesOfAgreedDocuments:
-    """US-1 scenarios 2 and 8, edge cases 1 and 2, FR-002, SC-001: the page's records."""
+    """FS-009 US-1: the page's records."""
 
     def accept_published(self, user, document):
         """Publish a new version of ``document``, accept it as ``user`` and return the acceptance."""
@@ -2699,7 +2699,7 @@ def change_enforced(document, enforced, route):
 
 @pytest.mark.django_db
 class TestEnforcement:
-    """US-2 scenarios 2, 4, 6, 8-10, FR-010 to FR-013, FR-015, SC-006."""
+    """FS-008 US-7, US-8."""
 
     def test_a_document_created_with_no_choice_made_is_enforced(self):
         document = Document.objects.create(name="Terms", slug="terms")
@@ -2807,7 +2807,7 @@ class TestEnforcement:
 
 @pytest.mark.django_db
 class TestSkipAgreementPermission:
-    """US-5 scenario 2, FR-019."""
+    """FS-008 US-15."""
 
     def test_the_permission_exists_after_migrating_with_document_as_its_content_type(
         self,
@@ -2839,7 +2839,8 @@ def lock(version):
 
 @pytest.mark.django_db
 class TestPendingVersion:
-    """A draft locked for translation: frozen wording, no standing (FS-015)."""
+    """A draft locked for translation: frozen wording, no standing (FS-003 US-1,
+    US-2, US-4, US-13)."""
 
     def test_the_factory_builds_a_pending_version_with_no_standing(self):
         version = VersionFactory(pending=True)
@@ -3185,7 +3186,7 @@ class TestPendingVersion:
 
 @pytest.mark.django_db
 class TestPendingIsNotPublished:
-    """Everything that ignores a draft ignores a pending version too (SC-007)."""
+    """Everything that ignores a draft ignores a pending version too (FS-003 US-5)."""
 
     def test_a_document_with_only_a_pending_version_is_not_in_force(self):
         document = DocumentFactory()
@@ -3269,7 +3270,7 @@ class TestPendingIsNotPublished:
 
 
 class TestOfferedLanguages:
-    """The languages a site offers translations in (FR-001)."""
+    """The languages a site offers translations in (FS-003 US-11)."""
 
     @staticmethod
     def codes():
@@ -3371,7 +3372,7 @@ def pending_version(db):
 @pytest.mark.django_db
 @pytest.mark.usefixtures("site_languages")
 class TestTranslation:
-    """One wording of a pending or published version in one language (FS-015)."""
+    """One wording of a pending or published version in one language (FS-003 US-6)."""
 
     def test_a_translation_of_a_pending_version_is_written_as_a_draft(
         self, pending_version
@@ -3718,7 +3719,7 @@ class TestPuttingATranslationLive:
 @pytest.mark.django_db
 @pytest.mark.usefixtures("site_languages")
 class TestTranslationIsLive:
-    """A translation is live once its version is published (FR-006)."""
+    """A translation is live once its version is published (FS-003 US-4, US-14)."""
 
     def test_a_current_wording_of_a_pending_version_is_not_live(self, pending_version):
         translation = put_live(TranslationFactory(version=pending_version))
@@ -3785,7 +3786,7 @@ class TestTranslationIsLive:
 @pytest.mark.django_db
 @pytest.mark.usefixtures("site_languages")
 class TestTranslationImmutability:
-    """A wording that has been live can never change or go (FR-008, SC-003)."""
+    """A wording that has been live can never change or go (FS-003 US-13)."""
 
     @pytest.fixture
     def live(self, published_version, user):
@@ -3987,7 +3988,7 @@ class TestHistoricalTranslation:
 @pytest.mark.django_db
 @pytest.mark.usefixtures("site_languages")
 class TestMissingTranslation:
-    """Which versions still lack a live translation (FR-011)."""
+    """Which versions still lack a live translation (FS-003 US-14)."""
 
     def test_it_lists_pending_and_published_versions_and_never_drafts(self, document):
         draft = VersionFactory(document=document, markdown="Draft")
@@ -4069,7 +4070,8 @@ class TestMissingTranslation:
 @pytest.mark.django_db
 @pytest.mark.usefixtures("site_languages")
 class TestTranslationFromCode:
-    """The route the admin uses is public: a developer calls it directly (FS-015)."""
+    """The route the admin uses is public: a developer calls it directly
+    (FS-003 US-12)."""
 
     def test_create_then_publish_gives_the_row_the_admin_gives(self, pending_version):
         translation = Translation.objects.create(
@@ -4151,7 +4153,8 @@ class TestTranslationFromCode:
 
 @pytest.mark.django_db
 class TestStaleInstanceIsRefused:
-    """An instance that differs from the stored row is refused, writing and sending nothing (FR-020)."""
+    """An instance that differs from the stored row is refused, writing and sending
+    nothing (FS-003 US-1, FS-001 US-2)."""
 
     @pytest.fixture
     def stale(self, draft):
@@ -4209,7 +4212,8 @@ class TestStaleInstanceIsRefused:
 @pytest.mark.django_db
 @pytest.mark.usefixtures("site_languages")
 class TestReturningToDraftLocksTheVersion:
-    """A translation put live as the version returns is either returned or refused (FR-022)."""
+    """A translation put live as the version returns is either returned or refused
+    (FS-003 US-2)."""
 
     def test_the_document_then_the_version_are_locked_before_translations_are_read(
         self, pending_version
@@ -4253,7 +4257,7 @@ class TestReturningToDraftLocksTheVersion:
 @pytest.mark.django_db
 @pytest.mark.usefixtures("site_languages")
 class TestPutLiveWordingOnAPendingVersionIsFrozen:
-    """A wording put live never changes, whatever its version's status (FR-005, FR-008)."""
+    """A wording put live never changes, whatever its version's status (FS-003 US-13)."""
 
     @pytest.fixture
     def live(self, pending_version):

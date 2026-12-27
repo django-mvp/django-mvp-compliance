@@ -1,4 +1,5 @@
-"""The signals sent for a version locked, returned or published and a translation put live or returned (FS-015)."""
+"""The signals sent for a version locked, returned or published and a translation
+put live or returned (FS-003 US-15)."""
 
 import pytest
 from django.contrib import admin

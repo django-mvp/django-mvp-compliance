@@ -372,7 +372,7 @@ class VersionAdmin(admin.ModelAdmin):
 
         Discarding a draft or pending version takes its translations with it,
         and that is the version's own permission: a translation put live on it
-        cannot be deleted by itself (FR-006).
+        cannot be deleted by itself (FS-003 US-3, US-13).
 
         Args:
             objs: The versions being deleted.
@@ -397,7 +397,8 @@ class VersionAdmin(admin.ModelAdmin):
         return super().has_change_permission(request, obj)
 
     def has_add_permission(self, request):
-        """Allow adding only when the query string names an existing document (FS-002)."""
+        """Allow adding only when the query string names an existing document
+        (FS-002 US-8)."""
         if not super().has_add_permission(request):
             return False
         return self.document_from(request.GET.get("document")) is not None
@@ -407,7 +408,7 @@ class VersionAdmin(admin.ModelAdmin):
     ):
         """Hide Save and add another."""
         # Its redirect drops the query string naming the document, landing on a
-        # form has_add_permission() refuses (FS-002).
+        # form has_add_permission() refuses (FS-002 US-8).
         context["show_save_and_add_another"] = False
         return super().render_change_form(
             request, context, add=add, change=change, form_url=form_url, obj=obj
@@ -1026,7 +1027,8 @@ class DisclosureAdmin(admin.ModelAdmin):
     def get_urls(self):
         """Serve the one page and nothing else."""
         # super() is never called: Django's change view loads the row before any
-        # permission check, so its addresses would read any acceptance by pk (FS-004).
+        # permission check, so its addresses would read any acceptance by pk
+        # (FS-010 US-4).
         return [
             path(
                 "",
@@ -1038,7 +1040,8 @@ class DisclosureAdmin(admin.ModelAdmin):
     def changelist_view(self, request, extra_context=None):
         """Produce the answer for the person the form names."""
         # No ChangeList and no queryset over acceptances, and the refusal comes
-        # before anything about the person is read, the same for everybody (FS-004).
+        # before anything about the person is read, the same for everybody
+        # (FS-010 US-4).
         if not self.has_view_permission(request):
             raise PermissionDenied
 

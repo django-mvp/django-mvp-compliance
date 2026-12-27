@@ -1,4 +1,4 @@
-"""Two published versions of one document, compared word by word (FS-014)."""
+"""Two published versions of one document, compared word by word (FS-005)."""
 
 import re
 from collections.abc import Sequence

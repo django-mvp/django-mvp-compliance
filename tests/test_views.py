@@ -77,7 +77,7 @@ def lead_addresses(document, first, second):
 
 @pytest.mark.django_db
 class TestVersionLead:
-    """FR-009: the line under a page's name is ``v<number> - <date>``,
+    """FS-004 US-1, US-5: the line under a page's name is ``v<number> - <date>``,
     continued with ``· Agreed on <date>`` for a visitor who accepted that version."""
 
     @staticmethod
@@ -216,7 +216,7 @@ class TestVersionLead:
 @pytest.mark.django_db
 class TestDocumentView:
     """A visitor reads the version in force, or any published version by number, at
-    one canonical address (FR-001, FR-002)."""
+    one canonical address (FS-004 US-1, US-2)."""
 
     def test_anonymous_visitor_reads_the_stored_html_byte_for_byte(self, client):
         document = DocumentFactory(slug="privacy-policy")
@@ -472,7 +472,7 @@ class TestDocumentView:
 
 @pytest.mark.django_db
 class TestSupersededVersionAlert:
-    """FR-010: a superseded version's page carries one alert row with a button back
+    """FS-004 US-2: a superseded version's page carries one alert row with a button back
     to the version in force; the version in force shows no such alert."""
 
     def test_a_superseded_version_shows_one_alert_row(self, client):
@@ -525,7 +525,7 @@ class TestSupersededVersionAlert:
 
 @pytest.mark.django_db
 class TestVersionSwitcher:
-    """FR-003, FR-011: every document page carries a version switcher among its
+    """FS-004 US-3: every document page carries a version switcher among its
     actions, listing every published version newest first, the version shown
     marked active."""
 
@@ -637,7 +637,7 @@ def staff_client():
 
 @pytest.mark.django_db
 class TestComparisonPage:
-    """FR-001, FR-005, FR-007 to FR-011, FR-020, SC-006: two published versions of a
+    """FS-005 US-1: two published versions of a
     document compared on a page anyone can read, at an address that names them."""
 
     def test_anonymous_visitor_reads_it_and_both_versions_are_linked(self, client):
@@ -844,7 +844,7 @@ def comparison_href(document, older, newer):
 
 @pytest.mark.django_db
 class TestDocumentPageComparisons:
-    """FR-012, FR-013: the document's page offers a comparison of the version shown
+    """FS-005 US-2: the document's page offers a comparison of the version shown
     with each other published version, and a replaced version's alert offers one
     with the version in force."""
 
@@ -937,7 +937,7 @@ class TestDocumentPageComparisons:
 
 @pytest.mark.django_db
 class TestDocumentList:
-    """FR-004, FR-007: every document page, with or without ``?version=``, lists
+    """FS-004 US-4: every document page, with or without ``?version=``, lists
     every document that has a version in force beside the wording, the one shown
     marked active."""
 
@@ -1156,7 +1156,7 @@ PROJECT_TEMPLATES = Path(__file__).parent / "project_templates"
 
 @pytest.mark.django_db
 class TestTemplateOverride:
-    """FR-018: a project restyles a page by placing a template at the same path."""
+    """FS-014 US-1: a project restyles a page by placing a template at the same path."""
 
     @pytest.fixture
     def project_templates(self, settings):
@@ -1182,8 +1182,8 @@ class TestTemplateOverride:
 
 @pytest.mark.django_db
 class TestComparisonTemplate:
-    """FR-020, FR-021: a project links to a comparison by its named route and restyles
-    the page by placing a template at the same path."""
+    """FS-005 US-3, FS-014 US-2: a project links to a comparison by its named route
+    and restyles the page by placing a template at the same path."""
 
     @pytest.fixture
     def project_templates(self, settings):
@@ -1221,7 +1221,7 @@ class TestComparisonTemplate:
 
 @pytest.mark.django_db
 class TestNoMenuEntry:
-    """FR-014: the package adds nothing to a project's menus."""
+    """FS-004 US-6: the package adds nothing to a project's menus."""
 
     def test_serving_every_page_leaves_the_app_menu_unchanged(self, client):
         before = [child.name for child in AppMenu.children]
@@ -1249,7 +1249,7 @@ class TestNoMenuEntry:
         assert offenders == []
 
 
-#: FR-020: no page says the site is compliant or names a regulation.
+#: FS-004 US-1, US-6: no page says the site is compliant or names a regulation.
 FORBIDDEN_WORDS = ("compliant", "compliance", "gdpr")
 
 TEMPLATES = Path(mvp_compliance.__file__).parent / "templates"
@@ -1283,7 +1283,7 @@ def template_msgids(path):
 
 
 class TestPageStrings:
-    """SC-008, FR-019, FR-020: every string the pages show is translatable, and none
+    """FS-004 US-2, US-6: every string the pages show is translatable, and none
     claims compliance."""
 
     def test_the_page_template_is_the_document_page(self):
@@ -1356,7 +1356,8 @@ def agreed_address():
 
 @pytest.mark.django_db
 class TestAgreedDocumentsStrings:
-    """FR-017: the list as rendered, title, trail and menu entry included, claims nothing."""
+    """FS-009 US-1: the list as rendered, title, trail and menu entry included,
+    claims nothing."""
 
     def test_the_rendered_list_claims_no_compliance_and_names_no_regulation(
         self, client
@@ -1385,8 +1386,7 @@ def accept(user, document, count=1):
 
 @pytest.mark.django_db
 class TestAgreedDocuments:
-    """US-1: a signed-in person's own list of what they agreed to (FR-001 to FR-008, FR-010,
-    FR-011, FR-015, FR-016, FR-019, SC-001, SC-002, SC-004, SC-005)."""
+    """FS-009 US-1, US-4: a signed-in person's own list of what they agreed to."""
 
     @pytest.fixture
     def signed_in(self, client, user):
@@ -1646,8 +1646,8 @@ class TestAgreedDocuments:
 
 @pytest.mark.django_db
 class TestNewerVersionInForce:
-    """US-2: a listed document whose version in force the person has not accepted
-    carries that version (FR-009, FR-010, FR-015, SC-003, SC-005)."""
+    """FS-009 US-2: a listed document whose version in force the person has not
+    accepted carries that version."""
 
     @pytest.fixture
     def signed_in(self, client, user):
@@ -1764,7 +1764,7 @@ class TestNewerVersionInForce:
 
 @pytest.mark.django_db
 class TestAgreedDocumentsComparison:
-    """FR-015, FR-018, FR-019: a document whose newest accepted version is not in force
+    """FS-009 US-2: a document whose newest accepted version is not in force
     links to the comparison of that version with the one in force."""
 
     @pytest.fixture
@@ -1859,7 +1859,7 @@ class TestAgreedDocumentsComparison:
 @pytest.mark.django_db
 @pytest.mark.urls("tests.urls_package_only")
 class TestWithoutTheAccountArea:
-    """US-3 scenario 2, FR-013, SC-007: a project that mounts only the package's pages
+    """FS-009 US-4: a project that mounts only the package's pages
     has no list, and its document pages keep working."""
 
     def test_the_system_checks_pass(self):
@@ -1921,8 +1921,7 @@ def controls(response):
 
 @pytest.mark.django_db
 class TestAgreement:
-    """US-1: a signed-in person agrees to what is outstanding and carries on (FR-001 to
-    FR-007, FR-015, FR-016, FR-019, SC-003, SC-007)."""
+    """FS-008 US-1: a signed-in person agrees to what is outstanding and carries on."""
 
     @pytest.fixture
     def signed_in(self, client, user):
@@ -2182,8 +2181,8 @@ class TestAgreement:
 
 @pytest.mark.django_db
 class TestAgreementNotRecorded:
-    """US-2: a submission whose acceptances could not be stored is asked again (FR-008
-    to FR-011, SC-002, SC-005)."""
+    """FS-008 US-2: a submission whose acceptances could not be stored is asked
+    again."""
 
     @pytest.fixture
     def signed_in(self, client, user):
@@ -2301,8 +2300,8 @@ class TestAgreementNotRecorded:
 
 @pytest.mark.django_db
 class TestSeveralOutstanding:
-    """US-3: several outstanding documents agreed to in one sitting (FR-003 to FR-005,
-    FR-010, FR-012 to FR-014, FR-023, SC-004, SC-009)."""
+    """FS-008 US-3, US-4, US-11: several outstanding documents agreed to in one
+    sitting."""
 
     @pytest.fixture
     def signed_in(self, client, user):
@@ -2587,8 +2586,8 @@ class TestSeveralOutstanding:
 
 @pytest.mark.django_db
 class TestWhatChanged:
-    """US-6: a person asked to agree again sees what changed since they last agreed
-    (FR-023, FR-027 to FR-030)."""
+    """FS-008 US-5: a person asked to agree again sees what changed since they last
+    agreed."""
 
     @pytest.fixture
     def signed_in(self, client, user):
@@ -2683,7 +2682,7 @@ class TestWhatChanged:
 
 @pytest.mark.django_db
 class TestAgreementPageComparison:
-    """FR-016, FR-017, FR-019: a document accepted at an earlier version links to the
+    """FS-008 US-5: a document accepted at an earlier version links to the
     comparison with the version asked about, and #132's summaries stay beside it."""
 
     @pytest.fixture
@@ -2828,8 +2827,8 @@ class TestAgreementPageComparison:
 
 @pytest.mark.django_db
 class TestAgreementDestination:
-    """US-4: where a person is sent on to, and the person with nothing outstanding
-    (FR-015 to FR-018, FR-026, SC-006)."""
+    """FS-008 US-9: where a person is sent on to, and the person with nothing
+    outstanding."""
 
     default = "/welcome/"
 
@@ -3065,7 +3064,7 @@ class TestAgreementDestination:
 
 @pytest.mark.django_db
 class TestAgreementInAProject:
-    """US-5 scenarios 1 to 3, FR-020, FR-021: the page belongs to the project's shell,
+    """FS-008 US-10, FS-014 US-3: the page belongs to the project's shell,
     its template can be replaced, and a project that mounts no package page is
     unaffected."""
 
@@ -3139,7 +3138,7 @@ class TestAgreementInAProject:
 
 @pytest.mark.django_db
 class TestAgreementStrings:
-    """FR-025: the page as rendered, title and trail included, claims nothing."""
+    """FS-008: the page as rendered, title and trail included, claims nothing."""
 
     def test_the_rendered_page_claims_no_compliance_and_names_no_regulation(
         self, client, user
@@ -3156,9 +3155,8 @@ class TestAgreementStrings:
 
 @pytest.mark.django_db
 class TestAgreementEnforcement:
-    """US-3: the page that asks follows each document's enforcement, so it lets a
-    person go exactly when the check does (FR-015, FR-028 to FR-032, SC-008,
-    SC-009)."""
+    """FS-008 US-4: the page that asks follows each document's enforcement, so it
+    lets a person go exactly when the check does."""
 
     default = "/welcome/"
 
@@ -3435,7 +3433,7 @@ def collects():
 
 @pytest.mark.django_db
 class TestPersonalDataPage:
-    """US-1 scenarios 1 to 4, FR-001 to FR-003, FR-009, FR-010, FR-011, FR-016."""
+    """FS-012 US-1, US-2, US-6."""
 
     def test_without_a_declaration_the_route_does_not_exist_and_no_menu_entry_leads_to_it(
         self, rf, user
@@ -3602,7 +3600,7 @@ def downloaded(declare, client, user, stored_files):
 
 @pytest.mark.django_db
 class TestPersonalDataDownload:
-    """US-1 scenarios 5 and 11, FR-004, FR-008, FR-015, SC-006."""
+    """FS-012 US-3, FS-011 US-2."""
 
     def test_it_answers_with_a_zip_attachment_named_for_the_day(self, downloaded):
         response = downloaded["response"]
@@ -3644,7 +3642,7 @@ class TestPersonalDataDownload:
 
 @pytest.mark.django_db
 class TestPersonalDataCopyFails:
-    """US-1 scenario 10, FR-018, FR-019: a copy that cannot be made is not handed over."""
+    """FS-012 US-5, US-7: a copy that cannot be made is not handed over."""
 
     @pytest.fixture
     def attempt(self, declare, client, user, stored_files, caplog):
@@ -3732,7 +3730,7 @@ class TestPersonalDataCopyFails:
 
 @pytest.mark.django_db
 class TestPersonalDataCopiedSignal:
-    """US-3, FR-025, FR-026: the project is told each time a copy is handed over."""
+    """FS-012 US-8: the project is told each time a copy is handed over."""
 
     @pytest.fixture
     def received(self):
@@ -3811,7 +3809,7 @@ def erasing():
 
 @pytest.mark.django_db
 class TestDeleteAccountPage:
-    """US-1 scenarios 1 to 5, FR-001 to FR-006, FR-008, FR-018."""
+    """FS-013 US-1, US-2, US-6."""
 
     def test_without_a_declaration_the_route_does_not_exist_and_no_menu_entry_leads_to_it(
         self, rf, user
@@ -4012,7 +4010,7 @@ def leaving(declare, client, user):
 
 @pytest.mark.django_db
 class TestDeleteAccountSubmit:
-    """US-1 scenarios 6, 8, 9 and 12, FR-007, FR-010 to FR-012, SC-006."""
+    """FS-013 US-2, US-3."""
 
     @pytest.mark.parametrize(
         ("data", "code"),
@@ -4143,7 +4141,7 @@ class TestDeleteAccountSubmit:
 
 @pytest.mark.django_db
 class TestDeleteAccountFails:
-    """US-1 scenario 12, FR-011, FR-012: a failing kind costs the person nothing."""
+    """FS-013 US-4, US-9: a failing kind costs the person nothing."""
 
     def test_a_kind_that_fails_leaves_the_account_signed_in_and_says_so(
         self, declare, client, user, caplog
@@ -4168,7 +4166,7 @@ class TestDeleteAccountFails:
 
 @pytest.mark.django_db
 class TestAccountDeletedSignal:
-    """US-3, FR-021 to FR-023: the project is told once each deletion has committed."""
+    """FS-013 US-11: the project is told once each deletion has committed."""
 
     @pytest.fixture
     def received(self):
@@ -4327,7 +4325,7 @@ def pending(document, markdown="Pending wording"):
 
 @pytest.mark.django_db
 class TestPendingIsNotPublishedToReaders:
-    """A pending version is invisible to readers, as a draft is (FR-021, SC-007)."""
+    """A pending version is invisible to readers, as a draft is (FS-003 US-5)."""
 
     def test_a_document_with_only_a_pending_version_is_not_found_for_everybody(
         self, client, django_user_model
@@ -4411,7 +4409,7 @@ class TestPendingIsNotPublishedToReaders:
 
 @pytest.mark.django_db
 class TestPendingIsNotAgreedTo:
-    """A pending version is not put to anybody to agree to (FR-021)."""
+    """A pending version is not put to anybody to agree to (FS-003 US-5)."""
 
     @pytest.fixture
     def signed_in(self, client, user):

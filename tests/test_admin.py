@@ -870,7 +870,7 @@ class TestDocumentAdmin:
 @pytest.mark.django_db
 @pytest.mark.urls(__name__)
 class TestDocumentSlugInTheAdmin:
-    """US-4 scenarios 1-3, FR-016, FR-017: the slug follows the name until
+    """FS-002 US-12: the slug follows the name until
     a version is published, and is shown fixed afterwards.
     """
 
@@ -968,7 +968,7 @@ class TestDocumentSlugInTheAdmin:
 @pytest.mark.django_db
 @pytest.mark.urls(__name__)
 class TestDeclaredDocumentAdmin:
-    """US-2 scenario 1, FR-011, FR-012: a declared document's slug is fixed in
+    """FS-002 US-12: a declared document's slug is fixed in
     the admin before any version is published.
     """
 
@@ -1023,7 +1023,7 @@ class TestDeclaredDocumentAdmin:
 @pytest.mark.django_db
 @pytest.mark.urls(__name__)
 class TestDocumentEnforcement:
-    """US-2 scenarios 4-6, FR-014: enforcement is chosen on the form and shown in the list."""
+    """FS-002 US-14, FS-008 US-7: enforcement is chosen on the form and shown in the list."""
 
     @staticmethod
     def held_about(document):
@@ -1131,7 +1131,7 @@ class TestDocumentEnforcement:
 @pytest.mark.django_db
 @pytest.mark.urls(__name__)
 class TestDocumentKindInTheAdmin:
-    """US-2 scenarios 1-3, FR-009: the kind is visible in the list and chosen on the form."""
+    """FS-002 US-13: the kind is visible in the list and chosen on the form."""
 
     def test_the_changelist_shows_each_documents_kind(self, client, editor) -> None:
         agreed = DocumentFactory()
