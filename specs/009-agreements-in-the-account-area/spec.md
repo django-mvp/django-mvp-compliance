@@ -6,7 +6,9 @@ A signed-in person finds, in the account area django-mvp provides, every documen
 
 ## User stories
 
-### US-1 — A signed-in person sees each document they agreed to, the versions they accepted and when
+### US-1 — A signed-in person sees each document they agreed to, the versions they accepted and when — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -30,7 +32,9 @@ A signed-in person finds, in the account area django-mvp provides, every documen
 18. **Given** a person with one acceptance and a person with fifty across ten documents, **When** each opens the page, **Then** it costs the same number of database queries.
 19. **Given** the page as rendered, its title, trail and menu entry included, **When** it is read, **Then** nothing on it says the site or the person is compliant or names a regulation, and every string it shows is in the package's English catalog.
 
-### US-2 — A signed-in person is told a newer version is in force, and can read it or see what changed
+### US-2 — A signed-in person is told a newer version is in force, and can read it or see what changed — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -45,7 +49,9 @@ A signed-in person finds, in the account area django-mvp provides, every documen
 9. **Given** a comparison opened from this page, **When** it is shown, **Then** it is the same comparison, at the same address, that any visitor reaches for those two versions.
 10. **Given** one document behind the version in force and five, **When** the page is served, **Then** the number of database queries is the same.
 
-### US-3 — A signed-in person reaches the list from the account area's menu
+### US-3 — A signed-in person reaches the list from the account area's menu — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -53,7 +59,9 @@ A signed-in person finds, in the account area django-mvp provides, every documen
 2. **Given** the person on the list, **When** the page is drawn, **Then** it is drawn as part of the account area, with the account area's menu, and the entry is marked as the current one; its trail is the account area, then the list.
 3. **Given** the package's entries in the account area's menu, **When** the menu is drawn, **Then** every one of them is under the "Privacy" heading and none sits outside it.
 
-### US-4 — A developer gets the list by mounting the account area and the package's pages, and loses nothing by leaving either out
+### US-4 — A developer gets the list by mounting the account area and the package's pages, and loses nothing by leaving either out — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -64,7 +72,9 @@ A signed-in person finds, in the account area django-mvp provides, every documen
 5. **Given** a document created from code with the slug `agreed`, **When** the list's address is requested, **Then** it answers with the list, never with the document.
 6. **Given** an entry the package puts under the "Privacy" heading for a page it mounts only under a condition, **When** the menu is drawn on a site that does not meet the condition, **Then** the entry is absent and the menu logs no failure to reach it.
 
-### US-5 — A developer changes how many versions are shown before the rest are folded away
+### US-5 — A developer changes how many versions are shown before the rest are folded away — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 

@@ -6,7 +6,9 @@ The record earns its keep the day somebody asks for it, usually in a complaint, 
 
 ## User stories
 
-### US-1 — A member of staff produces everything the package holds about one named person
+### US-1 — A member of staff produces everything the package holds about one named person — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -21,7 +23,9 @@ The record earns its keep the day somebody asks for it, usually in a complaint, 
 9. **Given** a person with acceptances of four documents and a person with acceptances of ten, **When** the answer is produced for each, **Then** it costs the same number of database queries.
 10. **Given** the page, **When** it is read, **Then** it has no control to add, change or delete anything.
 
-### US-2 — A member of staff reads, beside each acceptance, the wording the person was shown
+### US-2 — A member of staff reads, beside each acceptance, the wording the person was shown — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -30,7 +34,9 @@ The record earns its keep the day somebody asks for it, usually in a complaint, 
 3. **Given** a person with acceptances of several versions of one document, **When** the answer is produced, **Then** each entry carries its own version's wording, with no entry borrowing another's.
 4. **Given** a renderer setting changed after publication, **When** the answer is produced, **Then** the wording is what was stored at publication: nothing is rendered while the answer is produced.
 
-### US-3 — A member of staff opens, from an acceptance, the version it names in the admin
+### US-3 — A member of staff opens, from an acceptance, the version it names in the admin — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -38,7 +44,9 @@ The record earns its keep the day somebody asks for it, usually in a complaint, 
 2. **Given** a reader holding the permission to produce the answer and not the permission to view versions, **When** they read it, **Then** each version number is plain text, with no link that would be refused.
 3. **Given** the answer, **When** it is read, **Then** it offers no comparison of versions.
 
-### US-4 — A visitor, signed-in person or member of staff without the permission cannot produce an answer, and learns nothing from being refused
+### US-4 — A visitor, signed-in person or member of staff without the permission cannot produce an answer, and learns nothing from being refused — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -48,7 +56,9 @@ The record earns its keep the day somebody asks for it, usually in a complaint, 
 4. **Given** a refused request naming a person with records and one naming a person without, **When** the two refusals are compared, **Then** they are identical: nothing about the named person is read before the permission is checked.
 5. **Given** a member of staff holding the permission, **When** they guess the add, change, delete or history address Django would give the page's model, with an acceptance's key, **Then** each answers "not found": the page is the only address its model serves.
 
-### US-5 — A member of staff produces the answer for a person whose account is gone
+### US-5 — A member of staff produces the answer for a person whose account is gone — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -57,7 +67,9 @@ The record earns its keep the day somebody asks for it, usually in a complaint, 
 3. **Given** a mix of people with and without accounts, **When** the answer is produced for one of them, **Then** it contains nothing belonging to anybody else.
 4. **Given** text typed into the page, **When** it is read, **Then** an account whose login name matches exactly is taken first, then the one account whose email address matches case-insensitively, and otherwise the text itself as the identifier the records carry.
 
-### US-6 — A member of staff is told what the answer covers, and what it does not
+### US-6 — A member of staff is told what the answer covers, and what it does not — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -66,7 +78,9 @@ The record earns its keep the day somebody asks for it, usually in a complaint, 
 3. **Given** a member of staff who published versions, **When** the answer is produced for them, **Then** it lists their acceptances and not the versions they published.
 4. **Given** the answer and its documentation, **When** either is read, **Then** neither claims that the answer satisfies a request in full or names a regulation.
 
-### US-7 — A developer grants the permission to the people who field requests
+### US-7 — A developer grants the permission to the people who field requests — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 

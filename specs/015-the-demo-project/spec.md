@@ -6,7 +6,9 @@ The repository holds a demonstration project, `demo/`, for looking at the packag
 
 ## User stories
 
-### US-1 — A contributor runs the demo on the project's development server
+### US-1 — A contributor runs the demo on the project's development server — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -15,7 +17,9 @@ The repository holds a demonstration project, `demo/`, for looking at the packag
 3. **Given** the demo reached over the network by a host name and over plain HTTP, **When** a person signs in and submits a form, **Then** the request is accepted: any host is allowed, and neither the session nor the CSRF cookie is marked `Secure`.
 4. **Given** a run of the demo, **When** it stores data, **Then** the database is the SQLite file `demo.sqlite3` and uploaded files go under `demo_media/`, both left out of version control.
 
-### US-2 — Someone evaluating the package reads its documentation as the demo's pages
+### US-2 — Someone evaluating the package reads its documentation as the demo's pages — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -23,7 +27,9 @@ The repository holds a demonstration project, `demo/`, for looking at the packag
 2. **Given** a page under `docs/` is edited, **When** `build_docs` runs again and the page is reloaded, **Then** the edit is shown.
 3. **Given** any page of the demo, **When** its navigation is read, **Then** it has a "Legal documents" entry leading to the privacy policy's page, added the way a host project adds an entry of its own.
 
-### US-3 — A contributor signs in as each role that works in the admin
+### US-3 — A contributor signs in as each role that works in the admin — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -32,7 +38,9 @@ The repository holds a demonstration project, `demo/`, for looking at the packag
 3. **Given** `translator.user@example.com`, **When** it works in the admin, **Then** it can write translations and put them live, and can only read versions.
 4. **Given** `disclosure.user@example.com`, **When** it opens the admin, **Then** it can produce what is held about a person and do nothing else in the package; `staff.user@example.com`, once it has agreed to what the site asks (US-6 scenario 5), reaches the admin and nothing in the package; `super.user@example.com` can do everything; `regular.user@example.com` cannot reach the admin.
 
-### US-4 — Someone evaluating the package finds a document in every state
+### US-4 — Someone evaluating the package finds a document in every state — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -41,7 +49,9 @@ The repository holds a demonstration project, `demo/`, for looking at the packag
 3. **Given** a seeded demo, **When** the documents are looked at, **Then** there is a document with a superseded version (the privacy policy), one published from code with nobody named (the terms of use), one whose next version is locked for translation (the terms of use), one published by an account since removed (house rules), one that is not enforced (house rules), notices (the impressum, the accessibility statement, reworded twice, and the open source licences, two versions of about 15,000 words changed throughout), one agreed to and later made a notice (delivery information), one with a long name and five versions over three years (the community guidelines), and one with forty versions since 2013 (the membership terms).
 4. **Given** a seeded demo, **When** the translations are looked at, **Then** the privacy policy in force has a German translation corrected once and no French one, the terms of use's pending version has a German translation live and a French one in draft, and the impressum has a German translation and a Spanish one in a language the site no longer offers.
 
-### US-5 — Someone evaluating the package signs in as a person at each stage of agreeing
+### US-5 — Someone evaluating the package signs in as a person at each stage of agreeing — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -50,7 +60,9 @@ The repository holds a demonstration project, `demo/`, for looking at the packag
 3. **Given** a seeded demo, **When** a member of staff produces what is held about `departed.user@example.com` by the subject `seed_demo` prints, **Then** the privacy policy's acceptances are found though the account is gone.
 4. **Given** the acceptances seeded for the accounts in scenario 1, **When** they are read, **Then** each holds the address `198.51.100.24`, because the demo records the connecting address.
 
-### US-6 — A contributor is stopped by the site-wide check, and sees the accounts it lets past
+### US-6 — A contributor is stopped by the site-wide check, and sees the accounts it lets past — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -60,14 +72,18 @@ The repository holds a demonstration project, `demo/`, for looking at the packag
 4. **Given** `publisher.user@example.com` and `translator.user@example.com`, also in the "Support" group, and `super.user@example.com`, which holds every permission, **When** they open the admin, **Then** they reach it without first agreeing to what the site publishes.
 5. **Given** `editor.user@example.com` and `staff.user@example.com`, which have agreed to nothing and are not in the group, **When** they open the admin, **Then** they are first sent to the page that asks, and reach the admin once they have agreed to what is required.
 
-### US-7 — A contributor sees what a person is shown when something fails
+### US-7 — A contributor sees what a person is shown when something fails — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
 1. **Given** `unrecorded.user@example.com`, with two required documents outstanding, **When** it agrees and submits the page that asks, **Then** the demo's own view refuses to store the acceptances, and the page is drawn again saying the agreement was not recorded, with nothing stored.
 2. **Given** `undeleted.user@example.com`, **When** it confirms on "Delete account", **Then** the demo refuses to delete its uploads, nothing is deleted, it stays signed in, and the page says the account could not be deleted.
 
-### US-8 — A contributor tries a person's own pages in the account area
+### US-8 — A contributor tries a person's own pages in the account area — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -76,7 +92,9 @@ The repository holds a demonstration project, `demo/`, for looking at the packag
 3. **Given** `leaving.user@example.com`, **When** it deletes its account, **Then** the account, its profile and its upload are deleted; `leaving.nameless@example.com`, which has no email address, is asked to type its username instead.
 4. **Given** either account has been deleted, **When** `seed_demo` runs again, **Then** it is created afresh with an upload and every document in force accepted, so the site-wide check never stops it on its way to "Delete account".
 
-### US-9 — A contributor reads the email the site's users get about a new version
+### US-9 — A contributor reads the email the site's users get about a new version — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -84,7 +102,9 @@ The repository holds a demonstration project, `demo/`, for looking at the packag
 2. **Given** `EMAIL_BACKEND` set to Django's SMTP backend, with `EMAIL_HOST` and `EMAIL_PORT`, in the environment, **When** a version is published, **Then** the email goes to that server, such as a mail catcher.
 3. **Given** `seed_demo` has run, **When** the email's links are read, **Then** they carry the site's domain it set: the development server's local address, unless `DEMO_SITE_DOMAIN` named another when it ran.
 
-### US-10 — A contributor seeds the demo again
+### US-10 — A contributor seeds the demo again — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 

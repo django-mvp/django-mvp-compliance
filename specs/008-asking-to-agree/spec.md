@@ -6,7 +6,9 @@ A signed-in person who has not accepted the version in force of a document peopl
 
 ## User stories
 
-### US-1 — A signed-in person agrees to an outstanding document and carries on
+### US-1 — A signed-in person agrees to an outstanding document and carries on — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -23,7 +25,9 @@ A signed-in person who has not accepted the version in force of a document peopl
 11. **Given** a project that keeps the connecting address (`MVP_COMPLIANCE_RECORD_IP_ADDRESS`), **When** a person agrees on the page, **Then** the acceptance holds the request's address; with the setting off it holds none.
 12. **Given** a document whose name contains markup, **When** the page lists it, **Then** the name reads as written and none of it is interpreted.
 
-### US-2 — A signed-in person is asked again when their agreement could not be recorded
+### US-2 — A signed-in person is asked again when their agreement could not be recorded — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -34,7 +38,9 @@ A signed-in person who has not accepted the version in force of a document peopl
 5. **Given** a submission processed without an error being raised, **When** the stored acceptances still leave an enforced document outstanding, **Then** the person is shown the page again and is not sent on.
 6. **Given** a failure, **When** the person is shown the page again, **Then** nothing on the page says what caused it, and the failure is logged at error level, with its traceback, on the `mvp_compliance.views` logger.
 
-### US-3 — A signed-in person deals with several outstanding documents in one sitting
+### US-3 — A signed-in person deals with several outstanding documents in one sitting — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -48,7 +54,9 @@ A signed-in person who has not accepted the version in force of a document peopl
 8. **Given** a document on the page that stopped being outstanding before the person submitted, because they accepted it in another window or it was made a notice, **When** they submit, **Then** it is passed over, the rest are recorded, and the submission is not treated as a failure.
 9. **Given** one outstanding document or ten, **When** the page is opened and when everything on it is agreed to, **Then** each costs the same number of database queries.
 
-### US-4 — A signed-in person agrees to what is required and leaves the rest for later
+### US-4 — A signed-in person agrees to what is required and leaves the rest for later — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -63,7 +71,9 @@ A signed-in person who has not accepted the version in force of a document peopl
 9. **Given** a document whose enforcement is switched off, or on, after the person opened the page, **When** they submit, **Then** the submission is judged against the documents as they stand when it is processed.
 10. **Given** a project that has not listed the middleware and a document that is not enforced, **When** the project's own code sends a person to the page, **Then** the page treats that document as optional, exactly as it does with the check on.
 
-### US-5 — A signed-in person sees what changed since they last agreed
+### US-5 — A signed-in person sees what changed since they last agreed — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -78,7 +88,9 @@ A signed-in person who has not accepted the version in force of a document peopl
 9. **Given** a person who opens the comparison from the page, **When** the records are read, **Then** opening it has recorded nothing.
 10. **Given** several outstanding documents, some agreed to before and some not, **When** the page is opened, **Then** each document agreed to before offers its own comparison and the others offer none, and the number of database queries does not grow with the number of documents or of summaries shown.
 
-### US-6 — A signed-in person is stopped wherever they go until they agree to what is enforced
+### US-6 — A signed-in person is stopped wherever they go until they agree to what is enforced — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -93,7 +105,9 @@ A signed-in person who has not accepted the version in force of a document peopl
 9. **Given** a person with two enforced documents outstanding, **When** they request any address, **Then** they are redirected once, to the one page that asks.
 10. **Given** a person who is being stopped, **When** they request an address that resolves to nothing, **Then** they are redirected to the page that asks rather than shown "not found".
 
-### US-7 — A compliance editor decides which documents stop a person
+### US-7 — A compliance editor decides which documents stop a person — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 Enforcement is chosen on the document's form in the admin (FS-002); this is what the choice does.
 
@@ -108,7 +122,9 @@ Enforcement is chosen on the document's form in the admin (FS-002); this is what
 7. **Given** a notice that is enforced, **When** it is made a document people agree to, **Then** it starts stopping the people who have not accepted its version in force once the change has reached them.
 8. **Given** a person who accepted an enforced document's version in force, **When** a new version is published, **Then** they are stopped again once the change has reached them, because enforcement is measured against the version in force.
 
-### US-8 — A developer asks which enforced documents a person has outstanding
+### US-8 — A developer asks which enforced documents a person has outstanding — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -119,7 +135,9 @@ Enforcement is chosen on the document's form in the admin (FS-002); this is what
 5. **Given** a document created without anyone choosing, **When** its enforcement is read, **Then** it is enforced.
 6. **Given** an installation whose documents existed before the package knew enforcement, **When** it migrates, **Then** every existing document is enforced and no version or acceptance is dropped or changed.
 
-### US-9 — A developer sends a person to the page from their own code
+### US-9 — A developer sends a person to the page from their own code — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -132,7 +150,9 @@ Enforcement is chosen on the document's form in the admin (FS-002); this is what
 7. **Given** a person who has to be shown the page more than once, after a failure or after agreeing to part of what is outstanding, **When** they finally have nothing required left, **Then** they are sent to the destination they were first given.
 8. **Given** a first visit with no usable destination, **When** the person later submits the page, **Then** the submission follows the default destination the first visit put into the form.
 
-### US-10 — A developer mounts the page and gets it inside the site's shell
+### US-10 — A developer mounts the page and gets it inside the site's shell — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -140,7 +160,9 @@ Enforcement is chosen on the document's form in the admin (FS-002); this is what
 2. **Given** a project that does not mount the package's addresses, **When** it starts and runs its system checks, **Then** nothing fails, and recording acceptances from code works as before.
 3. **Given** a document created under the slug `agree` without validation, **When** the page's address is requested, **Then** it answers with the page that asks, never with the document.
 
-### US-11 — A developer adjusts the page by subclassing its view
+### US-11 — A developer adjusts the page by subclassing its view — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -149,7 +171,9 @@ Enforcement is chosen on the document's form in the admin (FS-002); this is what
 3. **Given** a project's own view that overrides `record_agreed(versions)`, **When** a submission agrees to something, **Then** it is called once, inside a database transaction, with the versions in force of the documents agreed to, and a `DatabaseError` or `RecordError` it raises is treated as a write that failed.
 4. **Given** a project that routes the page's address to its own subclass ahead of the package's include, **When** a person who is being stopped requests that address, **Then** the check serves it, as it would the package's page.
 
-### US-12 — A developer switches the check on for the whole site
+### US-12 — A developer switches the check on for the whole site — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -158,7 +182,9 @@ Enforcement is chosen on the document's form in the admin (FS-002); this is what
 3. **Given** a project that lists the middleware but does not mount the package's addresses, or lists it before anything identifies the signed-in user, **When** requests arrive, **Then** they are let through and nobody is redirected to an address that does not exist.
 4. **Given** a signed-in person already found to have nothing stopping them, **When** they request further pages within the delay, **Then** the check adds no database query to those requests.
 
-### US-13 — A developer is told when the check is set up so it cannot work
+### US-13 — A developer is told when the check is set up so it cannot work — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -168,7 +194,9 @@ Enforcement is chosen on the document's form in the admin (FS-002); this is what
 4. **Given** `MVP_COMPLIANCE_AGREEMENT_CHECK_INTERVAL` that is not a number, a boolean included, **When** the checks run, **Then** `mvp_compliance.E004` is reported.
 5. **Given** a project that has not listed the middleware, or has configured it correctly, **When** the checks run, **Then** nothing is reported.
 
-### US-14 — A developer keeps a project's own addresses reachable
+### US-14 — A developer keeps a project's own addresses reachable — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -178,7 +206,9 @@ Enforcement is chosen on the document's form in the admin (FS-002); this is what
 4. **Given** a listed address, **When** a person who is being stopped requests an address that only begins with the same characters and is not beneath it, **Then** they are redirected.
 5. **Given** entries in the list, **When** they are compared, **Then** each is compared with the path after the prefix the site is served under, an entry without its trailing slash covers the same addresses, an empty entry covers nothing and `/` covers every address.
 
-### US-15 — A developer lets particular accounts past
+### US-15 — A developer lets particular accounts past — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -190,7 +220,9 @@ Enforcement is chosen on the document's form in the admin (FS-002); this is what
 6. **Given** people with nothing enforced outstanding, and a listed account, **When** they request pages, **Then** deciding whether to let them past adds no database query.
 7. **Given** a listed name that matches no account, **When** anyone requests any address, **Then** nothing changes and nothing fails.
 
-### US-16 — A developer chooses how soon a change reaches people
+### US-16 — A developer chooses how soon a change reaches people — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 

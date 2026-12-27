@@ -6,7 +6,9 @@ Anyone reading the site, signed in or not, can compare two published versions of
 
 ## User stories
 
-### US-1 — A visitor compares two published versions of a document
+### US-1 — A visitor compares two published versions of a document — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -27,7 +29,9 @@ Anyone reading the site, signed in or not, can compare two published versions of
 15. **Given** a project that has written no template for the comparison, **When** it is opened, **Then** it renders inside the django-mvp shell, with the list of documents beside it.
 16. **Given** a document with many published versions, **When** a comparison of it is served, **Then** the number of database queries is the same as for a document with few, and no Markdown is rendered, even when the renderer fails.
 
-### US-2 — A visitor chooses the two versions to compare
+### US-2 — A visitor chooses the two versions to compare — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -38,7 +42,9 @@ Anyone reading the site, signed in or not, can compare two published versions of
 5. **Given** a comparison, **When** it is read, **Then** a "From" and a "To" dropdown list the document's published versions, each choice leading to the comparison with that version on that side.
 6. **Given** a document's page, **When** comparisons are offered on it, **Then** the number of database queries is what it is without them, and does not grow with the number of versions.
 
-### US-3 — A developer links to a comparison by its URL name
+### US-3 — A developer links to a comparison by its URL name — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -46,7 +52,9 @@ Anyone reading the site, signed in or not, can compare two published versions of
 2. **Given** the comparison's address, **When** it is built, **Then** it is nested under the document's slug, `<prefix>/<slug>/compare/`, so no document's slug can take it.
 3. **Given** an email that links to a comparison, **When** the link is built with `reverse()` and the site's address put in front of it, **Then** it opens the same comparison as on the site.
 
-### US-4 — A developer builds a comparison of two versions in code
+### US-4 — A developer builds a comparison of two versions in code — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 

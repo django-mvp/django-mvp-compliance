@@ -6,7 +6,9 @@ A compliance editor, whoever is responsible for the wording of a site's legal do
 
 ## User stories
 
-### US-1 — A compliance editor writes a version with formatting controls instead of Markdown
+### US-1 — A compliance editor writes a version with formatting controls instead of Markdown — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 A legal document needs structured prose and nothing more, and every control offered is one somebody has to be supported in using.
 
@@ -18,14 +20,18 @@ A legal document needs structured prose and nothing more, and every control offe
 4. **Given** every control the editor offers, **When** its output is published, **Then** none of it is stripped, because the controls and the allow list applied at publication agree.
 5. **Given** the editor in the admin, **When** the page loads, **Then** every control has its own icon and the page makes no request to any other host.
 
-### US-2 — A developer changes the controls the editor offers
+### US-2 — A developer changes the controls the editor offers — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
 1. **Given** a subclass of `MarkdownEditorWidget` with a different `TOOLBAR`, **When** a form uses it, **Then** the editor offers exactly the controls that subclass declares, in its order.
 2. **Given** a control added to the toolbar, **When** the developer reads the documentation, **Then** it says the control needs an icon rule in `markdown-editor.css` and that `MarkdownRenderer.allowed_tags` must allow what it produces, or its output vanishes at publication.
 
-### US-3 — A compliance editor keeps a draft private until it is published
+### US-3 — A compliance editor keeps a draft private until it is published — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 Any compliance editor can change any draft. What a draft has is privacy, not an owner.
 
@@ -38,7 +44,9 @@ Any compliance editor can change any draft. What a draft has is privacy, not an 
 5. **Given** several drafts of one document, **When** a compliance editor lists the versions, **Then** every draft is there and each is separately editable.
 6. **Given** a published version, **When** its page or the versions list is viewed, **Then** no delete action is offered for it.
 
-### US-4 — A compliance editor reads a draft back as the public will be served it
+### US-4 — A compliance editor reads a draft back as the public will be served it — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -49,7 +57,9 @@ Any compliance editor can change any draft. What a draft has is privacy, not an 
 5. **Given** a preview, **When** somebody without the permission to view versions requests it, **Then** they are refused.
 6. **Given** the editor's own inline formatting, **When** it is compared with the preview, **Then** the preview page says on its face that it is what a reader will be served, and the editor offers no preview of its own.
 
-### US-5 — A compliance editor says what changed beside the wording
+### US-5 — A compliance editor says what changed beside the wording — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -59,7 +69,9 @@ Any compliance editor can change any draft. What a draft has is privacy, not an 
 4. **Given** a published version, **When** a compliance editor opens it, **Then** its summary is readable in full as plain text, with its line breaks, and there is no editable form.
 5. **Given** a draft with a summary, **When** its publication is confirmed, **Then** the confirmation page shows the summary beside the rendering.
 
-### US-6 — A compliance editor who may publish puts a version in force deliberately
+### US-6 — A compliance editor who may publish puts a version in force deliberately — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 A compliance editor who holds `publish_version`. Publishing is the one act in the package that cannot be undone, and the screens say so.
 
@@ -77,7 +89,9 @@ A compliance editor who holds `publish_version`. Publishing is the one act in th
 10. **Given** a published version, **When** its confirmation page is opened again, **Then** it shows the HTML stored at publication.
 11. **Given** any text these pages show, **When** it is read, **Then** nothing in it says or implies that publishing makes a site compliant with anything.
 
-### US-7 — A compliance editor sees who published a version
+### US-7 — A compliance editor sees who published a version — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -86,7 +100,9 @@ A compliance editor who holds `publish_version`. Publishing is the one act in th
 3. **Given** a version whose publisher's account has been removed, **When** it is viewed, **Then** it reads "Account removed"; **Given** one published with nobody recorded, **Then** it reads "Unknown publisher".
 4. **Given** the versions list or the documents list with many published versions, **When** either is served, **Then** the number of database queries does not grow with the number of rows.
 
-### US-8 — A compliance editor starts the next version from the one in force
+### US-8 — A compliance editor starts the next version from the one in force — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -110,7 +126,9 @@ A document with nothing in force has no version page to start from, so its own p
 1. **Given** a document with no version in force, **When** a compliance editor opens its page or its narrowed version history, **Then** a control is offered that opens the add form for that document.
 2. **Given** that control, **When** it is followed, **Then** the add form opens with the document chosen and the box empty.
 
-### US-10 — A compliance editor finds a document's versions
+### US-10 — A compliance editor finds a document's versions — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -118,7 +136,9 @@ A document with nothing in force has no version page to start from, so its own p
 2. **Given** a document's page, **When** it is viewed, **Then** it offers **Version history**, leading to the versions list narrowed to that document.
 3. **Given** the versions list, **When** it is read, **Then** each row shows the document, the number or "Draft" where a draft's number would be, the state and when it was published, and the list can be narrowed by document and by state and searched by document name.
 
-### US-11 — A compliance editor reads the documents list
+### US-11 — A compliance editor reads the documents list — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -127,7 +147,9 @@ A document with nothing in force has no version page to start from, so its own p
 3. **Given** a document with a version in force and a newer draft, **When** the list is read, **Then** the count of published versions counts current and superseded versions and never a draft or a pending version.
 4. **Given** the documents list, **When** it shows one document or many, **Then** it costs the same number of database queries.
 
-### US-12 — A compliance editor names a document and settles its slug
+### US-12 — A compliance editor names a document and settles its slug — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -137,7 +159,9 @@ A document with nothing in force has no version page to start from, so its own p
 4. **Given** a declared document (FS-001), **When** its page is opened, **Then** its slug is shown read-only, even with no version, and its name, kind and enforcement can be changed.
 5. **Given** a new document, **When** it is given a slug one of the package's own addresses uses, **Then** the add form refuses it (FS-001).
 
-### US-13 — A compliance editor chooses and changes a document's kind
+### US-13 — A compliance editor chooses and changes a document's kind — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -146,7 +170,9 @@ A document with nothing in force has no version page to start from, so its own p
 3. **Given** a document with published versions, **When** its kind is changed on its page, **Then** the change is saved and no version of it changes.
 4. **Given** a declared document with no version, **When** it is made a notice before its first version is published, **Then** publishing a version never makes it outstanding for anybody (FS-007).
 
-### US-14 — A compliance editor marks whether a document is enforced
+### US-14 — A compliance editor marks whether a document is enforced — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 Whether a document is enforced decides whether a person who has not accepted it is stopped; the rule is FS-008's.
 
@@ -156,7 +182,9 @@ Whether a document is enforced decides whether a person who has not accepted it 
 2. **Given** a document's page, **When** **Enforced** is switched off and on again, **Then** each change is saved and no version and no acceptance changes.
 3. **Given** the documents list, **When** it is read, **Then** each row shows whether the document is enforced.
 
-### US-15 — A member of staff who manages accounts grants writing and publishing separately
+### US-15 — A member of staff who manages accounts grants writing and publishing separately — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 

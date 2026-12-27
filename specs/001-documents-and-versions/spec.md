@@ -6,7 +6,9 @@ A developer holds a site's legal documents in the database as `Document` rows, e
 
 ## User stories
 
-### US-1 — A developer keeps several documents side by side, each with its own versions
+### US-1 — A developer keeps several documents side by side, each with its own versions — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -16,7 +18,9 @@ A developer holds a site's legal documents in the database as `Document` rows, e
 4. **Given** a document, **When** its fields are read, **Then** it holds a name, a slug, a kind and its enforcement, and no wording, because wording belongs to versions.
 5. **Given** a document, **When** a second document is created with the same name, **Then** it is refused.
 
-### US-2 — A developer publishes a draft, and exactly one version is in force
+### US-2 — A developer publishes a draft, and exactly one version is in force — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -32,7 +36,9 @@ A developer holds a site's legal documents in the database as `Document` rows, e
 10. **Given** a draft whose Markdown renders to nothing once whitespace is stripped, **When** it is published, **Then** it is refused with `PublishError` and it stays a draft.
 11. **Given** the package, **When** a way to return a published version to draft or to make a superseded version current again is looked for, **Then** there is none: no `unpublish`, `revert`, `rollback`, `restore` or `make_current`.
 
-### US-3 — A developer cannot change or delete what has been published
+### US-3 — A developer cannot change or delete what has been published — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -45,7 +51,9 @@ A developer holds a site's legal documents in the database as `Document` rows, e
 7. **Given** a published version whose wording contains an error, **When** the error is corrected, **Then** the correction is a new version and the erroneous one is still readable.
 8. **Given** `PublishError` or `PublishedVersionError`, **When** a caller catches `ValidationError`, **Then** neither is caught, because neither subclasses it.
 
-### US-4 — A developer gets the HTML stored at publication, from a renderer they can replace
+### US-4 — A developer gets the HTML stored at publication, from a renderer they can replace — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -57,7 +65,9 @@ A developer holds a site's legal documents in the database as `Document` rows, e
 6. **Given** no `MVP_COMPLIANCE_RENDERER`, **When** the renderer is resolved, **Then** it is `MarkdownRenderer`, and a dotted path in the setting resolves to the class it names.
 7. **Given** a draft, **When** it is read before publication, **Then** it has no stored HTML, and the database refuses a draft that has some or a published version that has none.
 
-### US-5 — A developer reads the version in force, one version, or a document's published history
+### US-5 — A developer reads the version in force, one version, or a document's published history — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -70,7 +80,9 @@ A developer holds a site's legal documents in the database as `Document` rows, e
 7. **Given** a document's published versions, **When** `with_replaced_at()` is read, **Then** each carries the moment the next published version took over, the version in force carries none, a draft never counts as a replacement, and every version is read in one query.
 8. **Given** four documents publishing versions in turn, **When** each is read, **Then** each reports only its own versions and its own version in force.
 
-### US-6 — A developer reads a version's number, given when it is published
+### US-6 — A developer reads a version's number, given when it is published — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -83,7 +95,9 @@ A developer holds a site's legal documents in the database as `Document` rows, e
 7. **Given** a published version, **When** another row with its document and number is inserted, **Then** the database refuses it, and it refuses a draft carrying a number and a published version lacking one.
 8. **Given** a document's versions, **When** they are read without an order of the caller's own, **Then** they come back in the order they were published, drafts last.
 
-### US-7 — A developer reads who published a version
+### US-7 — A developer reads who published a version — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -96,7 +110,9 @@ A developer holds a site's legal documents in the database as `Document` rows, e
 7. **Given** a draft, **When** it is read, **Then** it has no publisher and `publisher_display` is `None`, and the database refuses a draft that names one.
 8. **Given** an account that has not been saved, **When** a draft is published naming it, **Then** it is refused before anything about the draft changes.
 
-### US-8 — A developer makes a document a notice, or one people agree to
+### US-8 — A developer makes a document a notice, or one people agree to — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -105,7 +121,9 @@ A developer holds a site's legal documents in the database as `Document` rows, e
 3. **Given** a document with published versions and recorded acceptances, **When** its kind is changed in either direction through `save()` or `update()`, **Then** the change is saved and every version and acceptance is as it was. What that does to what is outstanding is FS-007's.
 4. **Given** a notice, **When** a version of it is published, **Then** it is numbered, put in force, superseded later and frozen like any other document's version.
 
-### US-9 — A visitor reads a notice like any other document
+### US-9 — A visitor reads a notice like any other document — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -115,7 +133,9 @@ A developer holds a site's legal documents in the database as `Document` rows, e
 4. **Given** a site with notices and documents people agree to, **When** a document's page is opened, **Then** the list of documents beside the wording names both kinds.
 5. **Given** a notice with only a draft, **When** its address is opened, **Then** it is not found, as for any other document.
 
-### US-10 — A developer gives a document a slug that is fixed once a version is published
+### US-10 — A developer gives a document a slug that is fixed once a version is published — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -126,7 +146,9 @@ A developer holds a site's legal documents in the database as `Document` rows, e
 5. **Given** a document with a published version, **When** it is saved with the slug it already has, or with `update_fields` that leave the slug out, **Then** the save is allowed.
 6. **Given** a document with a published version, **When** its name is changed, **Then** the change is saved, and its page and every `?version=` address keep working and show the new name.
 
-### US-11 — A developer cannot give a document the address of one of the package's own pages
+### US-11 — A developer cannot give a document the address of one of the package's own pages — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -134,7 +156,9 @@ A developer holds a site's legal documents in the database as `Document` rows, e
 2. **Given** a slug that only contains a reserved one, such as `agreed-terms`, **When** it is validated, **Then** it is valid.
 3. **Given** a document created from code under a reserved slug, **When** that address is opened, **Then** the package's own page answers, never the document.
 
-### US-12 — A developer declares the documents the site links to
+### US-12 — A developer declares the documents the site links to — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -152,7 +176,9 @@ A developer holds a site's legal documents in the database as `Document` rows, e
 12. **Given** a project that declares nothing, or declares an empty setting, **When** the database is migrated, **Then** no document is created and none is changed.
 13. **Given** a project that keeps the package's tables on a database other than the default, **When** that database is migrated, **Then** the declared documents are created there, and a database the router does not migrate the package to gets none.
 
-### US-13 — A developer cannot move a declared document's slug
+### US-13 — A developer cannot move a declared document's slug — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 

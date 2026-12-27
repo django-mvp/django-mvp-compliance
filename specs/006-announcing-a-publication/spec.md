@@ -6,7 +6,9 @@ When a version is published, the package announces it with the `version_publishe
 
 ## User stories
 
-### US-1 — A developer hears about every publication
+### US-1 — A developer hears about every publication — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -23,14 +25,18 @@ When a version is published, the package announces it with the `version_publishe
 11. **Given** a notice, **When** a version of it is published, **Then** it is announced as any other document's is.
 12. **Given** no receiver connected, **When** a version is published, **Then** publishing behaves exactly as it does with one.
 
-### US-2 — A compliance editor's publication stands when a project's receiver fails
+### US-2 — A compliance editor's publication stands when a project's receiver fails — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
 1. **Given** a receiver that raises an error, **When** a draft is published through the admin, **Then** the version is in force, the person publishing is told it was published, and the error is logged.
 2. **Given** a publication the package refuses, **When** it is attempted through the admin, **Then** no success message is shown and nothing is announced.
 
-### US-3 — A developer sends the people running the site a ready-made email
+### US-3 — A developer sends the people running the site a ready-made email — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -43,7 +49,9 @@ When a version is published, the package announces it with the `version_publishe
 7. **Given** a language other than English active when it is rendered, and a catalog for that language, **When** the email is rendered, **Then** it is in that language.
 8. **Given** a document's name with a line break or characters that look like markup, **When** the email is rendered, **Then** the subject is a single line and the body carries the name as written, with nothing escaped for HTML.
 
-### US-4 — A developer sends the people who use the site a ready-made email about a new version
+### US-4 — A developer sends the people who use the site a ready-made email about a new version — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 

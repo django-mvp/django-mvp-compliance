@@ -6,7 +6,9 @@ A signed-in person opens "Delete account" in the account area django-mvp provide
 
 ## User stories
 
-### US-1 — A signed-in person opens "Delete account" and sees what will be deleted and what is kept
+### US-1 — A signed-in person opens "Delete account" and sees what will be deleted and what is kept — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -19,7 +21,9 @@ A signed-in person opens "Delete account" in the account area django-mvp provide
 7. **Given** the page, **When** it is drawn, **Then** it is part of the account area, titled "Delete your account" with its lead under the title, and its trail is the account area, then the page.
 8. **Given** the page, its confirmation and the page shown after a deletion, **When** their wording is read, **Then** every string is in the package's English catalog, and none claims compliance or names a regulation.
 
-### US-2 — A signed-in person confirms who they are, then types their email address to say they mean it
+### US-2 — A signed-in person confirms who they are, then types their email address to say they mean it — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -32,7 +36,9 @@ A signed-in person opens "Delete account" in the account area django-mvp provide
 7. **Given** a deletion asked for before confirming who they are, **When** the person confirms on allauth's page, **Then** the request is replayed and the account is deleted, with no second typing.
 8. **Given** a request without the form's CSRF token, **When** it reaches the page, **Then** it is refused and nothing is deleted.
 
-### US-3 — A signed-in person deletes their account and is signed out everywhere
+### US-3 — A signed-in person deletes their account and is signed out everywhere — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -45,14 +51,18 @@ A signed-in person opens "Delete account" in the account area django-mvp provide
 7. **Given** two people with records of the same kinds, **When** one of them deletes their account, **Then** nothing belonging to the other is changed.
 8. **Given** a second tab sending the deletion again once the account is gone, **When** it arrives, **Then** it finds nobody signed in, is sent to sign in, and nothing else happens.
 
-### US-4 — A signed-in person is told when their account could not be deleted
+### US-4 — A signed-in person is told when their account could not be deleted — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
 1. **Given** a declared kind whose deletion fails, **When** the person confirms the deletion, **Then** the account is still there, nothing held in the database about them has changed, they are still signed in, and the page is shown again with an alert saying the account could not be deleted and nothing was removed, in words that reveal nothing about the project, with the status 500.
 2. **Given** a row of the project's own that refuses the removal of the account, such as a protected foreign key, **When** the deletion runs, **Then** the same holds: nothing is deleted.
 
-### US-5 — A developer says how each declared kind's records are deleted
+### US-5 — A developer says how each declared kind's records are deleted — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -62,7 +72,9 @@ A signed-in person opens "Delete account" in the account area django-mvp provide
 4. **Given** a kind that sets neither, **When** its `erase` is called, **Then** it raises `NotImplementedError` naming its class.
 5. **Given** a kind, **When** `says_how_erased` is read, **Then** it is true when the kind sets `erasure` or overrides `erase`; a subclass of a kind that overrides `erase` inherits the override, and a subclass of a silent kind is still silent.
 
-### US-6 — A developer offers deletion only when every declared kind says how
+### US-6 — A developer offers deletion only when every declared kind says how — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -72,7 +84,9 @@ A signed-in person opens "Delete account" in the account area django-mvp provide
 4. **Given** a declared kind that cannot be imported, **When** `deletion_offered()` is asked, **Then** it answers false without raising, the project's URLs still load, and the system check reports the path (FS-011).
 5. **Given** a project that mounts no account area, or does not install `allauth.account`, **When** anyone requests the page, **Then** it answers "not found", and nothing is deleted.
 
-### US-7 — A developer is told at start-up about a kind that does not say how its records are deleted
+### US-7 — A developer is told at start-up about a kind that does not say how its records are deleted — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -80,26 +94,34 @@ A signed-in person opens "Delete account" in the account area django-mvp provide
 2. **Given** a kind whose `erasure` is neither `PersonalData.DELETE` nor `PersonalData.WITH_ACCOUNT`, **When** the checks run, **Then** `mvp_compliance.E009` names it.
 3. **Given** declared kinds of which none says anything about deletion, or all say how, **When** the checks run, **Then** nothing about deletion is reported.
 
-### US-8 — A developer removes a kind's files only once the deletion has committed
+### US-8 — A developer removes a kind's files only once the deletion has committed — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
 1. **Given** a kind whose `erase` hands the removal of its files to `transaction.on_commit`, **When** the removal fails after the deletion has committed, **Then** the account stays deleted, the person is told it is done, and the failure is logged.
 
-### US-9 — A developer finds a failed deletion in the log, naming the kind
+### US-9 — A developer finds a failed deletion in the log, naming the kind — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
 1. **Given** a deletion that fails, **When** the project's log is read, **Then** it holds one error from `mvp_compliance.views` naming the dotted path of the kind that failed, or `account` when the account itself could not be removed, with the original exception as the cause of an `AccountDeletionError`.
 
-### US-10 — A developer runs the same deletion from their own code
+### US-10 — A developer runs the same deletion from their own code — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
 1. **Given** a user and the declared kinds, **When** `delete_account(user, kinds)` is called, **Then** each kind's `erase` runs once in order, then the account is removed, in one transaction.
 2. **Given** a kind or the account's removal that fails, **When** `delete_account` is called, **Then** it raises `AccountDeletionError` naming the kind, or `account`, and nothing is deleted.
 
-### US-11 — A developer hears about every account deleted
+### US-11 — A developer hears about every account deleted — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 

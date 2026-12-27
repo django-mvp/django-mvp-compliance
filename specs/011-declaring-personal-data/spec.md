@@ -6,7 +6,9 @@ The package holds almost nothing about a person, and it never reaches into a pro
 
 ## User stories
 
-### US-1 — A developer declares the kinds of record the project holds about a person
+### US-1 — A developer declares the kinds of record the project holds about a person — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -17,7 +19,9 @@ The package holds almost nothing about a person, and it never reaches into a pro
 5. **Given** a kind that names a model but does not override `get_queryset`, **When** it is read, **Then** it raises `NotImplementedError`, because which field points at the person is the project's knowledge and the package never guesses it.
 6. **Given** a kind that does not set a key, **When** its section is built, **Then** its key is the class name in lower case; **given** a kind that sets its own `key`, **Then** that key is used.
 
-### US-2 — A developer puts the files a person uploaded into their copy
+### US-2 — A developer puts the files a person uploaded into their copy — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -26,28 +30,36 @@ The package holds almost nothing about a person, and it never reaches into a pro
 3. **Given** two records, or two file fields of one record, each holding a file of the same name, **When** the copy is made, **Then** both files are in it and neither overwrites the other.
 4. **Given** a record whose key would make an unsafe folder name, **When** its file is placed, **Then** the key is made safe and the file stays inside its kind's folder.
 
-### US-3 — A developer declares a kind of which a person has one record
+### US-3 — A developer declares a kind of which a person has one record — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
 1. **Given** a kind that sets `single = True`, such as a profile, **When** it is read, **Then** its section carries the flag, and the readable part of the copy shows the record as pairs of label and value.
 2. **Given** a kind that leaves `single` at `False`, **When** a person has one record of it, **Then** the readable part still shows it as a table, because a list that happens to hold one record is still a list.
 
-### US-4 — A developer supplies a kind's records with their own code
+### US-4 — A developer supplies a kind's records with their own code — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
 1. **Given** a kind that overrides `collect(user)` and returns a `PersonalDataSection` of its own columns and rows, **When** it is read, **Then** that section is used as it is.
 2. **Given** such a kind declared beside others, **When** a copy is made, **Then** its records appear in both parts of the copy, in its declared place, like any other kind.
 
-### US-5 — A developer gives a kind its own presentation in the readable part
+### US-5 — A developer gives a kind its own presentation in the readable part — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
 1. **Given** a kind that sets `template_name`, **When** a copy is made, **Then** the readable part draws that kind with the template, which receives `section` and `user`, inside the kind's own section.
 2. **Given** that kind, **When** the machine-readable part is read, **Then** it carries the kind's records in the same shape as every other kind, whatever the template does.
 
-### US-6 — A developer knows what each declared value becomes
+### US-6 — A developer knows what each declared value becomes — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -59,7 +71,9 @@ The package holds almost nothing about a person, and it never reaches into a pro
 6. **Given** a kind that hands back a value JSON cannot hold, **When** a copy is made, **Then** the copy fails as a whole, naming that kind (FS-012), and nothing reports it at start-up.
 7. **Given** a kind that overrides `get_value(record, field)` to convert such a value, **When** a copy is made, **Then** the converted value is what both parts carry.
 
-### US-7 — A developer reads the declared kinds in code
+### US-7 — A developer reads the declared kinds in code — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -68,7 +82,9 @@ The package holds almost nothing about a person, and it never reaches into a pro
 3. **Given** a project, **When** `personal_data_declared()` is called, **Then** it says whether the setting is present, an empty list included, and imports no kind, so a path that cannot be imported never breaks the project's URLs.
 4. **Given** a kind, **When** `kind_path(kind)` is called, **Then** it returns the module and qualified name of its class, the name the package uses for it in errors and logs.
 
-### US-8 — A developer is told at start-up about a declaration that cannot work
+### US-8 — A developer is told at start-up about a declaration that cannot work — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -78,7 +94,9 @@ The package holds almost nothing about a person, and it never reaches into a pro
 4. **Given** two kinds with the same key, or a kind whose key is `agreements`, the key of the package's own section, **When** the checks run, **Then** `mvp_compliance.E006` names both.
 5. **Given** a kind with a `model` that lists a field the model does not have, **When** the checks run, **Then** `mvp_compliance.E007` names the kind and the field.
 
-### US-9 — A developer installs django-allauth for the pages that ask a person to confirm who they are
+### US-9 — A developer installs django-allauth for the pages that ask a person to confirm who they are — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 

@@ -6,7 +6,9 @@ Every document with a version in force is a page of the host site that anyone ca
 
 ## User stories
 
-### US-1 — A visitor reads the version of a document in force at the document's address
+### US-1 — A visitor reads the version of a document in force at the document's address — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -22,7 +24,9 @@ Every document with a version in force is a page of the host site that anyone ca
 10. **Given** a document with many published versions, **When** its page is served, **Then** the number of database queries is the same as for a document with few.
 11. **Given** any page of a document, **When** it is read, **Then** nothing on it says the site is compliant or names a regulation.
 
-### US-2 — A visitor reads any published version of a document, and is told when it has been replaced
+### US-2 — A visitor reads any published version of a document, and is told when it has been replaced — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -35,7 +39,9 @@ Every document with a version in force is a page of the host site that anyone ca
 7. **Given** a document's page, **When** it is opened with and without `?version=`, **Then** the number of database queries is the same.
 8. **Given** a site shown in another language than English, **When** a superseded version's page is opened, **Then** the replaced notice is in the active language.
 
-### US-3 — A visitor finds a document's earlier versions in the version switcher
+### US-3 — A visitor finds a document's earlier versions in the version switcher — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -45,7 +51,9 @@ Every document with a version in force is a page of the host site that anyone ca
 4. **Given** the switcher, **When** it is drawn, **Then** it is a primary button labelled with the version shown, with a dropdown caret.
 5. **Given** a document that has drafts as well as published versions, **When** the switcher is opened, **Then** no draft appears.
 
-### US-4 — A visitor moves between a site's documents from the list beside the wording
+### US-4 — A visitor moves between a site's documents from the list beside the wording — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -54,7 +62,9 @@ Every document with a version in force is a page of the host site that anyone ca
 3. **Given** a narrow screen, **When** the page is read, **Then** a "Documents" button among the page's actions opens the panel holding the list.
 4. **Given** many documents with a version in force, **When** a document page is served, **Then** the number of database queries is the same as with few.
 
-### US-5 — A signed-in person sees on a document's page the day they agreed to the version shown
+### US-5 — A signed-in person sees on a document's page the day they agreed to the version shown — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -64,7 +74,9 @@ Every document with a version in force is a page of the host site that anyone ca
 4. **Given** another person's acceptance of the version shown, **When** a signed-in person opens its page, **Then** that acceptance is not shown.
 5. **Given** a person with many acceptances and a document with many versions, **When** the page is served, **Then** the number of database queries does not grow with either, and a visitor who is not signed in costs no query for acceptances at all.
 
-### US-6 — A developer mounts the pages and links to a document from the project's templates
+### US-6 — A developer mounts the pages and links to a document from the project's templates — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 

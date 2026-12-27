@@ -6,7 +6,9 @@ Every page the package serves is drawn inside the project's django-mvp shell wit
 
 ## User stories
 
-### US-1 — A developer restyles a document's page with a template of their own
+### US-1 — A developer restyles a document's page with a template of their own — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -14,14 +16,18 @@ Every page the package serves is drawn inside the project's django-mvp shell wit
 2. **Given** that template, **When** it is rendered, **Then** it is given `document`; `version`, the version shown, carrying `replaced_at`, the date the next version was published, or `None` for the version in force; `versions`, every published version of the document, newest first; `documents`, every document with a version in force, in name order; and django-mvp's `page` context with the title and breadcrumbs.
 3. **Given** a project template that extends `page_view.html` and fills only `page.content`, writing out `version.html` with `|safe`, **When** the page is served, **Then** it is drawn inside the shell and shows the HTML stored at publication as it is, with nothing rendered from Markdown.
 
-### US-2 — A developer restyles the comparison with a template of their own
+### US-2 — A developer restyles the comparison with a template of their own — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
 1. **Given** a template at `mvp_compliance/comparison.html` in the project's templates, **When** a comparison is opened, **Then** the project's template is used, and the comparison is worked out as before.
 2. **Given** that template, **When** it is rendered, **Then** it is given `comparison`, a `Comparison` of the two versions named by `from` and `to`, with `older`, `newer`, `same` and `html()`; `versions`, every published version of the document, newest first; `document`; `documents`, every document with a version in force, in name order; and django-mvp's `page` context.
 
-### US-3 — A developer replaces the page that asks, and it still records and sends the person on
+### US-3 — A developer replaces the page that asks, and it still records and sends the person on — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -31,7 +37,9 @@ Every page the package serves is drawn inside the project's django-mvp shell wit
 4. **Given** a project template whose form sends no `listed` field, **When** a person submits leaving something required, **Then** what was agreed to is recorded and the page is drawn again as `changed`, not `missing`, and the person is not sent on.
 5. **Given** a submission whose acceptances could not be stored, **When** the project's template is drawn again, **Then** it is given `failed`, and each entry whose toggle was on carries `checked` in its `field`.
 
-### US-4 — A developer draws each outstanding document with the package's row component
+### US-4 — A developer draws each outstanding document with the package's row component — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -40,7 +48,9 @@ Every page the package serves is drawn inside the project's django-mvp shell wit
 3. **Given** a row with `since` set, **When** it is drawn, **Then** it carries a "See what's changed" link to the comparison of `since` with the version asked about, opening in a new tab; without `since` it carries none.
 4. **Given** a row with `changes`, **When** it is drawn, **Then** it lists each summary under its version's number, newest first, under "What changed since you last agreed"; with none it lists nothing.
 
-### US-5 — A developer keeps the package's script on a page of their own
+### US-5 — A developer keeps the package's script on a page of their own — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -48,7 +58,9 @@ Every page the package serves is drawn inside the project's django-mvp shell wit
 2. **Given** the package's own page, **When** it is drawn, **Then** the form carries the id `agreement`, each required toggle carries `data-required` and `aria-describedby` naming an id on the page, and the script is loaded.
 3. **Given** a page that leaves the script out, or a submission made with the button enabled by other means, **When** something required is left off, **Then** the server draws the page again with `missing` and sends nobody on.
 
-### US-6 — A developer restyles the account area's list of what a person agreed to
+### US-6 — A developer restyles the account area's list of what a person agreed to — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -56,7 +68,9 @@ Every page the package serves is drawn inside the project's django-mvp shell wit
 2. **Given** that template, **When** it is rendered, **Then** it is given `entries`, one per document in name order, each with `document`; `shown`, the person's acceptances drawn in the table; `earlier`, the acceptances folded under the count; `newer`, the version in force when the person has not accepted it, otherwise `None`; and `since`, the newest version they accepted, whenever `newer` is set. Each acceptance carries its `version` and `accepted_at`.
 3. **Given** a template at `mvp_compliance/_agreed_version_rows.html` in the project's templates and none for the list, **When** the list is drawn, **Then** the package's list draws its rows with the project's partial, given `acceptances` and `document`.
 
-### US-7 — A developer restyles the "Your data", "Delete account" and "deleted" pages
+### US-7 — A developer restyles the "Your data", "Delete account" and "deleted" pages — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -66,7 +80,9 @@ Every page the package serves is drawn inside the project's django-mvp shell wit
 4. **Given** a "Delete account" template whose form posts `confirmation` with the person's email address, or their username when the account has none, and the CSRF token, **When** it is submitted, **Then** the account is deleted as from the package's page; anything else typed deletes nothing and the template is drawn again with the form's errors.
 5. **Given** a page that loads `{% static 'mvp_compliance/delete_account.js' %}`, with a form whose id is `delete-account-form`, an input carrying `data-expected` and a button of `type="submit"`, **When** what is typed differs from `data-expected`, ignoring case and surrounding spaces, **Then** the button is disabled.
 
-### US-8 — A developer links to any of the package's pages by its URL name
+### US-8 — A developer links to any of the package's pages by its URL name — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 

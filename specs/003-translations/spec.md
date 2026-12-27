@@ -6,7 +6,9 @@ A compliance editor adds a translation of a version into any language the site o
 
 ## User stories
 
-### US-1 — A compliance editor locks a draft for translation
+### US-1 — A compliance editor locks a draft for translation — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -16,7 +18,9 @@ A compliance editor adds a translation of a version into any language the site o
 4. **Given** a version that is not a draft, a draft that renders to nothing, or a draft that says exactly what the version in force says, **When** locking it is attempted, **Then** it is refused, the refusal is shown on the page as a message, and nothing is written.
 5. **Given** a pending version, **When** its page is opened, **Then** it offers **Publish** and **Return to draft** to an account holding `publish_version`, and no editable form and no **Lock for translation**.
 
-### US-2 — A compliance editor returns a pending version to draft
+### US-2 — A compliance editor returns a pending version to draft — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -26,7 +30,9 @@ A compliance editor adds a translation of a version into any language the site o
 4. **Given** a version that is not pending, **When** returning it to draft is attempted, **Then** it is refused, and no translation changes.
 5. **Given** an account without `publish_version`, **When** it asks for the return page, **Then** it is refused.
 
-### US-3 — A compliance editor discards a pending version and its translations
+### US-3 — A compliance editor discards a pending version and its translations — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -34,7 +40,9 @@ A compliance editor adds a translation of a version into any language the site o
 2. **Given** that account, **When** it holds no permission on translations, **Then** the discard is still allowed, because discarding is the version's own permission.
 3. **Given** a document with a pending version and a draft, **When** the draft is published, **Then** the pending version stays pending, to be published after it or discarded.
 
-### US-4 — A compliance editor publishes a pending version, and its translations go live with it
+### US-4 — A compliance editor publishes a pending version, and its translations go live with it — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -43,7 +51,9 @@ A compliance editor adds a translation of a version into any language the site o
 3. **Given** a pending version that says exactly what the version in force says, **When** it is published, **Then** it is refused, as for a draft.
 4. **Given** a version with live translations, **When** it is read, **Then** its wording, summary, number, stored HTML, publication date and publisher are exactly as before any translation existed, and no acceptance of it has changed.
 
-### US-5 — A visitor never meets a version locked for translation
+### US-5 — A visitor never meets a version locked for translation — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -52,7 +62,9 @@ A compliance editor adds a translation of a version into any language the site o
 3. **Given** a signed-in person and a document whose only version is pending, **When** they are asked to agree, **Then** the document is not put to them, and a submission naming the pending version records nothing.
 4. **Given** a notice whose only version is pending, **When** its address is opened, **Then** the page is not found.
 
-### US-6 — A translator writes a translation of a pending or published version
+### US-6 — A translator writes a translation of a pending or published version — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 A translator is an account holding the permissions on translations and `view_version`, and often not `publish_version`.
 
@@ -67,7 +79,9 @@ A translator is an account holding the permissions on translations and `view_ver
 7. **Given** a superseded version, **When** a translation of it is written, **Then** it is allowed, because a person who accepted it may still read it.
 8. **Given** a document whose version in force has translations, **When** its next version is published, **Then** the new version has no translations, and nothing is carried over.
 
-### US-7 — A translator previews a translation and puts it live
+### US-7 — A translator previews a translation and puts it live — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -80,7 +94,9 @@ A translator is an account holding the permissions on translations and `view_ver
 7. **Given** a translation put live, **When** its page is opened, **Then** it shows its status, when it went live, who put it live, its wording and the stored HTML a reader is served, with no editable form and no delete control.
 8. **Given** a wording put live whose account is later removed, **When** it is read, **Then** it says "Account removed", as a version's publisher does, and one put live with nobody named says "Unknown publisher".
 
-### US-8 — A translator corrects a live translation, and the earlier wording is kept
+### US-8 — A translator corrects a live translation, and the earlier wording is kept — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -90,7 +106,9 @@ A translator is an account holding the permissions on translations and `view_ver
 4. **Given** a language with only a draft, **When** the version's page is read, **Then** the row links to that draft and offers no way to start another.
 5. **Given** two corrections of one translation written at once, **When** both are saved, **Then** both are kept, the one put live later is the current wording, and neither is lost.
 
-### US-9 — A compliance editor sees which languages a version is translated into
+### US-9 — A compliance editor sees which languages a version is translated into — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -99,7 +117,9 @@ A translator is an account holding the permissions on translations and `view_ver
 3. **Given** a site that has not set `LANGUAGES`, or offers only its main language, **When** the admin is used, **Then** neither the list nor the filter appears, and locking for translation is still offered.
 4. **Given** a translation in a language the site no longer offers, or in the main language after it changed, **When** the version's page is opened, **Then** the translation is kept and listed, after the offered languages, with a link to it and no way to add to or correct it.
 
-### US-10 — A member of staff grants translating separately from publishing
+### US-10 — A member of staff grants translating separately from publishing — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -107,7 +127,9 @@ A translator is an account holding the permissions on translations and `view_ver
 2. **Given** that account, **When** it tries to lock, return, publish, edit or discard a version, **Then** each is refused.
 3. **Given** an account holding `publish_version` and not `publish_translation`, **When** it tries to put a translation live, **Then** it is refused.
 
-### US-11 — A developer chooses the languages a version can be translated into
+### US-11 — A developer chooses the languages a version can be translated into — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -116,7 +138,9 @@ A translator is an account holding the permissions on translations and `view_ver
 3. **Given** a project that has not set `LANGUAGES`, **When** the offered languages are read, **Then** there are none, though Django's own default lists every language it ships.
 4. **Given** a change to `LANGUAGES`, **When** the next request reads the offered languages, **Then** the change applies, and no migration is made.
 
-### US-12 — A developer locks a version and adds and corrects translations from code
+### US-12 — A developer locks a version and adds and corrects translations from code — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -127,7 +151,9 @@ A translator is an account holding the permissions on translations and `view_ver
 5. **Given** a call to `publish()` that the admin would refuse, **When** it is made from code, **Then** `PublishError` is raised and nothing is written.
 6. **Given** a developer reading the documentation, **When** they look for how to translate a version, **Then** it explains what a translation is, what governs, locking a version for translation, adding and correcting a translation in the admin and from code, every signal and when it is sent, and the permissions involved.
 
-### US-13 — A developer cannot change a pending version's wording, or change or delete a wording that has been live
+### US-13 — A developer cannot change a pending version's wording, or change or delete a wording that has been live — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -140,7 +166,9 @@ A translator is an account holding the permissions on translations and `view_ver
 7. **Given** a published version with translations, **When** it is deleted, **Then** it is refused, and its translations stay.
 8. **Given** two current wordings for one version and language, or a draft carrying stored HTML, or a wording put live with none, **When** it is written, **Then** the database refuses it.
 
-### US-14 — A developer reads a version's translations and their history
+### US-14 — A developer reads a version's translations and their history — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -150,7 +178,9 @@ A translator is an account holding the permissions on translations and `view_ver
 4. **Given** pending, published and draft versions, **When** `missing_translation()` is read with a language or with none, **Then** it returns the pending and published versions lacking a current wording in that language or in any offered one, never a draft, nothing when the site offers no language, and reads in one query.
 5. **Given** a translation, **When** `language_name` and `is_offered` are read, **Then** they name the language as the site labels it, else as Django does, else by its code, and say whether the site still offers it.
 
-### US-15 — A developer hears of every change of state
+### US-15 — A developer hears of every change of state — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 

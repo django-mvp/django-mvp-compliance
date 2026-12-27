@@ -6,7 +6,9 @@ A signed-in person opens "Your data" in the account area django-mvp provides, co
 
 ## User stories
 
-### US-1 — A signed-in person opens "Your data" from the account area
+### US-1 — A signed-in person opens "Your data" from the account area — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -17,7 +19,9 @@ A signed-in person opens "Your data" in the account area django-mvp provides, co
 5. **Given** the page's address, **When** anyone tries to give it a person, an account or an identifier, **Then** there is no such address: the page acts only on the signed-in person.
 6. **Given** the page and the copy, **When** their wording is read, **Then** every string is in the package's English catalog, and none claims compliance or names a regulation.
 
-### US-2 — A signed-in person confirms who they are before reaching their copy
+### US-2 — A signed-in person confirms who they are before reaching their copy — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -25,7 +29,9 @@ A signed-in person opens "Your data" in the account area django-mvp provides, co
 2. **Given** a person who confirmed a moment ago, **When** they open the page, **Then** it opens without asking again.
 3. **Given** an account with nothing to confirm with, no password and no second factor, **When** its person opens the page, **Then** it opens without asking, as allauth treats such an account on its own sensitive pages.
 
-### US-3 — A signed-in person downloads one file holding their records
+### US-3 — A signed-in person downloads one file holding their records — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -37,21 +43,27 @@ A signed-in person opens "Your data" in the account area django-mvp provides, co
 6. **Given** two people with records of the same kinds, **When** one of them makes a copy, **Then** it holds nothing belonging to the other.
 7. **Given** a copy that has been downloaded, **When** the database and the site's file storage are examined, **Then** nothing of the copy has been kept, and the temporary file it was built in has been closed.
 
-### US-4 — A signed-in person finds in their copy what they agreed to, with the wording they were shown
+### US-4 — A signed-in person finds in their copy what they agreed to, with the wording they were shown — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
 1. **Given** a person who has accepted documents, **When** their copy is read, **Then** it holds their acceptances, each naming the document, the version and when it was accepted, with the wording stored for that version when it was published.
 2. **Given** the readable part, **When** an acceptance is shown, **Then** its wording is folded away under "The wording you agreed to", to be opened in place.
 
-### US-5 — A signed-in person is told when their copy could not be made
+### US-5 — A signed-in person is told when their copy could not be made — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
 1. **Given** a declared kind whose records cannot be read, a file that cannot be opened, a kind's own template that fails, or a value that cannot be written, **When** the person asks for a copy, **Then** they receive no download, the page is shown again with an alert saying the copy could not be made and nothing was downloaded, in words that reveal nothing about the project, and the response's status is 500.
 2. **Given** such a failure, **When** the attempt ends, **Then** no temporary file is left open.
 
-### US-6 — A developer offers the "Your data" page by declaring what the project holds
+### US-6 — A developer offers the "Your data" page by declaring what the project holds — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -61,13 +73,17 @@ A signed-in person opens "Your data" in the account area django-mvp provides, co
 4. **Given** a project that mounts no account area, **When** anyone requests the page, signed in or not, **Then** it answers "not found", and nobody is sent to sign in for a page that is not there.
 5. **Given** a project without `allauth.account` installed, **When** a confirmed person opens the page, **Then** it answers "not found" and gathers nothing.
 
-### US-7 — A developer finds a failed copy in the log, naming the kind
+### US-7 — A developer finds a failed copy in the log, naming the kind — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
 1. **Given** a copy that fails, whatever failed, **When** the project's log is read, **Then** it holds one error from `mvp_compliance.views` naming the dotted path of the kind that failed, carrying a `PersonalDataError` whose `kind` is that path and whose cause is the original exception.
 
-### US-8 — A developer hears about every copy made
+### US-8 — A developer hears about every copy made — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 

@@ -6,7 +6,9 @@ A developer records that a person agreed to a document by writing an `Acceptance
 
 ## User stories
 
-### US-1 — A developer records a person's acceptance of a published version
+### US-1 — A developer records a person's acceptance of a published version — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -18,7 +20,9 @@ A developer records that a person agreed to a document by writing an `Acceptance
 6. **Given** an account that has not been saved, **When** its acceptance is recorded, **Then** it is refused with `RecordError` before anything is written.
 7. **Given** `RecordError` or `RecordedAcceptanceError`, **When** a caller catches `ValidationError`, **Then** neither is caught, because neither subclasses it.
 
-### US-2 — A developer cannot change or delete a recorded acceptance
+### US-2 — A developer cannot change or delete a recorded acceptance — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -27,7 +31,9 @@ A developer records that a person agreed to a document by writing an `Acceptance
 3. **Given** an acceptance, **When** it is deleted, one instance or through a queryset, **Then** `RecordedAcceptanceError` is raised and the acceptance stays.
 4. **Given** a migration, **When** it reads the historical `Acceptance` model, **Then** that model's manager is `AcceptanceManager`, with the same refusals of `update()` and `delete()`, and no migration the package ships runs Python or SQL of its own.
 
-### US-3 — A developer records a later version as a second record, and a repeat as the same one
+### US-3 — A developer records a later version as a second record, and a repeat as the same one — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -37,7 +43,9 @@ A developer records that a person agreed to a document by writing an `Acceptance
 4. **Given** two people, **When** each accepts the same version, **Then** each has their own acceptance and neither is mistaken for the other.
 5. **Given** two attempts to record the same person's acceptance of the same version at the same moment, **When** both complete, **Then** exactly one acceptance exists, and the database refuses a second row for the same person and version.
 
-### US-4 — A developer records several acceptances at once
+### US-4 — A developer records several acceptances at once — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -51,7 +59,9 @@ A developer records that a person agreed to a document by writing an `Acceptance
 8. **Given** a batch of one version and a batch of five, **When** each is recorded, **Then** both cost the same number of queries.
 9. **Given** a project receiver connected to `pre_save` or `post_save` for `Acceptance`, **When** a batch is recorded, **Then** the receiver is not called, where `record()` would have called it.
 
-### US-5 — A developer asks what a person still owes
+### US-5 — A developer asks what a person still owes — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -65,7 +75,9 @@ A developer records that a person agreed to a document by writing an `Acceptance
 8. **Given** a document that is not enforced, **When** what a person has outstanding is asked, **Then** it is still outstanding for everyone who has not accepted its version in force, because these answers ignore enforcement.
 9. **Given** one document, or fifty documents with notices among them, **When** `outstanding_for(user)` is read, **Then** it costs the same number of queries.
 
-### US-6 — A developer can rely on a notice never being outstanding and never accepted
+### US-6 — A developer can rely on a notice never being outstanding and never accepted — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -77,7 +89,9 @@ A developer records that a person agreed to a document by writing an `Acceptance
 6. **Given** a document instance loaded before the document was made a notice, **When** an acceptance of its version is recorded, **Then** it is refused, because the kind is read from the database.
 7. **Given** a version of a notice, **When** an acceptance of it is written with `acreate()`, `aget_or_create()` or `abulk_create()`, **Then** it is refused the same way.
 
-### US-7 — A developer changes a document's kind without touching what was recorded
+### US-7 — A developer changes a document's kind without touching what was recorded — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -87,7 +101,9 @@ A developer records that a person agreed to a document by writing an `Acceptance
 4. **Given** a notice made into a document people agree to, **When** what a person still owes is asked, **Then** it is outstanding unless that person has accepted its version in force.
 5. **Given** a person who accepted a document's version in force before it was made a notice, **When** it is made a document people agree to again, **Then** that acceptance counts again and nothing is outstanding for them.
 
-### US-8 — A developer decides whether acceptances outlive the account they name
+### US-8 — A developer decides whether acceptances outlive the account they name — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
@@ -98,7 +114,9 @@ A developer records that a person agreed to a document by writing an `Acceptance
 5. **Given** an account removed and a new one created with the same username, **When** the new account's acceptances are read, **Then** there are none: it inherits nothing.
 6. **Given** the model, **When** the account-removal path is inspected, **Then** `keep_or_remove_acceptances` carries no `lazy_sub_objs` attribute and `Acceptance.Meta` sets no `base_manager_name`, so removing an account never runs through the queryset that refuses changes.
 
-### US-9 — A developer chooses to keep the address an acceptance came from
+### US-9 — A developer chooses to keep the address an acceptance came from — **delivered**
+
+Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
