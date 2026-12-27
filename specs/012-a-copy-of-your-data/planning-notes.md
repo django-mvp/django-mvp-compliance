@@ -1,13 +1,27 @@
-# Planning notes — FS-012
+# FS-012 planning notes
 
-Suggestions from Sam for research and planning. Each is answered by name in `research.md`.
+Built from:
 
-## N1 — Flexible for host projects, consistent for people
+- https://github.com/django-mvp/django-mvp-compliance/blob/6696e6a78cdbfe7563fb178564736b1ba3634d83/specs/012-copy-of-own-data/planning-notes.md (the opening line and N1, which FS-011 also carries; N3. N2 is in FS-011 and FS-013)
+
+N1 and N3 are the numbers the notes had in 012 (a person downloads a copy of their data), the old specification they come from, and [research.md](research.md) says what was done with each. The maintainer's words are kept exactly as he wrote them; where the text around them named him, it says "the maintainer". Issue numbers are this repository's: #116 is the open issue on preparing a copy in the background.
+
+## About these notes
+
+From 012.
+
+Suggestions from the maintainer for research and planning. Each is answered by name in `research.md`.
+
+## Kinds declared in a setting, and one consistent copy
+
+From 012.
+
+### N1 — Flexible for host projects, consistent for people
 
 > This is a fairly important feature to get right so I suggest thinking carefully about what is
 > required and how we can maintain flexibility while also providing a consistent UI and UX.
 
-The direction agreed with Sam before the spec was written: each app describes what it holds about a
+The direction agreed with the maintainer before the spec was written: each app describes what it holds about a
 person, and the package presents it. A project lists its kinds in a setting, in the style of
 `AUTH_PASSWORD_VALIDATORS`, each a dotted path to a class shaped like Django's generic views:
 
@@ -34,13 +48,11 @@ readable offline, `data.json`, and `files/`. The person's identity is confirmed 
 made, using allauth's reauthentication where the project has it, which mvp-accounts already wires
 up. A signal fires after each copy, in the style of `version_published`.
 
-## N2 — The same declaration should serve deletion later
+## Built on the spot now, in the background later
 
-The class is the one place an app says what it holds about a person. #48 (deleting an account and
-its data) can add an `erase(user)` method to it, so research should check that nothing in this
-design makes that awkward. Nothing for #48 is built here.
+From 012.
 
-## N3 — Built on the spot now, in the background later
+### N3 — Built on the spot now, in the background later
 
 > The on-the-spot vs email question is something only the host project can answer. It should
 > probably become a setting. We should also provide a way to turn this into a background task so

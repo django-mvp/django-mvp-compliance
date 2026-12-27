@@ -1,8 +1,20 @@
-# Research — FS-012
+# FS-012 research
+
+Built from:
+
+- https://github.com/django-mvp/django-mvp-compliance/blob/6696e6a78cdbfe7563fb178564736b1ba3634d83/specs/012-copy-of-own-data/research.md (the whole file except N2, which is in FS-011 and FS-013: the opening line, N1, "What the sketch needs and faked, answered", "Confirming identity" and "What already exists", which FS-011 also carries; N3, "Building the copy" and "Whether the page exists")
+
+Each section below keeps its own numbers. A D-number, an N-number, and an FR-, SC- or US-number, belongs to the old specification named in its section's "From" line: 012 (a person downloads a copy of their data), now FS-011 for declaring what the project holds about a person and FS-012 for the page and the copy. N1 to N3 name the maintainer's planning notes for that specification, kept in [planning-notes.md](planning-notes.md) where they bear on this one. A T-number names a task in that specification's task list. Where the text names an old specification in its "FS-0NN" form and means a subject the package has now, it carries the new number of the specification that holds that subject; where it means the old specification itself, the prefix is dropped. An R-number ("R11") is an item of `docs/ROADMAP.md`. An "Article" is an article of `CONSTITUTION.md`. A file the text names beside it (`spec.md`, `plan.md`, `tasks.md`, `sketch.md`) belonged to the old specification's own folder; the sketch is the working mock-up of the pages that was approved before anything was planned. Issue numbers are this repository's: #47 is the issue 012 was written for, #48 the issue for deleting an account (FS-013), and #116 the open issue on preparing a copy in the background. File and line references point at the code as it stood when each section was written; what the code does now is in [decisions.md](decisions.md), "Where the code differs".
+
+## How this research was done
+
+From 012.
 
 Done against main at `5280944` (v0.3.0, django-mvp 0.30), after the sketch was approved.
 
 ## Planning notes, answered
+
+From 012.
 
 ### N1 — Flexible for host projects, consistent for people
 
@@ -29,13 +41,7 @@ the project owns.
 
 The readable part reuses the sketch's layout. One record shows as label and value pairs, several
 as a table, a missing value as an em dash, and the package's own section last. All of it is the
-templates Sam approved.
-
-### N2 — The same declaration should serve deletion later
-
-**Adopted as a constraint, nothing built.** `PersonalData` takes a user and never a request, and
-carries no state between calls, so #48 can add `erase(user)` to the same class. Nothing in this
-plan names the class after copying ("export", "download") for that reason.
+templates the maintainer approved.
 
 ### N3 — Built on the spot now, in the background later
 
@@ -45,6 +51,8 @@ the file. A background task in #116 calls the same class and keeps the file. Not
 reads the request.
 
 ## What the sketch needs and faked, answered
+
+From 012.
 
 | Item | Answer |
 |---|---|
@@ -59,11 +67,13 @@ reads the request.
 | Stub project kinds | The demo declares two real kinds against a model of its own (`demo.Upload`, with a file) and the user's own row. |
 | Placeholder files | Real `FileField` uploads in the demo, seeded by `seed_demo`. |
 | `?state=` switches | Removed. Confirmed comes from allauth, failure from a kind that raises, nothing held from a user with no records. |
-| Readable copy served in the browser | Removed. The walkthrough opens `index.html` from the downloaded zip. |
+| Readable copy served in the browser | Removed. When the pull request was reviewed, `index.html` was opened from the downloaded zip. |
 | Password check without memory | Removed with the form. allauth's reauthentication remembers when. |
 | Project not told | `mvp_compliance.signals.personal_data_copied`, sent with `send_robust` as `version_published` already is, so a failing receiver never stops the download. |
 
 ## Confirming identity
+
+From 012.
 
 The sketch review asked for confirmation to be a step of its own, the way django-allauth guards
 its sensitive pages.
@@ -94,6 +104,8 @@ open assumption.
 
 ## Building the copy
 
+From 012.
+
 - **Zip:** `zipfile.ZipFile` over a `tempfile.SpooledTemporaryFile` (10 MB in memory, then disk),
   returned as `FileResponse(as_attachment=True, filename=…)`. Uploaded files are copied in with
   `ZipFile.open(name, "w")` and `shutil.copyfileobj` from `field.open("rb")`, so no file is held
@@ -110,6 +122,8 @@ open assumption.
 
 ## Whether the page exists
 
+From 012.
+
 `mvp_compliance/urls.py` adds the `data/` route only when `MVP_COMPLIANCE_PERSONAL_DATA` is set,
 the same way django-mvp adds its installable-app routes only while `MVP_CONFIG["pwa"]` is set.
 The menu entry needs nothing: an entry whose address does not resolve is dropped (ADR 0020).
@@ -117,6 +131,8 @@ The page also answers "not found" when the account area is not mounted, as the a
 does.
 
 ## What already exists
+
+From 012.
 
 | Piece | Stopped at | Found |
 |---|---|---|
