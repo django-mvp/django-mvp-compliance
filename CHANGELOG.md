@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+<!-- scriv-insert-here -->
+
+## [v0.6.9] - 2026-12-28
+
+### Changed
+
+- The lock file, used for development and CI, moves to django-mvp 0.52.1, django-cotton 2.10.0, django-mvp-accounts 0.6.4, django-mvp-sphinx 0.13.6, django-easy-icons 0.7.0, daisy-cotton 0.4.0 and sphinx-daisyui 0.6.0
+
+- A draft pull request, and one that changes only documentation or a release, no longer runs the test suite. A change to the code or its configuration still does. A failure of the tests on `main` opens an issue, and a lock file conflict between `main` and an open pull request is resolved automatically.
+
+- Tested with django-mvp-accounts 0.6.5 and django-mvp-sphinx 0.14.0.
+
+### Fixed
+
+- The account area's menu no longer logs "Could not reverse URL" for "Your data" and "Delete
+  account" in a project that has not mounted those pages. Each entry is now offered only under
+  the condition its page is mounted.
+
+- Comparing two versions of a long document takes about half the time it did. Each element's
+  words are now read once, rather than again for every element they are tried against, and the
+  newer element's words are indexed once for all the older elements tried against it.
+
 ## [v0.6.8] - 2026-12-14
 
 ### Changed
