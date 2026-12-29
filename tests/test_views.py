@@ -49,7 +49,11 @@ from tests.factories import (
     published,
 )
 from tests.models import Note
-from tests.test_admin import catalog_entries
+from tests.test_admin import (
+    catalog_entries,
+    python_translatable_strings,
+    template_translatable_strings,
+)
 
 
 def document_address(document):
@@ -1309,6 +1313,40 @@ class TestPageStrings:
             lowered = msgid.lower()
             for word in FORBIDDEN_WORDS:
                 assert word not in lowered, msgid
+
+    ADMIN_AND_EMAIL_TEMPLATES = sorted(
+        [
+            *(TEMPLATES / "admin" / "mvp_compliance").rglob("*.html"),
+            *(TEMPLATES / "mvp_compliance" / "email").glob("*"),
+        ],
+        key=str,
+    )
+
+    @pytest.mark.parametrize(
+        "path", ADMIN_AND_EMAIL_TEMPLATES, ids=lambda path: path.name
+    )
+    def test_no_admin_or_email_template_claims_compliance_or_names_a_regulation(
+        self, path
+    ):
+        for msgid in template_msgids(path):
+            lowered = msgid.lower()
+            for word in FORBIDDEN_WORDS:
+                assert word not in lowered, (path.name, msgid)
+
+    def test_no_string_the_package_translates_claims_compliance(self):
+        # The package's own name, and the names of its settings, are not claims.
+        named = ("MVP_COMPLIANCE_",)
+        strings = python_translatable_strings() | template_translatable_strings()
+
+        offending = [
+            text
+            for text in strings
+            if text != "Compliance"
+            and not any(name in text for name in named)
+            and any(word in text.lower() for word in FORBIDDEN_WORDS)
+        ]
+
+        assert offending == []
 
     @pytest.mark.django_db
     def test_no_rendered_page_claims_compliance_or_names_a_regulation(self, client):

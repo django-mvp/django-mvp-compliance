@@ -11,6 +11,10 @@ The exception classes in `mvp_compliance.exceptions` carry every refusal this pa
 - `RecordedAcceptanceError` — an attempt to change or delete an acceptance.
 - `RecordError` — an acceptance that cannot be recorded, such as one of a draft or of a notice.
 - `DeclaredDocumentError` — an attempt to change the slug of a document the project declares.
+- `PublishedTranslationError` — an attempt to change or delete a wording that has been live.
+- `TranslationError` — a translation that cannot be made, such as one of a draft version, in the main language or in a language the site does not offer.
+- `PersonalDataError` — a copy of a person's data that cannot be made, naming the kind that failed.
+- `AccountDeletionError` — a deletion of an account that cannot be done, naming the kind or the account.
 
 None subclasses `django.core.exceptions.ValidationError`. Code that presents these refusals to a person translates them deliberately, at the layer where somebody is being asked to fix something.
 

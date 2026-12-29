@@ -4835,3 +4835,78 @@ class TestSlugThroughBulkUpdate:
 
         document.refresh_from_db()
         assert document.slug == "terms"
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("site_languages")
+class TestTranslationsOfSupersededVersions:
+    """A person who accepted a superseded version may still read it in a language."""
+
+    @pytest.fixture
+    def superseded(self, document):
+        old = lock(VersionFactory(document=document, markdown="Old wording"))
+        old.publish()
+        VersionFactory(document=document, markdown="New wording", published=True)
+        old.refresh_from_db()
+        assert old.status == Version.Status.SUPERSEDED
+        return old
+
+    def test_a_wording_can_be_written_and_put_live_for_it(self, superseded):
+        translation = TranslationFactory(version=superseded)
+
+        translation.publish()
+
+        assert translation.status == Translation.Status.CURRENT
+
+    def test_it_can_be_corrected_by_a_new_wording(self, superseded):
+        first = TranslationFactory(version=superseded, live=True)
+        correction = TranslationFactory(version=superseded, markdown="Korrektur")
+
+        correction.publish()
+
+        first.refresh_from_db()
+        assert first.status == Translation.Status.SUPERSEDED
+        assert correction.status == Translation.Status.CURRENT
+
+    def test_the_next_version_starts_with_no_translations(self, document):
+        old = lock(VersionFactory(document=document, markdown="Old"))
+        TranslationFactory(version=old, live=True)
+        old.publish()
+
+        new = VersionFactory(document=document, markdown="New", published=True)
+
+        assert not new.translations.exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("site_languages")
+class TestDraftTranslationsAreDeletedThroughTheQueryset:
+    def test_a_queryset_of_drafts_deletes(self):
+        draft = TranslationFactory()
+
+        Translation.objects.filter(pk=draft.pk).delete()
+
+        assert not Translation.objects.filter(pk=draft.pk).exists()
+
+    def test_a_queryset_holding_a_live_wording_refuses(self):
+        live = TranslationFactory(live=True)
+        draft = TranslationFactory(version=live.version, language="fr")
+
+        with pytest.raises(PublishedTranslationError):
+            Translation.objects.filter(pk__in=[live.pk, draft.pk]).delete()
+
+        assert Translation.objects.filter(pk=draft.pk).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("site_languages")
+class TestPutLiveRechecksUnderTheLock:
+    def test_a_copy_read_before_another_put_the_wording_live_is_refused(self):
+        stale = TranslationFactory()
+        Translation.objects.get(pk=stale.pk).publish()
+
+        with pytest.raises(PublishError):
+            stale.publish()
+
+        stored = Translation.objects.get(pk=stale.pk)
+        assert stored.status == Translation.Status.CURRENT

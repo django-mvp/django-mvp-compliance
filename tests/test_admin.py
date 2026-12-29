@@ -2800,3 +2800,95 @@ class TestVersionAndDocumentPages:
             return "enforced" in response.context["adminform"].form.fields
 
         assert (editable(notice), editable(agreed)) == (False, True)
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+class TestTheCustomPagesRefuseAndMissCorrectly:
+    PAGES = [
+        "admin:mvp_compliance_version_preview",
+        "admin:mvp_compliance_version_publish",
+        "admin:mvp_compliance_version_lock",
+        "admin:mvp_compliance_version_return_to_draft",
+        "admin:mvp_compliance_translation_preview",
+        "admin:mvp_compliance_translation_publish",
+    ]
+
+    @pytest.mark.parametrize("name", PAGES)
+    def test_an_id_nobody_has_is_not_found_for_somebody_who_may_do_everything(
+        self, client, everything_else, name
+    ):
+        client.force_login(everything_else)
+
+        response = client.get(reverse(name, args=[987654]))
+
+        assert response.status_code == 404
+
+    def test_a_wording_cannot_be_previewed_by_somebody_who_may_not_view_it(
+        self, client, site_languages
+    ):
+        translation = TranslationFactory()
+        client.force_login(grant(UserFactory(is_staff=True), "view_version"))
+
+        response = client.get(
+            reverse("admin:mvp_compliance_translation_preview", args=[translation.pk])
+        )
+
+        assert response.status_code == 403
+        assert translation.markdown.encode() not in response.content
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+class TestTheVersionsList:
+    def test_it_narrows_by_state_and_searches_by_the_documents_name(
+        self, client, editor
+    ):
+        privacy = DocumentFactory(name="Privacy policy")
+        terms = DocumentFactory(name="Terms of use")
+        draft = VersionFactory(document=privacy)
+        published = VersionFactory(document=terms, published=True)
+        VersionFactory(document=terms)
+        client.force_login(editor)
+        address = reverse("admin:mvp_compliance_version_changelist")
+
+        def listed(**query):
+            return set(client.get(address, query).context["cl"].result_list)
+
+        assert listed(status__exact="current") == {published}
+        assert listed(q="privacy") == {draft}
+
+    def test_the_permission_to_publish_exists_under_the_codename_the_tests_grant(self):
+        assert Permission.objects.filter(
+            content_type__app_label="mvp_compliance", codename="publish_version"
+        ).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+class TestTheTranslationPages:
+    def test_a_correction_is_titled_differently_from_a_first_wording(
+        self, client, translator, site_languages
+    ):
+        version = locked()
+        first = TranslationFactory(version=version)
+        first.publish()
+        other = locked()
+        client.force_login(translator)
+
+        correcting = client.get(add_translation_url(version)).context["title"]
+        adding = client.get(add_translation_url(other)).context["title"]
+
+        assert correcting != adding
+
+    def test_the_publish_page_shows_the_versions_summary_with_its_line_breaks(
+        self, client, publisher
+    ):
+        version = VersionFactory(summary="First line\nSecond line")
+        client.force_login(publisher)
+
+        content = client.get(
+            reverse("admin:mvp_compliance_version_publish", args=[version.pk])
+        ).content.decode()
+
+        assert "First line<br>Second line" in content

@@ -245,3 +245,21 @@ class TestRefusedDeclarations:
         run()
 
         assert Document.objects.get(slug="privacy-policy").name == "Our policy"
+
+
+class NoPackageRouter:
+    """A router that sends the package's tables to no database."""
+
+    def allow_migrate(self, db, app_label, model_name=None, **hints):
+        return False if app_label == "mvp_compliance" else None
+
+
+@pytest.mark.django_db
+class TestDeclaredDocumentsFollowTheRouter:
+    def test_a_database_the_router_refuses_the_package_gets_no_document(self, settings):
+        settings.MVP_COMPLIANCE_DOCUMENTS = DECLARED
+        settings.DATABASE_ROUTERS = [f"{__name__}.NoPackageRouter"]
+
+        run(using="default")
+
+        assert not Document.objects.exists()
