@@ -4,6 +4,9 @@ import importlib.util
 
 import pytest
 from django.apps import apps
+from django.db import models
+
+from mvp_compliance.apps import MvpComplianceConfig
 
 
 class TestPackagedApp:
@@ -50,3 +53,16 @@ class TestDeclaredDocumentsAfterMigrate:
         call_command("migrate", verbosity=0)
 
         assert Document.objects.filter(slug="privacy-policy").exists()
+
+
+class TestPrimaryKeys:
+    def test_the_app_sets_its_own_key_type_rather_than_following_the_project(
+        self,
+    ) -> None:
+        # The migrations declare BigAutoField, so a project whose
+        # DEFAULT_AUTO_FIELD differs would be told to alter every key.
+        assert vars(MvpComplianceConfig)["default_auto_field"] == (
+            "django.db.models.BigAutoField"
+        )
+        for model in apps.get_app_config("mvp_compliance").get_models():
+            assert isinstance(model._meta.pk, models.BigAutoField)

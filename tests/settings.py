@@ -39,6 +39,9 @@ INSTALLED_APPS = [
 
 AUTH_USER_MODEL = "users.User"
 
+# Every factory user hashes a password; the fastest hasher keeps the suite short.
+PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",

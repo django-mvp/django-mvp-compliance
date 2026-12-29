@@ -6,7 +6,6 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 from django import forms
 from django.apps import apps
-from django.conf import settings
 from django.contrib.auth import logout
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import DatabaseError, transaction
@@ -26,6 +25,10 @@ from mvp.views.detail import MVPDetailView
 from mvp.views.extra import MVPTemplateView
 
 from mvp_compliance.comparison import Comparison
+from mvp_compliance.conf import (
+    acceptances_survive_account_removal,
+    agreement_redirect_url,
+)
 from mvp_compliance.deletion import delete_account
 from mvp_compliance.exceptions import AccountDeletionError, PersonalDataError
 from mvp_compliance.models import (
@@ -33,7 +36,6 @@ from mvp_compliance.models import (
     Document,
     RecordError,
     Version,
-    acceptances_survive_account_removal,
 )
 from mvp_compliance.personal_data import (
     AgreementsPersonalData,
@@ -422,9 +424,7 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
             require_https=self.request.is_secure(),
         ) and not self.is_own_address(destination):
             return destination
-        return resolve_url(
-            getattr(settings, "MVP_COMPLIANCE_AGREEMENT_REDIRECT_URL", "/")
-        )
+        return resolve_url(agreement_redirect_url())
 
     def is_own_address(self, destination: str) -> bool:
         """Say whether ``destination``, read from this page, is this page.

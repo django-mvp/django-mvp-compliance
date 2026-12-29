@@ -10,6 +10,7 @@ from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 
+from mvp_compliance.conf import declared_documents
 from mvp_compliance.exceptions import PublishError
 from mvp_compliance.forms import DisclosureForm, TranslationForm, VersionForm
 from mvp_compliance.models import (
@@ -17,12 +18,11 @@ from mvp_compliance.models import (
     Document,
     Translation,
     Version,
-    declared_documents,
     language_name,
     offered_languages,
 )
 from mvp_compliance.records import produce, resolve_subject
-from mvp_compliance.rendering import get_renderer
+from mvp_compliance.rendering import render_markdown
 
 
 class MissingTranslationFilter(admin.SimpleListFilter):
@@ -486,7 +486,7 @@ class VersionAdmin(admin.ModelAdmin):
         """
         if version.is_published:
             return version.html
-        return get_renderer()().render(version.markdown)
+        return render_markdown(version.markdown)
 
     def version_page(self, request, version, template, title):
         """Render one of this admin's own pages for a single version.
@@ -892,7 +892,7 @@ class TranslationAdmin(admin.ModelAdmin):
         """
         if translation.status != Translation.Status.DRAFT:
             return translation.html
-        return get_renderer()().render(translation.markdown)
+        return render_markdown(translation.markdown)
 
     def translation_page(self, request, translation, template, title):
         """Render one of this admin's own pages for a single wording.

@@ -25,6 +25,12 @@ Dropping the constraint so every backend behaves the same would give up a real g
 
 A MySQL-backed project loses the backstop, not the behaviour. The lock serialises publication through `publish()`, which is the only route this package offers, so two simultaneous publishes still leave exactly one version in force. What it will not survive is a write reaching the table by another road, such as raw SQL or a bulk load. That is outside the package's reach on every backend. One backend simply has no net underneath it.
 
+SQLite takes no row locks, and its transactions start deferred, so two simultaneous publications of
+one document can both read the status and the year's count. The second write then fails with
+`database is locked` or because the number is already taken. `Version.publish()` turns both into a
+`PublishError` saying somebody else published at the same moment, so the publisher sees a message and
+the document keeps exactly one version in force.
+
 This package's tests run on SQLite, where the constraint is exercised. Nothing here has been verified against MySQL, which is why the promise is written down rather than implied by a passing suite.
 
 ## Revisit if

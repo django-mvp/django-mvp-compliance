@@ -1,9 +1,10 @@
 """Kinds of record the tests declare, by dotted path, in the setting."""
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 
 from mvp_compliance.personal_data import PersonalData, PersonalDataSection
-from tests.models import Note
+from tests.models import Note, Pin, Topic
 
 
 class Notes(PersonalData):
@@ -161,3 +162,65 @@ class FailsAfterCommit(Notes):
             raise OSError("the file could not be removed")
 
         transaction.on_commit(fail)
+
+
+class ListsGroups(PersonalData):
+    """A kind that lists a many-to-many field, which has no one value to write."""
+
+    model = get_user_model()
+    fields = ["username", "groups"]
+
+    def get_queryset(self, user):
+        return get_user_model().objects.filter(pk=user.pk)
+
+
+class ListsReverseRelation(PersonalData):
+    """A kind that lists a reverse relation, which its model has no column for."""
+
+    model = Topic
+    fields = ["name", "note"]
+
+    def get_queryset(self, user):
+        return Topic.objects.all()
+
+
+class DeletesWithNoRows(PersonalData):
+    """A kind whose erasure is ``DELETE`` and that never says whose rows are whose."""
+
+    collect = Custom.collect
+    erasure = PersonalData.DELETE
+
+
+class OddKey(Notes):
+    """A kind whose key would be a folder inside the zip."""
+
+    key = "../notes"
+
+
+class CannotBeCreated(Notes):
+    """A kind that fails when it is created."""
+
+    def __init__(self):
+        raise RuntimeError("no way")
+
+
+class WithAccountNoCascade(Notes):
+    """A kind deleted with the account over a model that does not cascade from it."""
+
+    model = Pin
+    fields = ["id"]
+    erasure = PersonalData.WITH_ACCOUNT
+
+    def get_queryset(self, user):
+        return Pin.objects.filter(owner=user)
+
+
+class UserProfile(PersonalData):
+    """A kind whose model is the user model, which goes with the account."""
+
+    model = get_user_model()
+    fields = ["username"]
+    erasure = PersonalData.WITH_ACCOUNT
+
+    def get_queryset(self, user):
+        return get_user_model().objects.filter(pk=user.pk)

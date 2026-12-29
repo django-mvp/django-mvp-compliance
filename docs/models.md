@@ -156,8 +156,9 @@ run. The migrations themselves have already been applied. Fix the setting and ru
 again: it completes what was skipped. `migrate` shows the message in English whatever the
 language of the site.
 
-`mvp_compliance.models.declared_documents()` returns the setting, an empty dict when it is
-unset, read each time it is called. `mvp_compliance.management.create_declared_documents` is
+`mvp_compliance.conf.declared_documents()` returns the setting as the project wrote it, an empty
+dict when it is unset (a value that is not a mapping is reported by `mvp_compliance.E010`), read
+each time it is called. `mvp_compliance.management.create_declared_documents` is
 the `post_migrate` receiver that creates the missing documents, and
 `mvp_compliance.management.declaration_faults(missing, owners)` is the check it runs first. It
 takes the declarations no document has, as slug to name, and the slug of the document that
@@ -226,13 +227,19 @@ document or one with a published version they refuse any slug value, including t
 already has. The messages are also available as `Document.DECLARED_SLUG_MESSAGE` and
 `Document.SLUG_FIXED_MESSAGE`. When both rules hold, `DeclaredDocumentError` is the one raised.
 
+`update()` also holds a new slug to the rules for what a slug may be: a value
+with capitals, an underscore or a doubled hyphen, or one the package's own pages answer to, raises
+`ValidationError` and writes nothing, as the admin's form would refuse it.
+
 `save()`, `update()`, `bulk_update()` and the admin refuse. Three routes are not guarded:
 `bulk_create()` with `update_conflicts=True`, `Document._base_manager`, and the historical
 model inside a data migration. They write the slug without asking either rule.
 
 ### Documents with a version in force
 
-`Document.objects.in_force()` returns every document that has a current version, and
+`Document.objects.readable()` narrows to the documents that have a current version and loads
+nothing more, for a list of names and links. `Document.objects.in_force()` returns the same
+documents, and
 leaves out one that has only drafts and one that has no versions at all. Each document
 comes back with its current version already fetched, as a list of one on
 `current_versions`, so reading it costs no query per document:
@@ -256,7 +263,8 @@ Version.objects.create(document=privacy, markdown="# Privacy policy\n\n...")
 A version belongs to exactly one document, through `Version.document`, and a
 document's versions come back through `document.versions.all()` in the order they
 were published, drafts last. `Version.number` is assigned when the version is
-published: the year of publication, in the site's time zone, and its place among
+published: the year of publication, in the site's own time zone (`TIME_ZONE`, whichever zone is
+active for the person publishing), and its place among
 the document's versions published that year, so `"2026.1"`, `"2026.2"`, then
 `"2027.1"`. It is never supplied by whoever writes the version. A draft's number is
 `None`, so drafts that are never published leave no gaps, and the database refuses
@@ -333,6 +341,13 @@ when the rendered output is empty once whitespace is stripped — a draft whose 
 produces nothing has nothing to publish. Publishing is one-way: the
 package offers no `unpublish`, `revert`, `rollback`, `restore` or `make_current` — a
 correction of any size is published again as a new version.
+
+Two people publishing one document at the same moment: on PostgreSQL and MySQL the second waits for
+the first, then finds the version it meant to publish already replaced. SQLite takes no row locks,
+so the second write fails with `database is locked` or because the number is already taken. Both
+come back as a `PublishError` saying somebody else published at the same moment, which the admin
+shows as a message, never a server error. `mvp_compliance.models.is_simultaneous_write()` is what
+tells those two failures from any other.
 
 ### The pending state
 
@@ -415,7 +430,8 @@ MVP_COMPLIANCE_RENDERER = "myproject.rendering.MyRenderer"
 ```
 
 `mvp_compliance.rendering.get_renderer()` resolves that setting, defaulting to
-`MarkdownRenderer` when it is unset.
+`MarkdownRenderer` when it is unset, and `mvp_compliance.rendering.render_markdown(source)` renders
+with the class it names. The package renders through that one call everywhere.
 
 ### Immutability
 
@@ -432,9 +448,22 @@ version.save()  # raises PublishedVersionError; the stored wording is untouched
 
 Version.objects.filter(pk=version.pk).update(markdown="Revised wording")  # same
 Version.objects.bulk_update([version], ["markdown"])  # same
+Version.objects.bulk_create(  # same: an upsert onto the stored row
+    [rewritten], update_conflicts=True, unique_fields=["id"], update_fields=["markdown"]
+)
 version.delete()  # raises PublishedVersionError; a published version can't be deleted
 Version.objects.filter(pk=version.pk).delete()  # same
 ```
+
+`delete()` asks the stored row, under a lock, not the instance. An instance read while the version
+was a draft, or built as `Version(pk=...)`, cannot delete it once it has been published.
+
+A version's `status` is guarded too, because which version was in force on a given day is part of
+the evidence. `update()` refuses it outright: publishing the next version supersedes the one in
+force through the plain base manager, the one route that may. Through `save()` it moves only
+the three ways the model's own methods move it: draft to pending (locking), pending to draft (returning), and draft or pending to
+current (publishing). Anything else, such as making an earlier version current again or
+superseding the version in force with nothing to replace it, raises `PublishedVersionError`.
 
 A draft is unaffected by any of this: it stays freely editable and freely
 discardable until the moment it is published. A correction, of any size, is always
@@ -608,7 +637,13 @@ Once a wording has been put live, whether or not its version is published yet, i
 never change, and it cannot be deleted. Only `status` moves, from current to superseded. Only a
 draft translation stays editable. The one exception is returning a pending version to draft, which
 returns its translations to draft with it, so they can be read again against the corrected
-version. Discarding a pending version removes its translations with it.
+version. Discarding a pending version removes its translations with it. That is the one route
+that deletes a wording that has been live, and it works because Django's cascade deletes through its
+own collector and never calls `TranslationQuerySet.delete()` (ADR 0032).
+
+A draft translation is put live with the wording the database holds. A `markdown` or `summary`
+changed on the instance and not saved makes `publish()` raise `PublishError`, as `Version.publish()`
+does, so the stored Markdown and the frozen HTML cannot disagree.
 
 ```python
 translation.markdown = "Revised wording"
@@ -620,7 +655,12 @@ translation.delete()  # same
 A correction is a new wording that replaces it, never an edit: the earlier wording stays on record
 as superseded, readable in full. `TranslationQuerySet.frozen()`, as in `Translation.objects.all().frozen()`, narrows to the
 wordings that can no longer change. `TranslationManager` and `TranslationQuerySet`, importable from
-`mvp_compliance.models`, carry the guard on the write routes above, and
+`mvp_compliance.models`, carry the guard on the write routes above. `VersionQuerySet` and
+`TranslationQuerySet` share one implementation of it, `HeldRowsQuerySet`, which says which rows
+are held and which fields freeze and refuses `update()`, `delete()` and an upsert through
+`bulk_create()` once; `FrozenRow` is the base `Version` and `Translation` share for the frozen
+field helpers, `stored_row()` and `publisher_display`. A project that writes its own model of
+the same shape can use them, and they carry no configuration, and
 `TranslationManager.use_in_migrations` is set so a historical model inside a migration inherits
 it. `mvp_compliance.exceptions.PublishedTranslationError` is what each route raises.
 
@@ -685,7 +725,9 @@ Acceptance.objects.record(user, impressum.current)  # raises RecordError; writes
 The refusal reads the document's kind from the database when the acceptance is made, so it
 holds for a document that became a notice after a person accepted it: `record()` raises
 rather than handing back the record that is already there, and that record is left exactly
-as it was. These routes refuse, each with `RecordError`:
+as it was. These routes refuse, each with `RecordError`, an acceptance of a notice, of a draft or of a
+pending version, and a `subject` that is not the primary key of the `user`. A new row with no
+`subject` takes its user's, so nothing is filed under nobody:
 
 - `Acceptance.objects.record()` and `Acceptance.objects.record_many()`,
 - `Acceptance.objects.create()` and saving a new `Acceptance(...)`, which is what
@@ -694,7 +736,9 @@ as it was. These routes refuse, each with `RecordError`:
   belongs to a notice, and writes none of it,
 - the async forms of those: `acreate()`, `aget_or_create()` and `abulk_create()`.
 
-`Acceptance._base_manager.bulk_create()` is a plain manager and is not one of them. Nothing in
+`Acceptance._base_manager.bulk_create()` is a plain manager and is not one of them. The rules
+live with the data, so a fixture or a data migration that goes through the default manager meets
+them too. Nothing in
 this package calls it, and it is not a route to rely on.
 
 Accepting a later version of the same document is a second record, not a change to
@@ -762,6 +806,11 @@ asked two ways:
 document.is_outstanding_for(user)        # one document
 Document.objects.outstanding_for(user)   # every document, as a queryset
 ```
+
+Asked about a visitor who is not signed in (`AnonymousUser`, with no primary key), every one of
+these answers is empty: `is_outstanding_for()` is `False`, `outstanding_for()` and
+`enforced_outstanding_for()` name nothing, and `Acceptance.objects.for_person()` is empty. A
+page that visitors also see can pass `request.user` without a check.
 
 `is_outstanding_for` is `True` when `user` has not accepted the version currently
 in force for that document — whether they never accepted anything for it, or
@@ -936,8 +985,10 @@ Two differences from `record()` to know about:
 
 See [ADR 0022](https://github.com/django-mvp/django-mvp-compliance/blob/main/docs/adr/0022-a-submissions-acceptances-are-written-in-one-batch.md).
 
-It returns nothing. Read the person's acceptances back with `Acceptance.objects.for_person(user)`
-when you need them.
+It returns the person's acceptances of these versions as the database holds them afterwards. A
+version missing from the list was not recorded: MySQL and MariaDB turn more than a duplicate into
+a warning when conflicts are ignored, a failed foreign key included, so check the result where it
+matters.
 
 ### Optional evidence
 
@@ -965,6 +1016,10 @@ than holding nothing. A project running behind a proxy or a load balancer is res
 for making `REMOTE_ADDR` correct, which is ordinary Django deployment advice and is
 solved by middleware the project chooses, not by this package guessing which of several
 headers to trust.
+
+The value is stored only when it is an IP address. A scoped IPv6 address (`fe80::1%eth0`), an
+empty value or a Unix-socket placeholder is stored as `None`, because PostgreSQL's `inet` column
+refuses them and nobody could then record an acceptance.
 
 `record()` called with no `request` — from a management command, a shell session, or a
 caller that has no request to hand it — leaves `ip_address` empty even with the setting

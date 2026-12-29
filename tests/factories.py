@@ -52,12 +52,14 @@ class DocumentFactory(factory.django.DjangoModelFactory):
 class VersionFactory(factory.django.DjangoModelFactory):
     """Build a saved :class:`Version`, auto-creating its owning document.
 
-    ``number`` is left unset — the model assigns it in ``save()``. The
-    ``pending`` trait builds a draft that has been locked for translation.
+    ``number`` is left unset — the model assigns it in ``publish()``. The
+    ``pending`` trait builds a draft that has been locked for translation, and
+    ``published=True`` calls ``publish()``.
     """
 
     class Meta:
         model = Version
+        skip_postgeneration_save = True
 
     class Params:
         pending = factory.Trait(status="pending")
@@ -65,31 +67,45 @@ class VersionFactory(factory.django.DjangoModelFactory):
     document = factory.SubFactory(DocumentFactory)
     markdown = factory.Sequence(lambda n: f"Wording {n}")
 
+    @factory.post_generation
+    def published(self, create, extracted, **kwargs):
+        """Publish the version through the model's own method when asked to."""
+        if create and extracted:
+            self.publish()
+
 
 class TranslationFactory(factory.django.DjangoModelFactory):
     """Build a saved draft :class:`Translation` into German.
 
     The version is a pending one, since a draft cannot be translated. The site
     must offer the language: ask for the ``site_languages`` fixture.
+    ``live=True`` calls ``publish()``.
     """
 
     class Meta:
         model = Translation
+        skip_postgeneration_save = True
 
     version = factory.SubFactory(VersionFactory, pending=True)
     language = "de"
     markdown = factory.Sequence(lambda n: f"Übersetzung {n}")
 
+    @factory.post_generation
+    def live(self, create, extracted, **kwargs):
+        """Put the wording live through the model's own method when asked to."""
+        if create and extracted:
+            self.publish()
+
 
 class AcceptanceFactory(factory.django.DjangoModelFactory):
-    """Build a saved :class:`Acceptance`, auto-creating its user and version."""
+    """Build a saved :class:`Acceptance`, with its user and a published version."""
 
     class Meta:
         model = Acceptance
 
     user = factory.SubFactory(UserFactory)
     subject = factory.LazyAttribute(lambda o: str(o.user.pk))
-    version = factory.SubFactory(VersionFactory)
+    version = factory.SubFactory(VersionFactory, published=True)
     accepted_at = factory.LazyFunction(timezone.now)
 
 

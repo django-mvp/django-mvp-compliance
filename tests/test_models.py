@@ -34,6 +34,7 @@ from mvp_compliance.models import (
     Translation,
     Version,
     VersionManager,
+    is_simultaneous_write,
     keep_or_remove_acceptances,
     language_name,
     offered_languages,
@@ -899,7 +900,7 @@ class TestPublishing:
         first.publish()
 
         with pytest.raises(IntegrityError):
-            Version.objects.filter(pk=second.pk).update(
+            Version._base_manager.filter(pk=second.pk).update(
                 status=Version.Status.CURRENT, published_at=timezone.now()
             )
 
@@ -936,7 +937,7 @@ class TestPublishing:
         self, published_version
     ):
         with pytest.raises(IntegrityError), transaction.atomic():
-            Version.objects.filter(pk=published_version.pk).update(
+            Version._base_manager.filter(pk=published_version.pk).update(
                 status="bogus-standing"
             )
 
@@ -945,7 +946,7 @@ class TestPublishing:
 
     def test_a_draft_cannot_be_given_a_status_outside_the_three_standings(self, draft):
         with pytest.raises(IntegrityError), transaction.atomic():
-            Version.objects.filter(pk=draft.pk).update(status="bogus-standing")
+            Version._base_manager.filter(pk=draft.pk).update(status="bogus-standing")
 
         draft.refresh_from_db()
         assert draft.status == Version.Status.DRAFT
@@ -1082,12 +1083,10 @@ class TestImmutability:
         published_version.refresh_from_db()
         assert published_version.markdown == original_markdown
 
-    def test_changing_only_the_status_of_a_published_version_is_permitted(
+    def test_a_published_version_is_superseded_by_publishing_the_next(
         self, published_version
     ):
-        Version.objects.filter(pk=published_version.pk).update(
-            status=Version.Status.SUPERSEDED
-        )
+        VersionFactory(document=published_version.document, published=True)
 
         published_version.refresh_from_db()
         assert published_version.status == Version.Status.SUPERSEDED
@@ -3169,17 +3168,17 @@ class TestPendingVersion:
 
     def test_a_status_other_than_the_four_is_refused_by_the_database(self, draft):
         with pytest.raises(IntegrityError), transaction.atomic():
-            Version.objects.filter(pk=draft.pk).update(status="locked")
+            Version._base_manager.filter(pk=draft.pk).update(status="locked")
 
     def test_a_pending_row_carrying_a_number_is_refused_by_the_database(self, draft):
         with pytest.raises(IntegrityError), transaction.atomic():
-            Version.objects.filter(pk=draft.pk).update(
+            Version._base_manager.filter(pk=draft.pk).update(
                 status="pending", number="2026.1"
             )
 
     def test_a_pending_row_carrying_html_is_refused_by_the_database(self, draft):
         with pytest.raises(IntegrityError), transaction.atomic():
-            Version.objects.filter(pk=draft.pk).update(
+            Version._base_manager.filter(pk=draft.pk).update(
                 status="pending", html="<p>x</p>"
             )
 
@@ -4316,3 +4315,523 @@ class TestPutLiveWordingOnAPendingVersionIsFrozen:
         draft.save()
 
         assert Translation.objects.get(pk=draft.pk).markdown == "Revised"
+
+
+@pytest.mark.django_db
+class TestVersionStandingGuards:
+    """A version's standing moves only where the model's own methods move it."""
+
+    def test_an_upsert_cannot_rewrite_a_published_versions_wording(
+        self, published_version
+    ):
+        rewritten = Version(
+            pk=published_version.pk,
+            document=published_version.document,
+            markdown="Rewritten",
+        )
+
+        with pytest.raises(PublishedVersionError):
+            Version.objects.bulk_create(
+                [rewritten],
+                update_conflicts=True,
+                unique_fields=["id"],
+                update_fields=["markdown"],
+            )
+
+        published_version.refresh_from_db()
+        assert published_version.markdown != "Rewritten"
+
+    def test_an_upsert_cannot_set_the_status(self, published_version):
+        with pytest.raises(PublishedVersionError):
+            Version.objects.bulk_create(
+                [Version(pk=published_version.pk, document=published_version.document)],
+                update_conflicts=True,
+                unique_fields=["id"],
+                update_fields=["status"],
+            )
+
+    def test_an_earlier_version_cannot_be_made_current_again(self, document):
+        first = VersionFactory(document=document, published=True)
+        VersionFactory(document=document, published=True)
+
+        with pytest.raises(PublishedVersionError):
+            Version.objects.filter(pk=first.pk).update(status=Version.Status.CURRENT)
+
+        first.refresh_from_db()
+        assert first.status == Version.Status.SUPERSEDED
+
+    @pytest.mark.parametrize("new", ["draft", "pending", "current", "superseded"])
+    def test_an_update_cannot_write_the_status(self, published_version, new):
+        with pytest.raises(PublishedVersionError):
+            Version.objects.filter(pk=published_version.pk).update(status=new)
+
+        published_version.refresh_from_db()
+        assert published_version.is_current
+
+    @pytest.mark.parametrize(
+        ("standing", "new"),
+        [("pending", "draft"), ("draft", "pending"), ("draft", "current")],
+    )
+    def test_an_update_cannot_move_a_version_between_the_other_standings(
+        self, standing, new
+    ):
+        version = VersionFactory(pending=(standing == "pending"))
+
+        with pytest.raises(PublishedVersionError):
+            Version.objects.filter(pk=version.pk).update(status=new)
+
+        version.refresh_from_db()
+        assert version.status == standing
+
+    def test_a_save_cannot_supersede_the_version_in_force(self, published_version):
+        published_version.status = Version.Status.SUPERSEDED
+
+        with pytest.raises(PublishedVersionError):
+            published_version.save()
+
+        published_version.refresh_from_db()
+        assert published_version.is_current
+
+    def test_a_save_cannot_make_a_superseded_version_current(self, document):
+        first = VersionFactory(document=document, published=True)
+        VersionFactory(document=document, published=True)
+        first.refresh_from_db()
+        first.status = Version.Status.CURRENT
+
+        with pytest.raises(PublishedVersionError):
+            first.save(update_fields=["status"])
+
+    def test_locking_returning_and_publishing_still_move_the_standing(self, draft):
+        lock(draft)
+        assert Version.objects.get(pk=draft.pk).status == Version.Status.PENDING
+
+        draft.return_to_draft()
+        assert Version.objects.get(pk=draft.pk).is_draft
+
+        draft.publish()
+        assert Version.objects.get(pk=draft.pk).is_current
+
+
+@pytest.mark.django_db
+class TestDeleteReadsTheStoredRow:
+    def test_a_draft_instance_read_before_publication_cannot_delete_it(self, draft):
+        stale = Version.objects.get(pk=draft.pk)
+        draft.publish()
+
+        with pytest.raises(PublishedVersionError):
+            stale.delete()
+
+        assert Version.objects.filter(pk=draft.pk).exists()
+
+    def test_an_instance_built_from_a_key_cannot_delete_a_published_version(
+        self, published_version
+    ):
+        with pytest.raises(PublishedVersionError):
+            Version(pk=published_version.pk).delete()
+
+        assert Version.objects.filter(pk=published_version.pk).exists()
+
+    def test_a_draft_is_deleted(self, draft):
+        draft.delete()
+
+        assert not Version.objects.filter(pk=draft.pk).exists()
+
+
+@pytest.mark.django_db
+class TestTranslationPublishedWordingMatchesStoredWording:
+    def test_wording_changed_on_the_instance_and_not_saved_is_refused(
+        self, site_languages
+    ):
+        translation = TranslationFactory(markdown="Stored")
+        translation.markdown = "Unsaved"
+
+        with pytest.raises(PublishError):
+            translation.publish()
+
+        translation.refresh_from_db()
+        assert translation.status == Translation.Status.DRAFT
+        assert translation.html == ""
+
+    def test_the_summary_is_held_to_the_same_rule(self, site_languages):
+        version = VersionFactory(pending=True, summary="What changed")
+        translation = TranslationFactory(version=version, summary="Was geändert")
+        translation.summary = "Unsaved"
+
+        with pytest.raises(PublishError):
+            translation.publish()
+
+
+@pytest.mark.django_db
+class TestDocumentSlugThroughUpdate:
+    @pytest.mark.parametrize("slug", ["Agree_UPPER", "agree", "double--hyphen"])
+    def test_an_update_cannot_store_a_slug_the_form_would_refuse(self, slug):
+        document = DocumentFactory(slug="terms")
+
+        with pytest.raises(ValidationError):
+            Document.objects.filter(pk=document.pk).update(slug=slug)
+
+        document.refresh_from_db()
+        assert document.slug == "terms"
+
+    def test_an_update_stores_a_valid_slug(self):
+        document = DocumentFactory(slug="terms")
+
+        Document.objects.filter(pk=document.pk).update(slug="conditions")
+
+        document.refresh_from_db()
+        assert document.slug == "conditions"
+
+
+@pytest.mark.django_db
+class TestManagersForwardEveryQuerysetMethod:
+    @pytest.mark.parametrize("model", [Version, Translation, Document, Acceptance])
+    def test_every_public_queryset_method_is_on_the_manager(self, model):
+        queryset_class = type(model.objects.get_queryset())
+        own = {
+            name
+            for name, member in vars(queryset_class).items()
+            if callable(member) and not name.startswith("_")
+        }
+        inherited = {name for base in queryset_class.__mro__[1:] for name in vars(base)}
+        # Routes the base class guards are reached through the queryset itself.
+        guards = {"update", "delete", "bulk_create", "guards", "held", "refuse_changes"}
+
+        missing = {
+            name
+            for name in own - guards
+            if name not in vars(type(model.objects)) and name not in inherited
+        }
+
+        assert not missing
+
+    def test_a_translatable_version_is_not_a_draft(self, document):
+        draft = VersionFactory(document=document)
+        pending = lock(VersionFactory(document=document))
+
+        assert list(Version.objects.translatable()) == [pending]
+        assert draft not in Version.objects.translatable()
+
+    def test_documents_readable_are_those_with_a_version_in_force(self):
+        readable = VersionFactory(published=True).document
+        VersionFactory()
+
+        assert list(Document.objects.readable()) == [readable]
+
+
+@pytest.mark.django_db
+class TestVersionYearFollowsTheSite:
+    def test_the_year_is_the_default_time_zones_whatever_zone_is_active(self, settings):
+        settings.TIME_ZONE = "UTC"
+        version = VersionFactory()
+        moment = datetime(2026, 12, 31, 23, 30, tzinfo=UTC)
+
+        with (
+            patch("django.utils.timezone.now", return_value=moment),
+            timezone.override("Europe/Berlin"),
+        ):
+            version.publish()
+
+        assert version.number == "2026.1"
+
+    def test_two_publishers_in_different_zones_count_in_the_same_year(self, document):
+        first = VersionFactory(document=document)
+        second = VersionFactory(document=document)
+        late = datetime(2026, 12, 31, 23, 30, tzinfo=UTC)
+
+        with patch("django.utils.timezone.now", return_value=late):
+            with timezone.override("Europe/Berlin"):
+                first.publish()
+            with timezone.override("America/New_York"):
+                second.publish()
+
+        assert (first.number, second.number) == ("2026.1", "2026.2")
+
+
+@pytest.mark.django_db
+class TestSimultaneousPublication:
+    def test_a_unique_number_taken_first_is_a_publish_error_and_the_draft_stays_a_draft(
+        self, document
+    ):
+        first = VersionFactory(document=document, published=True)
+        second = VersionFactory(document=document)
+
+        def another_publisher_wins(*args, **kwargs):
+            # A real violation of the number a document's versions are unique by.
+            Version._base_manager.filter(pk=second.pk).update(
+                status="current",
+                number=first.number,
+                published_at=timezone.now(),
+                html="<p>x</p>",
+            )
+
+        with (
+            patch.object(Version, "save", side_effect=another_publisher_wins),
+            pytest.raises(PublishError),
+        ):
+            second.publish()
+
+        assert second.status == Version.Status.DRAFT
+        assert second.number is None
+        first.refresh_from_db()
+        assert first.is_current
+
+    @pytest.mark.parametrize(
+        ("cause", "expected"),
+        [
+            (type("E", (Exception,), {"sqlite_errorcode": 5})(), True),
+            (type("E", (Exception,), {"sqlite_errorcode": 2067})(), True),
+            (type("E", (Exception,), {"sqlite_errorcode": 1299})(), False),
+            (type("E", (Exception,), {"sqlstate": "23505"})(), True),
+            (type("E", (Exception,), {"sqlstate": "40P01"})(), True),
+            (type("E", (Exception,), {"sqlstate": "23502"})(), False),
+            (Exception(1062, "Duplicate entry"), True),
+            (Exception(1452, "foreign key"), False),
+            (None, False),
+        ],
+    )
+    def test_the_drivers_code_decides_never_the_message(self, cause, expected):
+        failure = IntegrityError("a message in any language, with locked and unique")
+        failure.__cause__ = cause
+
+        assert is_simultaneous_write(failure) is expected
+
+    def test_another_database_error_is_not_hidden(self, draft):
+        with (
+            patch.object(Version, "save", side_effect=IntegrityError("CHECK failed")),
+            pytest.raises(IntegrityError),
+        ):
+            draft.publish()
+
+
+@pytest.mark.django_db
+class TestAcceptancesAreWrittenByTheSameRulesWhateverTheRoute:
+    """What an acceptance may point at lives with the data (FS-003 FR-004)."""
+
+    @pytest.fixture
+    def draft_acceptance(self, user, draft):
+        return {"user": user, "subject": str(user.pk), "version": draft}
+
+    def test_creating_an_acceptance_of_a_draft_is_refused(self, draft_acceptance):
+        with pytest.raises(RecordError):
+            Acceptance.objects.create(accepted_at=timezone.now(), **draft_acceptance)
+
+        assert not Acceptance.objects.exists()
+
+    def test_saving_a_new_acceptance_of_a_draft_is_refused(self, draft_acceptance):
+        with pytest.raises(RecordError):
+            Acceptance(accepted_at=timezone.now(), **draft_acceptance).save()
+
+    def test_bulk_creating_acceptances_of_a_draft_is_refused(
+        self, draft_acceptance, published_version
+    ):
+        good = Acceptance(
+            user=draft_acceptance["user"],
+            subject=draft_acceptance["subject"],
+            version=published_version,
+            accepted_at=timezone.now(),
+        )
+        bad = Acceptance(accepted_at=timezone.now(), **draft_acceptance)
+
+        with pytest.raises(RecordError):
+            Acceptance.objects.bulk_create([good, bad])
+
+        assert not Acceptance.objects.exists()
+
+    def test_a_pending_version_is_no_more_acceptable_than_a_draft(self, user):
+        pending = VersionFactory(pending=True)
+
+        with pytest.raises(RecordError):
+            Acceptance.objects.create(
+                user=user, version=pending, accepted_at=timezone.now()
+            )
+
+    @pytest.mark.parametrize("route", ["create", "save", "bulk_create"])
+    def test_a_blank_subject_is_filled_from_the_user(
+        self, route, user, published_version
+    ):
+        row = Acceptance(
+            user=user, version=published_version, accepted_at=timezone.now()
+        )
+
+        if route == "create":
+            row = Acceptance.objects.create(
+                user=user, version=published_version, accepted_at=timezone.now()
+            )
+        elif route == "save":
+            row.save()
+        else:
+            Acceptance.objects.bulk_create([row])
+
+        assert Acceptance.objects.get(
+            user=user, version=published_version
+        ).subject == str(user.pk)
+        assert published_version.document.is_outstanding_for(user) is False
+
+    @pytest.mark.parametrize("route", ["create", "save", "bulk_create"])
+    def test_a_subject_that_is_not_the_users_is_refused(
+        self, route, user, published_version
+    ):
+        other = UserFactory()
+        row = Acceptance(
+            user=user,
+            subject=str(other.pk),
+            version=published_version,
+            accepted_at=timezone.now(),
+        )
+
+        with pytest.raises(RecordError):
+            if route == "create":
+                Acceptance.objects.create(
+                    user=user,
+                    subject=str(other.pk),
+                    version=published_version,
+                    accepted_at=timezone.now(),
+                )
+            elif route == "save":
+                row.save()
+            else:
+                Acceptance.objects.bulk_create([row])
+
+        assert not Acceptance.objects.exists()
+
+    def test_neither_a_user_nor_a_subject_is_refused(self, published_version):
+        with pytest.raises(RecordError):
+            Acceptance.objects.create(
+                version=published_version, accepted_at=timezone.now()
+            )
+
+    def test_a_surviving_acceptance_keeps_its_subject_with_no_user(
+        self, published_version
+    ):
+        acceptance = Acceptance.objects.create(
+            subject="41", version=published_version, accepted_at=timezone.now()
+        )
+
+        assert acceptance.user_id is None
+        assert acceptance.subject == "41"
+
+
+@pytest.mark.django_db
+class TestAskingAboutAVisitorWhoIsNotSignedIn:
+    def test_nothing_is_outstanding_for_an_anonymous_visitor(self, published_version):
+        from django.contrib.auth.models import AnonymousUser
+
+        visitor = AnonymousUser()
+
+        assert not Document.objects.outstanding_for(visitor).exists()
+        assert not Document.objects.enforced_outstanding_for(visitor).exists()
+        assert published_version.document.is_outstanding_for(visitor) is False
+        assert not Acceptance.objects.for_person(visitor).exists()
+
+
+class TestTheAddressKept:
+    @pytest.mark.parametrize(
+        "address",
+        ["fe80::1%eth0", "", "unix:/run/app.sock", "not-an-address", None],
+    )
+    def test_a_value_that_is_not_an_address_is_not_stored(self, settings, address):
+        settings.MVP_COMPLIANCE_RECORD_IP_ADDRESS = True
+        request = RequestFactory().get("/", REMOTE_ADDR=address)
+        request.META["REMOTE_ADDR"] = address
+
+        assert AcceptanceManager.connecting_address(request) is None
+
+    @pytest.mark.parametrize("address", ["203.0.113.9", "2001:db8::1"])
+    def test_an_address_is_stored(self, settings, address):
+        settings.MVP_COMPLIANCE_RECORD_IP_ADDRESS = True
+        request = RequestFactory().get("/", REMOTE_ADDR=address)
+
+        assert AcceptanceManager.connecting_address(request) == address
+
+
+@pytest.mark.django_db
+class TestRecordManyReportsWhatItFound:
+    def test_it_returns_the_acceptances_the_database_holds_afterwards(self, user):
+        first = VersionFactory(published=True)
+        second = VersionFactory(published=True)
+
+        found = Acceptance.objects.record_many(user, [first, second])
+
+        assert {row.version_id for row in found} == {first.pk, second.pk}
+
+    def test_a_version_missing_from_what_it_returns_was_not_recorded(self, user):
+        first = VersionFactory(published=True)
+        second = VersionFactory(published=True)
+
+        with patch.object(AcceptanceQuerySet, "bulk_create", return_value=[]):
+            found = Acceptance.objects.record_many(user, [first, second])
+
+        assert found == []
+
+
+@pytest.mark.django_db
+class TestUpsertsCannotRewriteWhatIsHeld:
+    def test_a_row_with_no_key_conflicting_on_a_unique_field_cannot_rewrite_a_version(
+        self, published_version
+    ):
+        rewritten = Version(
+            document=published_version.document,
+            number=published_version.number,
+            markdown="Rewritten",
+        )
+
+        with pytest.raises(PublishedVersionError):
+            Version.objects.bulk_create(
+                [rewritten],
+                update_conflicts=True,
+                unique_fields=["document", "number"],
+                update_fields=["markdown"],
+            )
+
+        published_version.refresh_from_db()
+        assert published_version.markdown != "Rewritten"
+
+    def test_a_row_with_no_key_cannot_rewrite_a_live_translation(self, site_languages):
+        live = TranslationFactory(live=True)
+
+        with pytest.raises(PublishedTranslationError):
+            Translation.objects.bulk_create(
+                [
+                    Translation(
+                        version=live.version, language=live.language, markdown="x"
+                    )
+                ],
+                update_conflicts=True,
+                unique_fields=["version", "language"],
+                update_fields=["markdown"],
+            )
+
+    def test_an_acceptance_cannot_be_rewritten_by_an_upsert(
+        self, user, published_version
+    ):
+        Acceptance.objects.record(user, published_version)
+
+        with pytest.raises(RecordedAcceptanceError):
+            Acceptance.objects.bulk_create(
+                [
+                    Acceptance(
+                        user=user,
+                        version=published_version,
+                        accepted_at=timezone.now(),
+                        ip_address="203.0.113.9",
+                    )
+                ],
+                update_conflicts=True,
+                unique_fields=["subject", "version"],
+                update_fields=["ip_address"],
+            )
+
+        assert Acceptance.objects.get(user=user).ip_address is None
+
+
+@pytest.mark.django_db
+class TestSlugThroughBulkUpdate:
+    def test_a_slug_that_breaks_the_rules_is_refused(self):
+        document = DocumentFactory(slug="terms")
+        document.slug = "Agree_UPPER"
+
+        with pytest.raises(ValidationError):
+            Document.objects.bulk_update([document], ["slug"])
+
+        document.refresh_from_db()
+        assert document.slug == "terms"
