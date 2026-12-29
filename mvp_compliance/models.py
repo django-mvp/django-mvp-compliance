@@ -6,8 +6,8 @@ from typing import Any, cast
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator
-from django.db import models, transaction
+from django.core.validators import RegexValidator, validate_ipv46_address
+from django.db import IntegrityError, OperationalError, models, transaction
 from django.utils import timezone
 from django.utils.translation import (
     get_language_info,
@@ -29,7 +29,7 @@ from mvp_compliance.exceptions import (
     RecordError,
     TranslationError,
 )
-from mvp_compliance.rendering import get_renderer
+from mvp_compliance.rendering import render_markdown
 from mvp_compliance.signals import (
     translation_published,
     translation_returned_to_draft,
@@ -126,6 +126,24 @@ def same_wording(one: str, other: str) -> bool:
     return one.replace("\r\n", "\n").strip() == other.replace("\r\n", "\n").strip()
 
 
+def is_simultaneous_write(failure: Exception) -> bool:
+    """Say whether a database error is two writers meeting, rather than a defect.
+
+    SQLite takes no row locks, so two publications of one document that start
+    together fail on the second write instead of waiting: with a locked database
+    or with the unique number or the one version in force already taken.
+
+    Args:
+        failure: The error the write raised.
+
+    Returns:
+        Whether it reads as a lock that could not be taken or a unique
+        constraint that another writer filled first.
+    """
+    text = str(failure).lower()
+    return "locked" in text or "unique" in text
+
+
 #: A slug is lowercase letters and digits, joined by single hyphens. Django's
 #: own ``SlugField`` validator also accepts capitals and underscores, which no
 #: address of the pages matches (FS-001 US-10).
@@ -161,13 +179,21 @@ class DocumentQuerySet(models.QuerySet):
 
         ``bulk_update()`` calls this, so it is covered too.
 
+        A new slug is held to the same rules as one typed into the admin: lowercase
+        letters, digits and single hyphens, and not one the package's own pages
+        answer to.
+
         Raises:
+            ValidationError: When the new ``slug`` breaks those rules.
             DeclaredDocumentError: When ``slug`` is in the update and a row's stored
                 slug is declared.
             PublishedVersionError: When ``slug`` is in the update and a row has a
                 published version.
         """
         if "slug" in kwargs:
+            if isinstance(kwargs["slug"], str):
+                lowercase_slug(kwargs["slug"])
+                unreserved_slug(kwargs["slug"])
             if self.filter(slug__in=declared_documents()).exists():
                 raise DeclaredDocumentError(Document.DECLARED_SLUG_MESSAGE)
             if self.filter(
@@ -176,14 +202,25 @@ class DocumentQuerySet(models.QuerySet):
                 raise PublishedVersionError(Document.SLUG_FIXED_MESSAGE)
         return super().update(**kwargs)
 
+    def readable(self) -> "DocumentQuerySet":
+        """Narrow to the documents with a version in force, loading nothing more.
+
+        A document with only drafts, or none at all, is absent: nothing of it
+        is published for a visitor to read (FS-004 US-1). Use :meth:`in_force`
+        when the version itself is read.
+
+        Returns:
+            The documents a visitor can read.
+        """
+        return self.filter(versions__status=Version.Status.CURRENT)
+
     def in_force(self) -> "DocumentQuerySet":
         """Every document with a version in force, each carrying it on ``current_versions``.
 
-        A document with only drafts, or none at all, is absent: nothing of it
-        is published for a visitor to read (FS-004 US-1). The version is prefetched
-        so a page reading it costs no further query per document.
+        The documents :meth:`readable` names. The version is prefetched so a
+        page reading it costs no further query per document.
         """
-        return self.filter(versions__status=Version.Status.CURRENT).prefetch_related(
+        return self.readable().prefetch_related(
             models.Prefetch(
                 "versions",
                 queryset=Version.objects.current(),
@@ -204,8 +241,12 @@ class DocumentQuerySet(models.QuerySet):
 
         Returns:
             The documents with a version in force that ``user`` has not
-            accepted, notices left out.
+            accepted, notices left out. Nothing for a visitor who is not
+            signed in, who has no primary key and nothing to accept
+            (FS-003 US-3).
         """
+        if user.pk is None:
+            return self.none()
         subject = Acceptance.subject_of(user)
         accepted = Acceptance.objects.filter(
             subject=subject, version__status=Version.Status.CURRENT
@@ -239,7 +280,20 @@ class DocumentManager(models.Manager["Document"]):
         """Return a ``DocumentQuerySet``."""
         return DocumentQuerySet(self.model, using=self._db)
 
+    def readable(self) -> DocumentQuerySet:
+        """Return the documents with a version in force.
+
+        Returns:
+            The result of ``DocumentQuerySet.readable``.
+        """
+        return self.get_queryset().readable()
+
     def in_force(self) -> DocumentQuerySet:
+        """Return the documents with a version in force, each carrying it.
+
+        Returns:
+            The result of ``DocumentQuerySet.in_force``.
+        """
         return self.get_queryset().in_force()
 
     def outstanding_for(self, user) -> DocumentQuerySet:
@@ -384,46 +438,281 @@ class Document(models.Model):
 
         Returns:
             ``True`` when a version is in force and ``user`` has not accepted
-            it. ``False`` when nothing is in force, and always for a notice.
+            it. ``False`` when nothing is in force, always for a notice, and
+            for a visitor who is not signed in.
         """
         return Document.objects.outstanding_for(user).filter(pk=self.pk).exists()
 
 
-class VersionQuerySet(models.QuerySet):
-    """Enforces that a published version's wording can never change (Article XI).
+class HeldRowsQuerySet(models.QuerySet):
+    """Refuses every route that would change or delete a row that is held (Article XI).
 
-    ``bulk_update()`` gets no override here: it calls
-    ``self.filter(pk__in=pks).update(**update_kwargs)`` internally, so the
-    ``update()`` guard below already catches it.
+    One rule for versions and translations: a subclass says which rows are held,
+    by which fields, and what refusing says, and ``update()``, ``delete()`` and
+    an upsert through ``bulk_create()`` all ask it. ``bulk_update()`` calls
+    ``update()``, so it is covered too. A subclass names its concrete model
+    rather than ``self.model``, so a historical model in a migration is refused
+    the same way
+    (docs/adr/0004-migrations-are-the-one-route-immutability-cannot-close.md).
     """
 
-    def update(self, **kwargs) -> int:
-        """Refuse an update touching a frozen field while a row is frozen by it.
+    #: What every refusal raises.
+    refusal: type[Exception] = PublishedVersionError
+    #: What refusing a delete says.
+    delete_message = ""
 
-        A published row is held by every field of ``PUBLISHED_FROZEN_FIELDS`` and
-        a pending one by ``PENDING_FROZEN_FIELDS``. Both sets name ``Version``
-        rather than ``self.model``, so a historical model in a migration is
-        refused the same way.
+    def guards(self) -> "list[tuple[models.QuerySet, set[str], str]]":
+        """Say which rows are held against which keys.
+
+        Returns:
+            For each standing that holds fields: the rows of this queryset in
+            it, the names and attnames of the fields it holds, and what
+            refusing a change to them says.
+        """
+        raise NotImplementedError
+
+    def held(self) -> "models.QuerySet":
+        """Narrow to the rows that can never be deleted.
+
+        Returns:
+            The rows of this queryset that are held against a delete.
+        """
+        raise NotImplementedError
+
+    def refuse_changes(self, keys: set[str], pks: "list[Any] | None" = None) -> None:
+        """Refuse a write to ``keys`` that would reach a held row.
+
+        Args:
+            keys: The names of the fields the write sets.
+            pks: When given, only the rows with these primary keys are reached.
 
         Raises:
-            PublishedVersionError: A row the update would reach is frozen against it.
+            Exception: ``refusal``, when a held row is reached.
         """
-        keys = set(kwargs)
-        if Version.frozen_field_keys() & keys and self.published().exists():
-            raise PublishedVersionError(
-                _("A published version's wording and publisher cannot be changed.")
-            )
-        if Version.pending_frozen_field_keys() & keys and self.pending().exists():
-            raise PublishedVersionError(
-                _("A version locked for translation cannot have its wording changed.")
-            )
+        for rows, held_keys, message in self.guards():
+            if not held_keys & keys:
+                continue
+            if pks is not None:
+                rows = rows.filter(pk__in=pks)
+            if rows.exists():
+                raise self.refusal(message)
+
+    def update(self, **kwargs) -> int:
+        """Refuse an update touching a held field of a held row.
+
+        Returns:
+            The number of rows updated.
+
+        Raises:
+            Exception: ``refusal``, when a row the update would reach is held
+                against it.
+        """
+        self.refuse_changes(set(kwargs))
         return super().update(**kwargs)
 
     def delete(self):
-        """Refuse deleting while any row is published."""
-        if self.published().exists():
-            raise PublishedVersionError(_("A published version cannot be deleted."))
+        """Refuse deleting while any row is held."""
+        if self.held().exists():
+            raise self.refusal(self.delete_message)
         return super().delete()
+
+    def bulk_create(self, objs, *args, **kwargs):
+        """Refuse an upsert that would rewrite a held field of a held row.
+
+        ``bulk_create(update_conflicts=True)`` writes through to existing rows
+        without calling ``update()``.
+
+        Args:
+            objs: The rows to write.
+            *args: Passed on to ``bulk_create()``.
+            **kwargs: Passed on to ``bulk_create()``.
+
+        Returns:
+            The rows written.
+
+        Raises:
+            Exception: ``refusal``, when the upsert would change a held row.
+        """
+        objs = list(objs)
+        if kwargs.get("update_conflicts"):
+            pks = [obj.pk for obj in objs if obj.pk is not None]
+            self.refuse_changes(set(kwargs.get("update_fields") or ()), pks)
+        return super().bulk_create(objs, *args, **kwargs)
+
+
+class FrozenRow(models.Model):
+    """What a version and a translation share: fields that freeze, and who published.
+
+    Attributes:
+        status: The row's standing. ``current`` and ``superseded`` mean it has
+            been published or put live.
+    """
+
+    #: The names of the fields that stop changing, which a subclass sets.
+    frozen_field_names: tuple[str, ...] = ()
+    #: What publishing a row says when its wording changed since it was read.
+    changed_since_read_message = ""
+
+    status: Any
+    publisher_id: Any
+    publisher_subject: str
+
+    class Meta:
+        abstract = True
+
+    @classmethod
+    def frozen_fields(cls) -> list[models.Field]:
+        """Return the fields that may never change once the row is held.
+
+        Returns:
+            The fields named in ``frozen_field_names``.
+        """
+        return [
+            cast(models.Field, cls._meta.get_field(name))
+            for name in cls.frozen_field_names
+        ]
+
+    @classmethod
+    def frozen_field_keys(cls) -> set[str]:
+        """Return each frozen field's name and attname.
+
+        Returns:
+            The names and attnames, so ``document_id`` is caught as well as
+            ``document``.
+        """
+        keys: set[str] = set()
+        for field in cls.frozen_fields():
+            keys.add(field.name)
+            keys.add(field.attname)
+        return keys
+
+    def stored_row(self) -> dict | None:
+        """Return this row as the database holds it.
+
+        Asks the database rather than Django's ``_state.adding``. An instance
+        built with ``Model(pk=...)`` has never been fetched, so Django
+        reports it as being added even though its write updates a stored row.
+
+        Returns:
+            The stored status and frozen fields, or ``None`` when no row exists.
+        """
+        if self.pk is None:
+            return None
+        attnames = [field.attname for field in self.frozen_fields()]
+        stored = (
+            type(self)
+            ._default_manager.filter(pk=self.pk)
+            .values("status", *attnames)
+            .first()
+        )
+        return cast(dict | None, stored)
+
+    def refuse_if_changed_since_read(self, stored: dict) -> None:
+        """Refuse to act on wording this instance does not share with the stored row.
+
+        Args:
+            stored: The row as ``stored_row()`` returned it.
+
+        Raises:
+            PublishError: The stored ``markdown`` or ``summary`` differs from this
+                instance's.
+        """
+        if stored["markdown"] != self.markdown or stored["summary"] != self.summary:  # type: ignore[attr-defined]
+            raise PublishError(self.changed_since_read_message)
+
+    @property
+    def publisher_display(self) -> "str | None":
+        """Say who published this row.
+
+        Never the subject of an account that has been removed: it names
+        nobody a reader could look up, so the row says the account is gone.
+
+        Returns:
+            The publisher's name, a note that the account was removed, or a
+            note that nobody was recorded. ``None`` for a row never published.
+        """
+        if self.status not in ("current", "superseded"):
+            return None
+        if self.publisher_id is not None:
+            return str(self.publisher)  # type: ignore[attr-defined]
+        if self.publisher_subject:
+            return str(_("Account removed"))
+        return str(_("Unknown publisher"))
+
+
+class VersionQuerySet(HeldRowsQuerySet):
+    """Enforces that a published version's wording can never change (Article XI).
+
+    A published row is held by every field of ``PUBLISHED_FROZEN_FIELDS`` and a
+    pending one by ``PENDING_FROZEN_FIELDS``. Through here ``status`` only moves
+    from ``current`` to ``superseded``: a version's standing otherwise moves
+    only when it is locked, returned to a draft or published, and which version
+    was in force on a given day is part of the evidence.
+    """
+
+    refusal = PublishedVersionError
+    delete_message = _("A published version cannot be deleted.")
+    status_message = _(
+        "A version's standing changes only when it is locked for translation, "
+        "returned to a draft or published."
+    )
+
+    def guards(self) -> "list[tuple[models.QuerySet, set[str], str]]":
+        """Hold a published row by its frozen fields and a pending one by its wording."""
+        return [
+            (
+                self.published(),
+                Version.frozen_field_keys(),
+                _("A published version's wording and publisher cannot be changed."),
+            ),
+            (
+                self.pending(),
+                Version.pending_frozen_field_keys(),
+                _("A version locked for translation cannot have its wording changed."),
+            ),
+        ]
+
+    def held(self) -> "models.QuerySet":
+        """Hold every published row against a delete."""
+        return self.published()
+
+    def update(self, **kwargs) -> int:
+        """Refuse a write to a held field, and any move of standing but one.
+
+        The one move an update may make is ``current`` to ``superseded``, which
+        is what publishing the next version does.
+
+        Raises:
+            PublishedVersionError: A held field is written, or ``status`` is set
+                to anything but ``superseded`` or on a row that is not in force.
+        """
+        if "status" in kwargs and (
+            kwargs["status"] != Version.Status.SUPERSEDED
+            or self.exclude(status=Version.Status.CURRENT).exists()
+        ):
+            raise PublishedVersionError(self.status_message)
+        return super().update(**kwargs)
+
+    def bulk_create(self, objs, *args, **kwargs):
+        """Refuse an upsert of a held field, and of ``status`` at all.
+
+        Args:
+            objs: The versions to write.
+            *args: Passed on to ``bulk_create()``.
+            **kwargs: Passed on to ``bulk_create()``.
+
+        Returns:
+            The versions written.
+
+        Raises:
+            PublishedVersionError: The upsert sets ``status``, or changes a held
+                field of a held row.
+        """
+        if kwargs.get("update_conflicts") and "status" in (
+            kwargs.get("update_fields") or ()
+        ):
+            raise PublishedVersionError(self.status_message)
+        return super().bulk_create(objs, *args, **kwargs)
 
     def published(self) -> "VersionQuerySet":
         """Narrow to every version ever published, current or superseded.
@@ -488,9 +777,15 @@ class VersionQuerySet(models.QuerySet):
         ]
         if not lacks:
             return self.none()
-        return self.exclude(status=Version.Status.DRAFT).filter(
-            reduce(operator.or_, lacks)
-        )
+        return self.translatable().filter(reduce(operator.or_, lacks))
+
+    def translatable(self) -> "VersionQuerySet":
+        """Narrow to the versions a translation can be written for.
+
+        Returns:
+            The pending and published versions. A draft cannot be translated.
+        """
+        return self.exclude(status=Version.Status.DRAFT)
 
     def with_replaced_at(self) -> "VersionQuerySet":
         """Annotate ``replaced_at``: when the next published version took over.
@@ -585,6 +880,33 @@ class VersionManager(models.Manager):
         """
         return self.get_queryset().current()
 
+    def translatable(self) -> VersionQuerySet:
+        """Return the versions a translation can be written for.
+
+        Returns:
+            The result of ``VersionQuerySet.translatable``.
+        """
+        return self.get_queryset().translatable()
+
+    def with_replaced_at(self) -> VersionQuerySet:
+        """Return every version annotated with when the next one took over.
+
+        Returns:
+            The result of ``VersionQuerySet.with_replaced_at``.
+        """
+        return self.get_queryset().with_replaced_at()
+
+    def since_last_accepted_by(self, user) -> VersionQuerySet:
+        """Return the versions published after the last one ``user`` accepted.
+
+        Args:
+            user: The account to ask about.
+
+        Returns:
+            The result of ``VersionQuerySet.since_last_accepted_by``.
+        """
+        return self.get_queryset().since_last_accepted_by(user)
+
     def missing_translation(self, language: str | None = None) -> VersionQuerySet:
         """Return the versions with no current translation.
 
@@ -597,7 +919,7 @@ class VersionManager(models.Manager):
         return self.get_queryset().missing_translation(language)
 
 
-class Version(models.Model):
+class Version(FrozenRow):
     """One revision of a document, holding the Markdown its author wrote.
 
     Numbered and ordered by the package — never given a label or number by
@@ -655,6 +977,21 @@ class Version(models.Model):
 
     #: The standings a version holds before it is published.
     UNPUBLISHED = (Status.DRAFT, Status.PENDING)
+
+    frozen_field_names = PUBLISHED_FROZEN_FIELDS
+    changed_since_read_message = _("This version has changed since it was read.")
+
+    #: The moves of standing a save may make, which are the three the model's own
+    #: methods make: locking a draft, returning a pending version to a draft,
+    #: and publishing either.
+    STATUS_MOVES = frozenset(
+        {
+            (Status.DRAFT, Status.PENDING),
+            (Status.PENDING, Status.DRAFT),
+            (Status.DRAFT, Status.CURRENT),
+            (Status.PENDING, Status.CURRENT),
+        }
+    )
 
     status = models.CharField(
         _("status"),
@@ -772,49 +1109,14 @@ class Version(models.Model):
         return self.status in (self.Status.CURRENT, self.Status.SUPERSEDED)
 
     @property
-    def publisher_display(self) -> "str | None":
-        """Say who published this version.
+    def is_draft(self) -> bool:
+        """Whether this version is a draft, its wording still free to change."""
+        return bool(self.status == self.Status.DRAFT)
 
-        Never the subject of an account that has been removed: it names
-        nobody a reader could look up, so the version says the account is gone.
-
-        Returns:
-            The publisher's name, a note that the account was removed, or a
-            note that nobody was recorded. ``None`` for a draft.
-        """
-        if not self.is_published:
-            return None
-        if self.publisher_id is not None:
-            return str(self.publisher)
-        if self.publisher_subject:
-            return str(_("Account removed"))
-        return str(_("Unknown publisher"))
-
-    @classmethod
-    def frozen_fields(cls) -> list[models.Field]:
-        """Return the fields a published version may never change.
-
-        Returns:
-            The fields named in ``PUBLISHED_FROZEN_FIELDS``.
-        """
-        return [
-            cast(models.Field, cls._meta.get_field(name))
-            for name in PUBLISHED_FROZEN_FIELDS
-        ]
-
-    @classmethod
-    def frozen_field_keys(cls) -> set[str]:
-        """Return each frozen field's name and attname.
-
-        Returns:
-            The names and attnames, so ``document_id`` is caught as well as
-            ``document``.
-        """
-        keys: set[str] = set()
-        for field in cls.frozen_fields():
-            keys.add(field.name)
-            keys.add(field.attname)
-        return keys
+    @property
+    def is_current(self) -> bool:
+        """Whether this version is the one in force."""
+        return bool(self.status == self.Status.CURRENT)
 
     @classmethod
     def pending_frozen_attnames(cls) -> list[str]:
@@ -858,7 +1160,7 @@ class Version(models.Model):
         """
         if self.status != self.Status.DRAFT:
             raise PublishError(_("Only a draft can be locked for translation."))
-        if not get_renderer()().render(self.markdown).strip():
+        if not render_markdown(self.markdown).strip():
             raise PublishError(_("Locking this would leave it with no output."))
 
         with transaction.atomic():
@@ -880,18 +1182,6 @@ class Version(models.Model):
                     version_pending.send_robust, sender=Version, version=self, by=by
                 )
             )
-
-    def refuse_if_changed_since_read(self, stored: dict) -> None:
-        """Refuse to act on wording this instance does not share with the stored row.
-
-        Args:
-            stored: The row as ``stored_row()`` returned it.
-
-        Raises:
-            PublishError: The stored ``markdown`` or ``summary`` differs from this instance's.
-        """
-        if stored["markdown"] != self.markdown or stored["summary"] != self.summary:
-            raise PublishError(_("This version has changed since it was read."))
 
     def return_to_draft(self, by=None) -> None:
         """Return this pending version to a draft, so its wording can change again.
@@ -977,7 +1267,7 @@ class Version(models.Model):
         if self.status not in self.UNPUBLISHED:
             raise PublishError(_("This version has already been published."))
 
-        html = get_renderer()().render(self.markdown)
+        html = render_markdown(self.markdown)
         if not html.strip():
             raise PublishError(_("Publishing this would produce no output."))
         # Before anything about this version changes, so an unsaved publisher
@@ -986,6 +1276,29 @@ class Version(models.Model):
             "" if publisher is None else Acceptance.subject_of(publisher)
         )
 
+        try:
+            self.put_in_force(html, publisher, publisher_subject)
+        except (IntegrityError, OperationalError) as failure:
+            if not is_simultaneous_write(failure):
+                raise
+            raise PublishError(
+                _(
+                    "Somebody else published this document at the same moment. Try again."
+                )
+            ) from failure
+
+    def put_in_force(self, html: str, publisher, publisher_subject: str) -> None:
+        """Write the publication under the document's lock, once ``publish()`` has checked it.
+
+        Args:
+            html: The wording rendered at publication.
+            publisher: The account putting it in force, or ``None``.
+            publisher_subject: The publisher's identifier as text, or ``""``.
+
+        Raises:
+            PublishError: The version is no longer unpublished, or says exactly what
+                the version in force says.
+        """
         with transaction.atomic():
             # MySQL and MariaDB silently omit the partial unique index (models.W036),
             # so there this lock alone holds one current version per document
@@ -1010,10 +1323,11 @@ class Version(models.Model):
             self.html = html
             self.status = self.Status.CURRENT
             self.published_at = timezone.now()
-            # The site's year, not UTC's, and counted under the lock, so two
+            # The site's year, whichever time zone is active for the person
+            # publishing (ADR 0018), and counted under the lock, so two
             # publications cannot take the same place in it.
             year = (
-                timezone.localdate(self.published_at)
+                timezone.localdate(self.published_at, timezone.get_default_timezone())
                 if timezone.is_aware(self.published_at)
                 else self.published_at.date()
             ).year
@@ -1047,27 +1361,41 @@ class Version(models.Model):
             )
 
     def save(self, *args, **kwargs) -> None:
-        """Refuse a save that changes a frozen field on a published row."""
+        """Refuse a save that changes a frozen field on a published row.
+
+        Raises:
+            PublishedVersionError: A frozen field of a held row differs, or the
+                save moves the version's standing in a way only publishing,
+                locking and returning it to a draft ever do.
+        """
         stored = self.stored_row()
         if stored is not None:
             self.refuse_if_published_wording_changed(stored)
+            update_fields = kwargs.get("update_fields")
+            if update_fields is None or "status" in update_fields:
+                self.refuse_if_status_moved_wrongly(stored)
         super().save(*args, **kwargs)
 
-    def stored_row(self) -> dict | None:
-        """Return this row as the database holds it.
+    def refuse_if_status_moved_wrongly(self, stored: dict) -> None:
+        """Refuse a save that moves the version's standing where no method does.
 
-        Asks the database rather than Django's ``_state.adding``. An instance
-        built with ``Version(pk=...)`` has never been fetched, so Django
-        reports it as being added even though its write updates a stored row.
+        Args:
+            stored: The row as ``stored_row()`` returned it.
 
-        Returns:
-            The stored status and frozen fields, or ``None`` when no row exists.
+        Raises:
+            PublishedVersionError: The standing differs from the stored one and
+                the move is not locking a draft, returning a pending version to
+                a draft, or publishing a draft or a pending version.
         """
-        if self.pk is None:
-            return None
-        attnames = [field.attname for field in self.frozen_fields()]
-        stored = Version.objects.filter(pk=self.pk).values("status", *attnames).first()
-        return cast(dict | None, stored)
+        if stored["status"] != self.status and (
+            (stored["status"], self.status) not in self.STATUS_MOVES
+        ):
+            raise PublishedVersionError(
+                _(
+                    "A version's standing changes only when it is locked for "
+                    "translation, returned to a draft or published."
+                )
+            )
 
     def refuse_if_published_wording_changed(self, stored: dict) -> None:
         """Refuse a ``save()`` that changes a frozen field on a frozen row.
@@ -1099,10 +1427,25 @@ class Version(models.Model):
             raise PublishedVersionError(message)
 
     def delete(self, *args, **kwargs):
-        """Refuse deleting a published version."""
-        if self.is_published:
-            raise PublishedVersionError(_("A published version cannot be deleted."))
-        return super().delete(*args, **kwargs)
+        """Refuse deleting a published version.
+
+        The row is asked for, under a lock, not this instance: one read before
+        somebody published it still says it is a draft.
+
+        Raises:
+            PublishedVersionError: The version is published.
+        """
+        with transaction.atomic():
+            stored = (
+                Version.objects.select_for_update()
+                .filter(pk=self.pk)
+                .values("status")
+                .first()
+            )
+            published = (self.Status.CURRENT, self.Status.SUPERSEDED)
+            if self.is_published or (stored and stored["status"] in published):
+                raise PublishedVersionError(_("A published version cannot be deleted."))
+            return super().delete(*args, **kwargs)
 
 
 TRANSLATION_FROZEN_FIELDS = (
@@ -1117,7 +1460,7 @@ TRANSLATION_FROZEN_FIELDS = (
 )
 
 
-class TranslationQuerySet(models.QuerySet):
+class TranslationQuerySet(HeldRowsQuerySet):
     """Refuses every route that would change or delete a wording that has been live.
 
     A row is held once it is not a draft, whatever its version's status. Every
@@ -1129,63 +1472,33 @@ class TranslationQuerySet(models.QuerySet):
     def frozen(self) -> "TranslationQuerySet":
         """Narrow to the wordings that can no longer change.
 
+        Discarding a pending version deletes the wordings put live on it
+        (FS-015 FR-006). That is the one route that removes a live wording, and
+        it works because Django's cascade deletes through its own collector and
+        never calls this queryset's ``delete()``. A later guard that closed
+        that route would break discarding.
+
         Returns:
             The rows that are not drafts, whatever their version's status.
         """
         return self.exclude(status=Translation.Status.DRAFT)
 
-    def update(self, **kwargs) -> int:
-        """Refuse an update touching a frozen field of a frozen row.
+    refusal = PublishedTranslationError
+    delete_message = _("A wording that has been live cannot be deleted.")
 
-        Returns:
-            The number of rows updated.
-
-        Raises:
-            PublishedTranslationError: A row the update would reach is frozen.
-        """
-        if Translation.frozen_field_keys() & set(kwargs) and self.frozen().exists():
-            raise PublishedTranslationError(
-                _("A wording that has been live cannot be changed.")
+    def guards(self) -> "list[tuple[models.QuerySet, set[str], str]]":
+        """Hold every frozen row by its frozen fields."""
+        return [
+            (
+                self.frozen(),
+                Translation.frozen_field_keys(),
+                _("A wording that has been live cannot be changed."),
             )
-        return super().update(**kwargs)
+        ]
 
-    def delete(self):
-        """Refuse deleting while any row is frozen."""
-        if self.frozen().exists():
-            raise PublishedTranslationError(
-                _("A wording that has been live cannot be deleted.")
-            )
-        return super().delete()
-
-    def bulk_create(self, objs, *args, **kwargs):
-        """Refuse an upsert that would rewrite a frozen field of a frozen row.
-
-        ``bulk_create(update_conflicts=True)`` writes through to existing rows
-        without calling ``update()``.
-
-        Args:
-            objs: The translations to write.
-            *args: Passed on to ``bulk_create()``.
-            **kwargs: Passed on to ``bulk_create()``.
-
-        Returns:
-            The translations written.
-
-        Raises:
-            PublishedTranslationError: The upsert would change a frozen row.
-        """
-        objs = list(objs)
-        if kwargs.get("update_conflicts"):
-            keys = set(kwargs.get("update_fields") or ())
-            pks = [obj.pk for obj in objs if obj.pk is not None]
-            if (
-                Translation.frozen_field_keys() & keys
-                and self.filter(pk__in=pks).frozen().exists()
-            ):
-                raise PublishedTranslationError(
-                    _("A wording that has been live cannot be changed.")
-                )
-        return super().bulk_create(objs, *args, **kwargs)
+    def held(self) -> "models.QuerySet":
+        """Hold every frozen row against a delete."""
+        return self.frozen()
 
     def live(self) -> "TranslationQuerySet":
         """Narrow to the wordings a reader is served.
@@ -1232,6 +1545,14 @@ class TranslationManager(models.Manager):
         """Return a ``TranslationQuerySet``."""
         return TranslationQuerySet(self.model, using=self._db)
 
+    def frozen(self) -> TranslationQuerySet:
+        """Return the wordings that can no longer change.
+
+        Returns:
+            The result of ``TranslationQuerySet.frozen``.
+        """
+        return self.get_queryset().frozen()
+
     def live(self) -> TranslationQuerySet:
         """Return the wordings a reader is served.
 
@@ -1249,7 +1570,7 @@ class TranslationManager(models.Manager):
         return self.get_queryset().with_replaced_at()
 
 
-class Translation(models.Model):
+class Translation(FrozenRow):
     """One wording of a pending or published version in one language.
 
     A version's own wording is taken to be in the main language. A translation
@@ -1353,6 +1674,9 @@ class Translation(models.Model):
 
     objects = TranslationManager()
 
+    frozen_field_names = TRANSLATION_FROZEN_FIELDS
+    changed_since_read_message = _("This wording has changed since it was read.")
+
     class Meta:
         verbose_name = _("translation")
         verbose_name_plural = _("translations")
@@ -1409,20 +1733,9 @@ class Translation(models.Model):
         return self.language in {code for code, _name in offered_languages()}
 
     @property
-    def publisher_display(self) -> "str | None":
-        """Say who put this wording live.
-
-        Returns:
-            The publisher's name, a note that the account was removed, or a note
-            that nobody was recorded. ``None`` for a draft.
-        """
-        if self.status == self.Status.DRAFT:
-            return None
-        if self.publisher_id is not None:
-            return str(self.publisher)
-        if self.publisher_subject:
-            return str(_("Account removed"))
-        return str(_("Unknown publisher"))
+    def is_frozen(self) -> bool:
+        """Whether this wording has been live, so it can no longer change."""
+        return bool(self.status != self.Status.DRAFT)
 
     @property
     def live_since(self):
@@ -1448,32 +1761,6 @@ class Translation(models.Model):
         if replaced_at is not None and replaced_at <= version_at:
             return None
         return max(self.published_at, version_at)
-
-    @classmethod
-    def frozen_fields(cls) -> list[models.Field]:
-        """Return the fields a wording that has been live may never change.
-
-        Returns:
-            The fields named in ``TRANSLATION_FROZEN_FIELDS``.
-        """
-        return [
-            cast(models.Field, cls._meta.get_field(name))
-            for name in TRANSLATION_FROZEN_FIELDS
-        ]
-
-    @classmethod
-    def frozen_field_keys(cls) -> set[str]:
-        """Return each frozen field's name and attname.
-
-        Returns:
-            The names and attnames, so ``version_id`` is caught as well as
-            ``version``.
-        """
-        keys: set[str] = set()
-        for field in cls.frozen_fields():
-            keys.add(field.name)
-            keys.add(field.attname)
-        return keys
 
     def publish(self, publisher=None) -> None:
         """Put this draft wording live.
@@ -1501,7 +1788,7 @@ class Translation(models.Model):
             raise PublishError(_("A draft version cannot have a live translation."))
         if self.summary.strip() and not self.version.summary.strip():
             raise PublishError(_("The version has no summary to translate."))
-        html = get_renderer()().render(self.markdown)
+        html = render_markdown(self.markdown)
         if not html.strip():
             raise PublishError(_("Putting this live would produce no output."))
         publisher_subject = (
@@ -1510,9 +1797,10 @@ class Translation(models.Model):
 
         with transaction.atomic():
             version = Version.objects.select_for_update().get(pk=self.version_id)
-            stored = Translation.objects.filter(pk=self.pk).values("status").first()
+            stored = self.stored_row()
             if stored is None or stored["status"] != self.Status.DRAFT:
                 raise PublishError(_("This wording is no longer a draft."))
+            self.refuse_if_changed_since_read(stored)
             if version.status == Version.Status.DRAFT:
                 raise PublishError(_("A draft version cannot have a live translation."))
             current = Translation.objects.filter(
@@ -1574,21 +1862,6 @@ class Translation(models.Model):
         ):
             self.refuse_if_untranslatable()
         super().save(*args, **kwargs)
-
-    def stored_row(self) -> dict | None:
-        """Return this row as the database holds it.
-
-        Returns:
-            The stored status, the status of its version and the frozen fields,
-            or ``None`` when no row exists.
-        """
-        if self.pk is None:
-            return None
-        attnames = [field.attname for field in self.frozen_fields()]
-        stored = (
-            Translation.objects.filter(pk=self.pk).values("status", *attnames).first()
-        )
-        return cast(dict | None, stored)
 
     @classmethod
     def row_is_frozen(cls, stored: dict) -> bool:
@@ -1704,10 +1977,10 @@ class AcceptanceQuerySet(models.QuerySet):
         raise RecordedAcceptanceError(_("An acceptance cannot be deleted."))
 
     def bulk_create(self, objs, *args, **kwargs):
-        """Refuse a batch naming any notice's version, writing none of it.
+        """Refuse a batch naming a notice, a draft or the wrong person, writing none of it.
 
         ``bulk_create()`` never calls ``save()``, so ``Acceptance.save()``'s
-        refusal would not reach it.
+        refusals would not reach it. A row with no ``subject`` takes its user's.
 
         Args:
             objs: The acceptances to write.
@@ -1718,14 +1991,19 @@ class AcceptanceQuerySet(models.QuerySet):
             The acceptances written.
 
         Raises:
-            RecordError: A version in the batch belongs to a notice.
+            RecordError: A version in the batch belongs to a notice or has never
+                been published, or a ``subject`` is not its ``user``'s.
         """
         objs = list(objs)
         # A migration's historical model is a separate class whose schema may
         # predate the kind; like the other model-level guards, this one is not
         # its to apply (docs/adr/0004-migrations-are-the-one-route-immutability-cannot-close.md).
         if issubclass(self.model, Acceptance):
-            Acceptance.refuse_if_notice([obj.version_id for obj in objs])
+            version_ids = [obj.version_id for obj in objs]
+            Acceptance.refuse_if_notice(version_ids)
+            Acceptance.refuse_if_unpublished(version_ids)
+            for obj in objs:
+                obj.settle_subject()
         return super().bulk_create(objs, *args, **kwargs)
 
     def for_subject(self, subject) -> "AcceptanceQuerySet":
@@ -1800,7 +2078,10 @@ class AcceptanceManager(models.Manager["Acceptance"]):
 
         Returns:
             The acceptances recorded under the identifier ``record()`` writes.
+            None for a visitor who is not signed in.
         """
+        if user.pk is None:
+            return self.get_queryset().none()
         return self.for_subject(Acceptance.subject_of(user))
 
     @staticmethod
@@ -1811,8 +2092,11 @@ class AcceptanceManager(models.Manager["Acceptance"]):
             request: The current request, or ``None`` when there is none.
 
         Returns:
-            ``REMOTE_ADDR`` when ``MVP_COMPLIANCE_RECORD_IP_ADDRESS`` is on and a
-            request was given, otherwise ``None``.
+            ``REMOTE_ADDR`` when ``MVP_COMPLIANCE_RECORD_IP_ADDRESS`` is on, a
+            request was given and the value is an IP address, otherwise
+            ``None``. A scoped IPv6 address, an empty value or a Unix-socket
+            placeholder is not stored: PostgreSQL's ``inet`` column refuses
+            them and nobody could then record an acceptance.
         """
         if request is None or not record_ip_address():
             return None
@@ -1820,6 +2104,14 @@ class AcceptanceManager(models.Manager["Acceptance"]):
         # evidence is about could fill it in
         # (docs/adr/0010-the-package-reads-remote-addr-and-no-forwarded-header.md).
         address: str | None = request.META.get("REMOTE_ADDR")
+        # A scoped IPv6 address passes Django's validator, and PostgreSQL's
+        # ``inet`` refuses it.
+        if address is None or "%" in address:
+            return None
+        try:
+            validate_ipv46_address(address)
+        except ValidationError:
+            return None
         return address
 
     def record(self, user, version, request=None) -> "Acceptance":
@@ -1858,14 +2150,31 @@ class AcceptanceManager(models.Manager["Acceptance"]):
         return self.get_or_create(
             subject=subject,
             version=version,
-            defaults={
-                "user": user,
-                "accepted_at": timezone.now(),
-                "ip_address": ip_address,
-            },
+            defaults=self.fields_of(user, version, timezone.now(), ip_address),
         )[0]
 
-    def record_many(self, user, versions, request=None) -> None:
+    @staticmethod
+    def fields_of(user, version, accepted_at, ip_address) -> dict:
+        """Say what a new acceptance holds, the one place both routes read it from.
+
+        Args:
+            user: The account accepting.
+            version: The published version accepted.
+            accepted_at: The moment it is recorded.
+            ip_address: The address to keep, or ``None``.
+
+        Returns:
+            The fields of the row, ``subject`` derived from ``user``.
+        """
+        return {
+            "user": user,
+            "subject": Acceptance.subject_of(user),
+            "version": version,
+            "accepted_at": accepted_at,
+            "ip_address": ip_address,
+        }
+
+    def record_many(self, user, versions, request=None) -> list["Acceptance"]:
         """Record ``user``'s acceptance of every version in ``versions``, in one write.
 
         The same guarantees as ``record()`` for each version, at a cost that
@@ -1882,6 +2191,12 @@ class AcceptanceManager(models.Manager["Acceptance"]):
                 ``MVP_COMPLIANCE_RECORD_IP_ADDRESS`` is on, and only for
                 ``REMOTE_ADDR``.
 
+        Returns:
+            The acceptances of ``user`` for these versions as the database holds
+            them afterwards, read back. A version missing from them was not
+            recorded: MySQL and MariaDB turn more than a duplicate into a
+            warning when conflicts are ignored.
+
         Raises:
             RecordError: A version has never been published or belongs to a
                 notice, or ``user`` has not been saved.
@@ -1895,21 +2210,15 @@ class AcceptanceManager(models.Manager["Acceptance"]):
                 )
             )
         ip_address = self.connecting_address(request)
-        subject = Acceptance.subject_of(user)
         accepted_at = timezone.now()
         self.get_queryset().bulk_create(
             [
-                Acceptance(
-                    user=user,
-                    subject=subject,
-                    version=version,
-                    accepted_at=accepted_at,
-                    ip_address=ip_address,
-                )
+                Acceptance(**self.fields_of(user, version, accepted_at, ip_address))
                 for version in versions
             ],
             ignore_conflicts=True,
         )
+        return list(self.for_person(user).filter(version__in=[v.pk for v in versions]))
 
 
 class Acceptance(models.Model):
@@ -2043,13 +2352,67 @@ class Acceptance(models.Model):
                 )
             )
 
+    @staticmethod
+    def refuse_if_unpublished(version_ids) -> None:
+        """Refuse an acceptance of any version that has never been published.
+
+        Asks the database rather than a loaded version, as ``refuse_if_notice``
+        does. A draft could otherwise be published later with different wording
+        from what was agreed, or never be discarded because of ``PROTECT``.
+
+        Args:
+            version_ids: The primary keys of the versions being accepted.
+
+        Raises:
+            RecordError: One of them is a draft or pending.
+        """
+        if Version.objects.filter(
+            pk__in=version_ids, status__in=Version.UNPUBLISHED
+        ).exists():
+            raise RecordError(
+                _(
+                    "Cannot record an acceptance of a version that has never been "
+                    "published."
+                )
+            )
+
+    def settle_subject(self) -> None:
+        """Fill ``subject`` from ``user`` when it is blank, and refuse one that disagrees.
+
+        Every way of reading acceptances goes by ``subject``, so a row filed under
+        another person, or under nobody, is never found again.
+
+        Raises:
+            RecordError: ``subject`` is not the primary key of ``user``, or there
+                is neither.
+        """
+        if self.user_id is None:
+            if not self.subject:
+                raise RecordError(_("An acceptance needs a user or a subject."))
+            return
+        if not self.subject:
+            self.subject = str(self.user_id)
+        elif self.subject != str(self.user_id):
+            raise RecordError(_("An acceptance's subject must be its user's."))
+
     def save(self, *args, **kwargs) -> None:
-        """Refuse saving an acceptance that is already recorded, or one of a notice."""
+        """Refuse saving an acceptance that is already recorded, or one of a notice or a draft.
+
+        A new row with no ``subject`` takes its user's, and one whose ``subject``
+        names somebody else is refused.
+
+        Raises:
+            RecordedAcceptanceError: The acceptance is already recorded.
+            RecordError: The version belongs to a notice or has never been
+                published, or the ``subject`` is not the ``user``'s.
+        """
         if self.pk is not None and Acceptance.objects.filter(pk=self.pk).exists():
             raise RecordedAcceptanceError(
                 _("An acceptance cannot be changed once it is recorded.")
             )
         self.refuse_if_notice([self.version_id])
+        self.refuse_if_unpublished([self.version_id])
+        self.settle_subject()
         super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):

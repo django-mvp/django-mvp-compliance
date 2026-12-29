@@ -95,3 +95,15 @@ def get_renderer() -> type[MarkdownRenderer]:
     if dotted_path is None:
         return MarkdownRenderer
     return cast(type[MarkdownRenderer], import_string(dotted_path))
+
+
+def render_markdown(source: str) -> str:
+    """Render Markdown with the renderer the project configures.
+
+    Args:
+        source: The authored Markdown.
+
+    Returns:
+        The sanitised HTML :func:`get_renderer` renders it to.
+    """
+    return get_renderer()().render(source)
