@@ -921,4 +921,4 @@ Checked against the code at the source commit. Each item names the material abov
 
 - **`mvp_compliance/exceptions.py` holds nine exceptions** (011's "What already exists", "exceptions.py holds four, none for this breach"). `DeclaredDocumentError` is one of them; the others were added by later features.
 - **The demo declares four documents** (011's "The demo", "the three documents"). `demo/settings.py` also declares `accessibility-statement`. `seed_demo` still sets the kind of a declared document it seeds when it differs (`demo/management/commands/seed_demo.py`).
-- **The receiver's module name may change.** Issue https://github.com/django-mvp/django-mvp-compliance/issues/231 proposes renaming `mvp_compliance/management.py`, because Django uses that name for management commands.
+- **The receiver's module name may change.** Issue https://github.com/django-mvp/django-mvp-compliance/issues/231 proposes renaming `mvp_compliance/declared.py`, because Django uses that name for management commands.

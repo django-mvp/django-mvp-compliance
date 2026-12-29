@@ -1,4 +1,7 @@
-# Shared pre-commit configuration, copied in from django-mvp/shared.
+# Standard pre-commit configuration for django-mvp repositories.
+#
+# Copied from templates/pre-commit-config.yaml at the shared tag this repository pins,
+# with this package's directory, `mvp_compliance`, filled in.
 #
 # The Python tools (ruff, mypy, deptry) run as *local* hooks through `uv run`,
 # so their versions come from the mvp-shared[dev] bundle — one version source
@@ -14,7 +17,7 @@
 # published, with a hash recorded beside them. trailing-whitespace and
 # end-of-file-fixer rewrite them on sight, which makes the recorded hash wrong
 # and turns every future refresh into a diff nobody can read.
-exclude: "^docs/|/migrations/|^mvp_compliance/static/mvp_compliance/vendor/"
+exclude: "^docs/|/migrations/|^tests/|^mvp_compliance/static/mvp_compliance/vendor/"
 default_stages: [pre-commit]
 
 repos:

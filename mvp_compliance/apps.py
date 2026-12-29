@@ -22,7 +22,7 @@ class MvpComplianceConfig(AppConfig):
             check_personal_data,
             check_settings,
         )
-        from mvp_compliance.management import create_declared_documents
+        from mvp_compliance.declared import create_declared_documents
 
         register(check_agreement_middleware)
         register(check_personal_data)

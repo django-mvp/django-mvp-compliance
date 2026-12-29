@@ -82,10 +82,10 @@ logger = logging.getLogger(__name__)
 
 @method_decorator(login_not_required, name="dispatch")
 class DocumentView(MVPDetailView):
-    """The document's one canonical page: the version in force by default, or any
-    published version shown with ``?version=<number>``.
+    """The document's one canonical page.
 
-    Readable by anyone (FS-004 US-1). A slug that names no document, a document with
+    It shows the version in force by default, or any published version with
+    ``?version=<number>``. Readable by anyone (FS-004 US-1). A slug that names no document, a document with
     nothing published, or a ``?version=`` value that names no published version
     of it, is "not found" for everybody, signed in or not (FS-004 US-1, US-2).
     Nothing here offers a link to edit or delete: the authoring surface is the
@@ -98,9 +98,11 @@ class DocumentView(MVPDetailView):
     version: Version | None = None
 
     def get_queryset(self):
+        """Return the documents with a version in force."""
         return Document.objects.readable()
 
     def get_context_data(self, **kwargs):
+        """Add the version shown, the documents to list and the published versions."""
         context = super().get_context_data(**kwargs)
         context["version"] = self.get_version()
         context["documents"] = Document.objects.readable().order_by("name")
@@ -108,7 +110,7 @@ class DocumentView(MVPDetailView):
         return context
 
     def get_version(self) -> Version:
-        """The version shown: named by ``?version=``, or the one in force.
+        """Return the version shown: named by ``?version=``, or the one in force.
 
         One query over ``published().with_replaced_at()``, so the query count
         stays the same whether or not the parameter is given (FS-004 US-2).
@@ -129,6 +131,7 @@ class DocumentView(MVPDetailView):
         return version
 
     def get_page_title(self):
+        """Return the document's name."""
         return self.object.name
 
     def get_page_lead(self):
@@ -161,6 +164,7 @@ class DocumentView(MVPDetailView):
         }
 
     def get_breadcrumbs(self):
+        """Return the document's name as the whole trail."""
         # mvp's default builds its own trail and never reads ``breadcrumbs``.
         return [{"text": self.get_page_title()}]
 
@@ -180,6 +184,7 @@ class ComparisonView(MVPDetailView):
     template_name = "mvp_compliance/comparison.html"
 
     def get_queryset(self):
+        """Return the documents with a version in force."""
         return Document.objects.readable()
 
     def get(self, request, *args, **kwargs):
@@ -201,7 +206,7 @@ class ComparisonView(MVPDetailView):
         return self.render_to_response(self.get_context_data(object=self.object))
 
     def pick(self, name: str) -> Version:
-        """The published version a parameter names.
+        """Return the published version a parameter names.
 
         Args:
             name: The query parameter, ``from`` or ``to``.
@@ -219,15 +224,18 @@ class ComparisonView(MVPDetailView):
         raise Http404(_("No version found"))
 
     def get_page_title(self):
+        """Return the document's name."""
         return self.object.name
 
     def get_page_lead(self):
+        """Say which two versions are compared."""
         return _("Changes from v%(older)s to v%(newer)s") % {
             "older": self.comparison.older.number,
             "newer": self.comparison.newer.number,
         }
 
     def get_breadcrumbs(self):
+        """Return the document, then "Compare versions"."""
         return [
             {
                 "text": self.object.name,
@@ -237,6 +245,7 @@ class ComparisonView(MVPDetailView):
         ]
 
     def get_context_data(self, **kwargs):
+        """Add the comparison, the documents to list and the two pickers' choices."""
         context = super().get_context_data(**kwargs)
         context["comparison"] = self.comparison
         context["documents"] = Document.objects.readable().order_by("name")
@@ -316,6 +325,7 @@ class AgreedDocumentsView(AccountAreaMixin, MVPTemplateView):
     )
 
     def get_context_data(self, **kwargs):
+        """Add the person's entries."""
         context = super().get_context_data(**kwargs)
         context["entries"] = self.get_entries()
         return context

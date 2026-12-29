@@ -644,8 +644,7 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
         return super().changeform_view(request, object_id, form_url, extra_context)
 
     def has_add_permission(self, request):
-        """Allow adding only when the query string names an existing document
-        (FS-002 US-8)."""
+        """Allow adding only when the query string names a document (FS-002 US-8)."""
         if not super().has_add_permission(request):
             return False
         return self.document_from(request.GET.get("document")) is not None
