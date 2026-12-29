@@ -156,8 +156,9 @@ run. The migrations themselves have already been applied. Fix the setting and ru
 again: it completes what was skipped. `migrate` shows the message in English whatever the
 language of the site.
 
-`mvp_compliance.models.declared_documents()` returns the setting, an empty dict when it is
-unset, read each time it is called. `mvp_compliance.management.create_declared_documents` is
+`mvp_compliance.conf.declared_documents()` returns the setting as the project wrote it, an empty
+dict when it is unset (a value that is not a mapping is reported by `mvp_compliance.E010`), read
+each time it is called. `mvp_compliance.management.create_declared_documents` is
 the `post_migrate` receiver that creates the missing documents, and
 `mvp_compliance.management.declaration_faults(missing, owners)` is the check it runs first. It
 takes the declarations no document has, as slug to name, and the slug of the document that
@@ -458,9 +459,9 @@ Version.objects.filter(pk=version.pk).delete()  # same
 was a draft, or built as `Version(pk=...)`, cannot delete it once it has been published.
 
 A version's `status` is guarded too, because which version was in force on a given day is part of
-the evidence. Through `update()` it moves only from current to superseded, which is what
-publishing the next version does. Through `save()` it moves only the three ways the model's own
-methods move it: draft to pending (locking), pending to draft (returning), and draft or pending to
+the evidence. `update()` refuses it outright: publishing the next version supersedes the one in
+force through the plain base manager, the one route that may. Through `save()` it moves only
+the three ways the model's own methods move it: draft to pending (locking), pending to draft (returning), and draft or pending to
 current (publishing). Anything else, such as making an earlier version current again or
 superseding the version in force with nothing to replace it, raises `PublishedVersionError`.
 

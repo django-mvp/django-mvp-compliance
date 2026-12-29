@@ -194,7 +194,8 @@ def check_exempt_urls() -> list[CheckMessage]:
                     _("%(setting)s holds %(entry)s, which does not start with a slash.")
                     % {"setting": name, "entry": f'"{entry}"'},
                     hint=_(
-                        "An address is compared with the request's path, so it matches nothing."
+                        "An address is compared with the request's path, "
+                        "so it matches nothing."
                     ),
                     id="mvp_compliance.W002",
                 )
@@ -441,14 +442,7 @@ def check_deleted_with_the_account(path: str, kind: PersonalData) -> list[CheckM
     model = kind.model
     if kind.erasure != PersonalData.WITH_ACCOUNT or model is None:
         return []
-    user_model = get_user_model()
-    if any(
-        field.concrete
-        and (field.many_to_one or field.one_to_one)
-        and field.related_model is user_model
-        and getattr(field.remote_field, "on_delete", None) is models.CASCADE
-        for field in model._meta.get_fields()
-    ):
+    if cascades_from(model, get_user_model(), set()):
         return []
     return [
         CheckWarning(
@@ -461,6 +455,31 @@ def check_deleted_with_the_account(path: str, kind: PersonalData) -> list[CheckM
             id="mvp_compliance.W003",
         )
     ]
+
+
+def cascades_from(model: type[models.Model], user_model: type, seen: set) -> bool:
+    """Say whether deleting a ``user_model`` row deletes the rows of ``model``.
+
+    Args:
+        model: The model of a kind.
+        user_model: The project's user model.
+        seen: The models already visited.
+
+    Returns:
+        Whether ``model`` is the user model, or has a foreign key that cascades
+        to the user model or to a model that cascades from it.
+    """
+    if issubclass(model, user_model):
+        return True
+    seen.add(model)
+    return any(
+        field.concrete
+        and (field.many_to_one or field.one_to_one)
+        and getattr(field.remote_field, "on_delete", None) is models.CASCADE
+        and field.related_model not in seen
+        and cascades_from(field.related_model, user_model, seen)  # type: ignore[arg-type]
+        for field in model._meta.get_fields()
+    )
 
 
 def check_account_app() -> list[CheckMessage]:
@@ -500,7 +519,8 @@ def check_account_app() -> list[CheckMessage]:
             errors.append(
                 Error(
                     _(
-                        "allauth's addresses are not mounted, so nobody can confirm who they are."
+                        "allauth's addresses are not mounted, "
+                        "so nobody can confirm who they are."
                     ),
                     hint=_("Add %(line)s to the project's URLconf.")
                     % {"line": 'path("accounts/", include("allauth.urls"))'},

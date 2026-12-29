@@ -829,6 +829,27 @@ class TestTheFindingInTheSession:
 
         assert later == first
 
+    def test_the_first_write_keeps_the_expiry_stored_at_sign_in(self, client, db):
+        client.force_login(UserFactory())
+        key = client.session.session_key
+        at_sign_in = Session.objects.get(session_key=key).expire_date
+
+        with after(86400):
+            client.get("/elsewhere/")
+
+        assert Session.objects.get(session_key=key).expire_date == at_sign_in
+
+    def test_a_session_that_ends_with_the_browser_by_setting_keeps_doing_so(
+        self, client, db, settings
+    ):
+        settings.SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+        client.force_login(UserFactory())
+
+        client.get("/elsewhere/")
+
+        assert client.session.get_expire_at_browser_close()
+        assert "_session_expiry" not in client.session
+
     def test_a_session_that_ends_with_the_browser_keeps_doing_so(self, client, db):
         client.force_login(UserFactory())
         session = client.session

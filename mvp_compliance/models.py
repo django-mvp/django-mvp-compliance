@@ -137,11 +137,23 @@ def is_simultaneous_write(failure: Exception) -> bool:
         failure: The error the write raised.
 
     Returns:
-        Whether it reads as a lock that could not be taken or a unique
-        constraint that another writer filled first.
+        Whether the database driver's own code says a lock could not be taken,
+        a deadlock or serialisation failure was resolved against this writer,
+        or a unique constraint was filled first by another. The code is read,
+        never the message, which follows the server's language.
     """
-    text = str(failure).lower()
-    return "locked" in text or "unique" in text
+    cause = failure.__cause__
+    sqlite_code = getattr(cause, "sqlite_errorcode", None)
+    if sqlite_code is not None:
+        # SQLITE_BUSY, SQLITE_LOCKED, and a primary key or unique violation.
+        return bool(sqlite_code in (5, 6, 1555, 2067))
+    state = getattr(cause, "sqlstate", None) or getattr(cause, "pgcode", None)
+    if state is not None:
+        # Unique violation, serialisation failure, deadlock.
+        return bool(state in ("23505", "40001", "40P01"))
+    arguments = getattr(cause, "args", ())
+    # MySQL and MariaDB: duplicate entry, lock wait timeout, deadlock.
+    return bool(arguments and arguments[0] in (1062, 1205, 1213))
 
 
 #: A slug is lowercase letters and digits, joined by single hyphens. Django's
@@ -201,6 +213,28 @@ class DocumentQuerySet(models.QuerySet):
             ).exists():
                 raise PublishedVersionError(Document.SLUG_FIXED_MESSAGE)
         return super().update(**kwargs)
+
+    def bulk_update(self, objs, fields, *args, **kwargs):
+        """Hold a new slug to the slug rules before it is written.
+
+        Args:
+            objs: The documents to write.
+            fields: The names of the fields to write.
+            *args: Passed on to ``bulk_update()``.
+            **kwargs: Passed on to ``bulk_update()``.
+
+        Returns:
+            The number of rows updated.
+
+        Raises:
+            ValidationError: A document's slug breaks the slug rules.
+        """
+        objs = list(objs)
+        if "slug" in fields:
+            for obj in objs:
+                lowercase_slug(obj.slug)
+                unreserved_slug(obj.slug)
+        return super().bulk_update(objs, fields, *args, **kwargs)
 
     def readable(self) -> "DocumentQuerySet":
         """Narrow to the documents with a version in force, loading nothing more.
@@ -479,22 +513,17 @@ class HeldRowsQuerySet(models.QuerySet):
         """
         raise NotImplementedError
 
-    def refuse_changes(self, keys: set[str], pks: "list[Any] | None" = None) -> None:
+    def refuse_changes(self, keys: set[str]) -> None:
         """Refuse a write to ``keys`` that would reach a held row.
 
         Args:
             keys: The names of the fields the write sets.
-            pks: When given, only the rows with these primary keys are reached.
 
         Raises:
             Exception: ``refusal``, when a held row is reached.
         """
         for rows, held_keys, message in self.guards():
-            if not held_keys & keys:
-                continue
-            if pks is not None:
-                rows = rows.filter(pk__in=pks)
-            if rows.exists():
+            if held_keys & keys and rows.exists():
                 raise self.refusal(message)
 
     def update(self, **kwargs) -> int:
@@ -520,7 +549,11 @@ class HeldRowsQuerySet(models.QuerySet):
         """Refuse an upsert that would rewrite a held field of a held row.
 
         ``bulk_create(update_conflicts=True)`` writes through to existing rows
-        without calling ``update()``.
+        without calling ``update()``. Which rows it reaches depends on what
+        the new rows share with stored ones in ``unique_fields``, not on their
+        primary keys, so the upsert is refused whenever any row is held and a
+        held field is among ``update_fields``. Nothing legitimate upserts a
+        held field.
 
         Args:
             objs: The rows to write.
@@ -535,8 +568,7 @@ class HeldRowsQuerySet(models.QuerySet):
         """
         objs = list(objs)
         if kwargs.get("update_conflicts"):
-            pks = [obj.pk for obj in objs if obj.pk is not None]
-            self.refuse_changes(set(kwargs.get("update_fields") or ()), pks)
+            self.refuse_changes(set(kwargs.get("update_fields") or ()))
         return super().bulk_create(objs, *args, **kwargs)
 
 
@@ -645,10 +677,10 @@ class VersionQuerySet(HeldRowsQuerySet):
     """Enforces that a published version's wording can never change (Article XI).
 
     A published row is held by every field of ``PUBLISHED_FROZEN_FIELDS`` and a
-    pending one by ``PENDING_FROZEN_FIELDS``. Through here ``status`` only moves
-    from ``current`` to ``superseded``: a version's standing otherwise moves
-    only when it is locked, returned to a draft or published, and which version
-    was in force on a given day is part of the evidence.
+    pending one by ``PENDING_FROZEN_FIELDS``. ``status`` is written through
+    here by nothing: a version's standing moves only when it is locked,
+    returned to a draft or published, and which version was in force on a given
+    day is part of the evidence.
     """
 
     refusal = PublishedVersionError
@@ -678,19 +710,15 @@ class VersionQuerySet(HeldRowsQuerySet):
         return self.published()
 
     def update(self, **kwargs) -> int:
-        """Refuse a write to a held field, and any move of standing but one.
+        """Refuse a write to a held field, and any write to ``status``.
 
-        The one move an update may make is ``current`` to ``superseded``, which
-        is what publishing the next version does.
+        Publishing supersedes the version in force through the plain base
+        manager, the one route that may, once its replacement is being written.
 
         Raises:
-            PublishedVersionError: A held field is written, or ``status`` is set
-                to anything but ``superseded`` or on a row that is not in force.
+            PublishedVersionError: A held field or ``status`` is written.
         """
-        if "status" in kwargs and (
-            kwargs["status"] != Version.Status.SUPERSEDED
-            or self.exclude(status=Version.Status.CURRENT).exists()
-        ):
+        if "status" in kwargs:
             raise PublishedVersionError(self.status_message)
         return super().update(**kwargs)
 
@@ -1280,6 +1308,18 @@ class Version(FrozenRow):
         try:
             self.put_in_force(html, publisher, publisher_subject)
         except (IntegrityError, OperationalError) as failure:
+            # The transaction rolled back, so this instance goes back to what
+            # the database holds and can be published again.
+            self.refresh_from_db(
+                fields=[
+                    "status",
+                    "number",
+                    "published_at",
+                    "html",
+                    "publisher",
+                    "publisher_subject",
+                ]
+            )
             if not is_simultaneous_write(failure):
                 raise
             raise PublishError(
@@ -1316,7 +1356,11 @@ class Version(FrozenRow):
                 raise PublishError(
                     _("This says exactly what the version in force already says.")
                 )
-            document.versions.current().update(status=self.Status.SUPERSEDED)
+            # The one move of standing an update makes, so it goes round the guard
+            # on the default manager.
+            Version._base_manager.filter(
+                document=document, status=self.Status.CURRENT
+            ).update(status=self.Status.SUPERSEDED)
             if current is not None:
                 current.status = self.Status.SUPERSEDED
             self.html = html
@@ -1990,9 +2034,15 @@ class AcceptanceQuerySet(models.QuerySet):
             The acceptances written.
 
         Raises:
+            RecordedAcceptanceError: The batch is an upsert, which would rewrite a
+                recorded acceptance.
             RecordError: A version in the batch belongs to a notice or has never
                 been published, or a ``subject`` is not its ``user``'s.
         """
+        if kwargs.get("update_conflicts"):
+            raise RecordedAcceptanceError(
+                _("An acceptance cannot be changed once it is recorded.")
+            )
         objs = list(objs)
         # A migration's historical model is a separate class whose schema may
         # predate the kind; like the other model-level guards, this one is not

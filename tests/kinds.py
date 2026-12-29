@@ -213,3 +213,14 @@ class WithAccountNoCascade(Notes):
 
     def get_queryset(self, user):
         return Pin.objects.filter(owner=user)
+
+
+class UserProfile(PersonalData):
+    """A kind whose model is the user model, which goes with the account."""
+
+    model = get_user_model()
+    fields = ["username"]
+    erasure = PersonalData.WITH_ACCOUNT
+
+    def get_queryset(self, user):
+        return get_user_model().objects.filter(pk=user.pk)

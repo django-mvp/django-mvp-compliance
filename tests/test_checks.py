@@ -334,6 +334,9 @@ class TestKindChecks:
     def test_a_kind_deleted_with_the_account_that_cascades_is_told_nothing(self):
         assert declared("tests.kinds.WithAccount") == []
 
+    def test_a_kind_over_the_user_model_deleted_with_the_account_is_told_nothing(self):
+        assert declared("tests.kinds.UserProfile") == []
+
     def test_allauth_addresses_that_are_not_mounted_are_an_error(self):
         with patch("mvp_compliance.checks.reverse", side_effect=NoReverseMatch):
             messages = declared(NOTES)

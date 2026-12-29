@@ -9,7 +9,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, OperationalError, connection, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.migrations.loader import MigrationLoader
 from django.db.models import ProtectedError, QuerySet
 from django.test import RequestFactory, override_settings
@@ -34,6 +34,7 @@ from mvp_compliance.models import (
     Translation,
     Version,
     VersionManager,
+    is_simultaneous_write,
     keep_or_remove_acceptances,
     language_name,
     offered_languages,
@@ -1082,12 +1083,10 @@ class TestImmutability:
         published_version.refresh_from_db()
         assert published_version.markdown == original_markdown
 
-    def test_changing_only_the_status_of_a_published_version_is_permitted(
+    def test_a_published_version_is_superseded_by_publishing_the_next(
         self, published_version
     ):
-        Version.objects.filter(pk=published_version.pk).update(
-            status=Version.Status.SUPERSEDED
-        )
+        VersionFactory(document=published_version.document, published=True)
 
         published_version.refresh_from_db()
         assert published_version.status == Version.Status.SUPERSEDED
@@ -4361,24 +4360,13 @@ class TestVersionStandingGuards:
         first.refresh_from_db()
         assert first.status == Version.Status.SUPERSEDED
 
-    @pytest.mark.parametrize("standing", ["draft", "pending", "current"])
-    def test_only_the_version_in_force_can_be_superseded_by_an_update(self, standing):
-        version = VersionFactory()
-        if standing == "pending":
-            lock(version)
-        if standing == "current":
-            version.publish()
-            other = VersionFactory(document=version.document)
-            with pytest.raises(PublishedVersionError):
-                Version.objects.filter(pk__in=[version.pk, other.pk]).update(
-                    status=Version.Status.SUPERSEDED
-                )
-            return
-
+    @pytest.mark.parametrize("new", ["draft", "pending", "current", "superseded"])
+    def test_an_update_cannot_write_the_status(self, published_version, new):
         with pytest.raises(PublishedVersionError):
-            Version.objects.filter(pk=version.pk).update(
-                status=Version.Status.SUPERSEDED
-            )
+            Version.objects.filter(pk=published_version.pk).update(status=new)
+
+        published_version.refresh_from_db()
+        assert published_version.is_current
 
     @pytest.mark.parametrize(
         ("standing", "new"),
@@ -4561,22 +4549,51 @@ class TestVersionYearFollowsTheSite:
 
 @pytest.mark.django_db
 class TestSimultaneousPublication:
-    @pytest.mark.parametrize(
-        "failure",
-        [
-            IntegrityError("UNIQUE constraint failed: version.document_id"),
-            OperationalError("database is locked"),
-        ],
-        ids=["unique", "locked"],
-    )
-    def test_two_writers_meeting_is_a_publish_error_not_a_server_error(
-        self, draft, failure
+    def test_a_unique_constraint_filled_first_is_a_publish_error_and_leaves_the_draft_publishable(
+        self, document
     ):
+        first = VersionFactory(document=document, published=True)
+        second = VersionFactory(document=document)
+
+        def another_publisher_wins(*args, **kwargs):
+            # A real violation of the number a document's versions are unique by.
+            Version._base_manager.filter(pk=second.pk).update(
+                status="current",
+                number=first.number,
+                published_at=timezone.now(),
+                html="<p>x</p>",
+            )
+
         with (
-            patch.object(Version, "save", side_effect=failure),
+            patch.object(Version, "save", side_effect=another_publisher_wins),
             pytest.raises(PublishError),
         ):
-            draft.publish()
+            second.publish()
+
+        assert second.status == Version.Status.DRAFT
+        assert second.number is None
+        first.refresh_from_db()
+        assert first.is_current
+
+    @pytest.mark.parametrize(
+        ("cause", "expected"),
+        [
+            (type("E", (Exception,), {"sqlite_errorcode": 5})(), True),
+            (type("E", (Exception,), {"sqlite_errorcode": 2067})(), True),
+            (type("E", (Exception,), {"sqlite_errorcode": 1299})(), False),
+            (type("E", (Exception,), {"sqlstate": "23505"})(), True),
+            (type("E", (Exception,), {"sqlstate": "40P01"})(), True),
+            (type("E", (Exception,), {"sqlstate": "23502"})(), False),
+            (Exception(1062, "Duplicate entry"), True),
+            (Exception(1452, "foreign key"), False),
+            (None, False),
+        ],
+    )
+    def test_the_drivers_code_decides_never_the_message(self, cause, expected):
+        failure = IntegrityError("a message in any language, with locked and unique")
+        failure.__cause__ = cause
+
+        assert is_simultaneous_write(failure) is expected
 
     def test_another_database_error_is_not_hidden(self, draft):
         with (
@@ -4745,3 +4762,76 @@ class TestRecordManyReportsWhatItFound:
             found = Acceptance.objects.record_many(user, [first, second])
 
         assert found == []
+
+
+@pytest.mark.django_db
+class TestUpsertsCannotRewriteWhatIsHeld:
+    def test_a_row_with_no_key_that_conflicts_on_a_unique_field_cannot_rewrite_a_version(
+        self, published_version
+    ):
+        rewritten = Version(
+            document=published_version.document,
+            number=published_version.number,
+            markdown="Rewritten",
+        )
+
+        with pytest.raises(PublishedVersionError):
+            Version.objects.bulk_create(
+                [rewritten],
+                update_conflicts=True,
+                unique_fields=["document", "number"],
+                update_fields=["markdown"],
+            )
+
+        published_version.refresh_from_db()
+        assert published_version.markdown != "Rewritten"
+
+    def test_a_row_with_no_key_cannot_rewrite_a_live_translation(self, site_languages):
+        live = TranslationFactory(live=True)
+
+        with pytest.raises(PublishedTranslationError):
+            Translation.objects.bulk_create(
+                [
+                    Translation(
+                        version=live.version, language=live.language, markdown="x"
+                    )
+                ],
+                update_conflicts=True,
+                unique_fields=["version", "language"],
+                update_fields=["markdown"],
+            )
+
+    def test_an_acceptance_cannot_be_rewritten_by_an_upsert(
+        self, user, published_version
+    ):
+        Acceptance.objects.record(user, published_version)
+
+        with pytest.raises(RecordedAcceptanceError):
+            Acceptance.objects.bulk_create(
+                [
+                    Acceptance(
+                        user=user,
+                        version=published_version,
+                        accepted_at=timezone.now(),
+                        ip_address="203.0.113.9",
+                    )
+                ],
+                update_conflicts=True,
+                unique_fields=["subject", "version"],
+                update_fields=["ip_address"],
+            )
+
+        assert Acceptance.objects.get(user=user).ip_address is None
+
+
+@pytest.mark.django_db
+class TestSlugThroughBulkUpdate:
+    def test_a_slug_that_breaks_the_rules_is_refused(self):
+        document = DocumentFactory(slug="terms")
+        document.slug = "Agree_UPPER"
+
+        with pytest.raises(ValidationError):
+            Document.objects.bulk_update([document], ["slug"])
+
+        document.refresh_from_db()
+        assert document.slug == "terms"

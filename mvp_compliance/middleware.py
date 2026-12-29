@@ -143,16 +143,42 @@ class AgreementMiddleware:
         Writing marks the session modified, and saving a modified session moves
         its expiry back by the whole lifetime. So the expiry in force is fixed
         as a date first, unless the session already ends with the browser or on
-        a date, and the write does not extend it.
+        a date, and the write does not extend it. With a database session the
+        date is the stored one; with any other backend, which cannot be asked,
+        it is a lifetime from now.
 
         Args:
             session: The request's session.
             user: The signed-in person the finding is for.
         """
         expiry = session.get("_session_expiry")
-        if expiry != 0 and not isinstance(expiry, str | datetime):
-            session.set_expiry(session.get_expiry_date())
+        if not (
+            session.get_expire_at_browser_close() or isinstance(expiry, str | datetime)
+        ):
+            session.set_expiry(AgreementMiddleware.stored_expiry(session))
         session[CLEAR_SINCE_KEY] = [str(user.pk), timezone.now().timestamp()]
+
+    @staticmethod
+    def stored_expiry(session: SessionBase) -> datetime:
+        """Return the date the session ends, as it was last saved.
+
+        Args:
+            session: The request's session.
+
+        Returns:
+            The stored ``expire_date`` for a database-backed session, otherwise
+            a lifetime from now.
+        """
+        model = getattr(session, "model", None)
+        if model is not None and session.session_key:
+            stored = (
+                model.objects.filter(session_key=session.session_key)
+                .values_list("expire_date", flat=True)
+                .first()
+            )
+            if stored is not None:
+                return stored  # type: ignore[no-any-return]
+        return session.get_expiry_date()
 
     @staticmethod
     def report_missing_page() -> None:
