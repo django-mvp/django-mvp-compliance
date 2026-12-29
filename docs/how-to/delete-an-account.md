@@ -102,7 +102,9 @@ as `mvp_compliance.E009`.
 `deletion_offered()` in `mvp_compliance.personal_data` returns `True` only when the setting
 lists at least one kind and every kind says how it is deleted. It returns `False`, and never
 raises, when the setting is absent or empty, when a kind is silent, and when a kind cannot be
-imported. The system check reports an import failure.
+imported. The system check reports an import failure, and the failure is logged at ERROR with its
+traceback, once for each distinct message in a process, because the account menu asks on every
+request. `mvp_compliance.personal_data.logged_failures` is the set of messages already logged.
 
 ```python
 from mvp_compliance.personal_data import deletion_offered
