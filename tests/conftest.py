@@ -1,6 +1,7 @@
 """Shared fixtures for the test suite."""
 
 import importlib
+from pathlib import Path
 
 import pytest
 from django.contrib.auth.models import Permission
@@ -71,6 +72,37 @@ def stored_files(settings, tmp_path):
     """An empty folder for the files the tests store, and where they are read from."""
     settings.MEDIA_ROOT = tmp_path
     return tmp_path
+
+
+PROJECT_TEMPLATES = Path(__file__).parent / "project_templates"
+
+
+@pytest.fixture
+def signed_in(client, user):
+    """The test client, signed in as ``user``."""
+    client.force_login(user)
+    return client
+
+
+@pytest.fixture
+def project_templates(settings):
+    """Point the template loaders at a directory of project templates first."""
+    templates = [dict(engine) for engine in settings.TEMPLATES]
+    templates[0]["DIRS"] = [PROJECT_TEMPLATES]
+    settings.TEMPLATES = templates
+
+
+@pytest.fixture
+def translation_publisher(db):
+    """Somebody who may write translations and put them live, and nothing on versions."""
+    return grant(
+        UserFactory(is_staff=True),
+        "add_translation",
+        "change_translation",
+        "view_translation",
+        "view_version",
+        "publish_translation",
+    )
 
 
 @pytest.fixture

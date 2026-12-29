@@ -2055,14 +2055,6 @@ def translator(db):
     return grant(UserFactory(is_staff=True), *TRANSLATOR_PERMISSIONS)
 
 
-@pytest.fixture
-def translation_publisher(db):
-    """Somebody who may write translations and put them live, and nothing on versions."""
-    return grant(
-        UserFactory(is_staff=True), *TRANSLATOR_PERMISSIONS, "publish_translation"
-    )
-
-
 def add_translation_url(version, language="de") -> str:
     """The address that opens the add form for a version and a language."""
     return (

@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from mvp_compliance.comparison import Comparison
 from mvp_compliance.models import Version
-from tests.factories import DocumentFactory, VersionFactory
+from tests.factories import published
 
 VOID = {"br", "hr", "img", "input", "wbr"}
 MARKS = {"ins", "del"}
@@ -74,13 +74,6 @@ class Reading(HTMLParser):
         return [m["text"].strip() for m in self.marks if m["tag"] == tag]
 
 
-def published(document, markdown: str) -> Version:
-    """A version of the document published from Markdown, so its html is real."""
-    version = VersionFactory(document=document, markdown=markdown)
-    version.publish()
-    return version
-
-
 def stored(document, html: str, minutes: int = 0) -> Version:
     """A published version whose html is written directly, bypassing the renderer."""
     return Version.objects.create(
@@ -96,11 +89,6 @@ def stored(document, html: str, minutes: int = 0) -> Version:
 def tags_of(html: str) -> set[tuple[str, tuple]]:
     """The tags a text holds, with their attributes."""
     return Reading(html).tags
-
-
-@pytest.fixture
-def document():
-    return DocumentFactory()
 
 
 @pytest.mark.django_db

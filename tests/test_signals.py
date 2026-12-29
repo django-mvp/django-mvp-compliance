@@ -15,8 +15,7 @@ from mvp_compliance.signals import (
     version_published,
     version_returned_to_draft,
 )
-from tests.conftest import grant
-from tests.factories import TranslationFactory, UserFactory, VersionFactory
+from tests.factories import TranslationFactory, VersionFactory
 
 urlpatterns = [path("admin/", admin.site.urls)]
 
@@ -44,19 +43,6 @@ def listen():
 @pytest.fixture
 def pending(db):
     return VersionFactory(pending=True)
-
-
-@pytest.fixture
-def translation_publisher(db):
-    """Somebody who may put a translation live, and nothing on versions."""
-    return grant(
-        UserFactory(is_staff=True),
-        "add_translation",
-        "change_translation",
-        "view_translation",
-        "view_version",
-        "publish_translation",
-    )
 
 
 @pytest.mark.django_db

@@ -46,16 +46,10 @@ from tests.factories import (
     NoteFactory,
     UserFactory,
     VersionFactory,
+    published,
 )
 from tests.models import Note
 from tests.test_admin import catalog_entries
-
-
-def published(document, markdown="Wording"):
-    """Publish a new version of ``document`` and return it."""
-    version = VersionFactory(document=document, markdown=markdown)
-    version.publish()
-    return version
 
 
 def document_address(document):
@@ -1153,19 +1147,9 @@ class TestMountRoot:
         assert client.get("/legal/").status_code == 404
 
 
-PROJECT_TEMPLATES = Path(__file__).parent / "project_templates"
-
-
 @pytest.mark.django_db
 class TestTemplateOverride:
     """FS-014 US-1: a project restyles a page by placing a template at the same path."""
-
-    @pytest.fixture
-    def project_templates(self, settings):
-        """Point the template loaders at a directory of project templates first."""
-        templates = [dict(engine) for engine in settings.TEMPLATES]
-        templates[0]["DIRS"] = [PROJECT_TEMPLATES]
-        settings.TEMPLATES = templates
 
     def test_the_document_page_renders_the_project_template(
         self, client, project_templates
@@ -1186,13 +1170,6 @@ class TestTemplateOverride:
 class TestComparisonTemplate:
     """FS-005 US-3, FS-014 US-2: a project links to a comparison by its named route
     and restyles the page by placing a template at the same path."""
-
-    @pytest.fixture
-    def project_templates(self, settings):
-        """Point the template loaders at a directory of project templates first."""
-        templates = [dict(engine) for engine in settings.TEMPLATES]
-        templates[0]["DIRS"] = [PROJECT_TEMPLATES]
-        settings.TEMPLATES = templates
 
     def test_the_named_route_with_from_and_to_opens_the_comparison(self, client):
         document = DocumentFactory()
@@ -1389,11 +1366,6 @@ def accept(user, document, count=1):
 @pytest.mark.django_db
 class TestAgreedDocuments:
     """FS-009 US-1, US-4: a signed-in person's own list of what they agreed to."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     @staticmethod
     def listed(response):
@@ -1651,11 +1623,6 @@ class TestNewerVersionInForce:
     """FS-009 US-2: a listed document whose version in force the person has not
     accepted carries that version."""
 
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
-
     @staticmethod
     def newer(response):
         """What the page carries as ``newer``: ``{document: version in force or None}``."""
@@ -1768,11 +1735,6 @@ class TestNewerVersionInForce:
 class TestAgreedDocumentsComparison:
     """FS-009 US-2: a document whose newest accepted version is not in force
     links to the comparison of that version with the one in force."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     def test_a_document_behind_the_version_in_force_links_to_the_comparison(
         self, signed_in, user
@@ -1924,11 +1886,6 @@ def controls(response):
 @pytest.mark.django_db
 class TestAgreement:
     """FS-008 US-1: a signed-in person agrees to what is outstanding and carries on."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     @staticmethod
     def submission(*versions, destination="/dashboard/"):
@@ -2186,11 +2143,6 @@ class TestAgreementNotRecorded:
     """FS-008 US-2: a submission whose acceptances could not be stored is asked
     again."""
 
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
-
     @staticmethod
     def submission(*versions, destination="/dashboard/"):
         """A submission that lists and agrees to ``versions``."""
@@ -2304,11 +2256,6 @@ class TestAgreementNotRecorded:
 class TestSeveralOutstanding:
     """FS-008 US-3, US-4, US-11: several outstanding documents agreed to in one
     sitting."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     @staticmethod
     def submission(listed, agreed=None, destination="/dashboard/"):
@@ -2591,11 +2538,6 @@ class TestWhatChanged:
     """FS-008 US-5: a person asked to agree again sees what changed since they last
     agreed."""
 
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
-
     @staticmethod
     def summarised(document, summary, markdown=None):
         """Publish a new version of ``document`` carrying ``summary``."""
@@ -2686,11 +2628,6 @@ class TestWhatChanged:
 class TestAgreementPageComparison:
     """FS-008 US-5: a document accepted at an earlier version links to the
     comparison with the version asked about, and #132's summaries stay beside it."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     @staticmethod
     def link(content, document, older, newer):
@@ -2833,11 +2770,6 @@ class TestAgreementDestination:
     outstanding."""
 
     default = "/welcome/"
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     @pytest.fixture
     def project_default(self, settings):
@@ -3070,18 +3002,6 @@ class TestAgreementInAProject:
     its template can be replaced, and a project that mounts no package page is
     unaffected."""
 
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
-
-    @pytest.fixture
-    def project_templates(self, settings):
-        """Point the template loaders at a directory of project templates first."""
-        templates = [dict(engine) for engine in settings.TEMPLATES]
-        templates[0]["DIRS"] = [PROJECT_TEMPLATES]
-        settings.TEMPLATES = templates
-
     @staticmethod
     def submission(response):
         """What a browser sends from the page: every field, every toggle on."""
@@ -3165,11 +3085,6 @@ class TestAgreementEnforcement:
     @pytest.fixture(autouse=True)
     def project_default(self, settings):
         settings.MVP_COMPLIANCE_AGREEMENT_REDIRECT_URL = self.default
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     @pytest.fixture
     def enforced(self):
@@ -4468,11 +4383,6 @@ class TestPendingIsNotPublishedToReaders:
 @pytest.mark.django_db
 class TestPendingIsNotAgreedTo:
     """A pending version is not put to anybody to agree to (FS-003 US-5)."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     def test_a_document_with_only_a_pending_version_is_not_listed_to_agree_to(
         self, signed_in
