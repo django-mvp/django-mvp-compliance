@@ -173,3 +173,8 @@ categories = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"]
 md_header_level = "2"
 md_html_anchors = false
 entry_title_template = "[v{{ version }}] - {{ date.strftime('%Y-%m-%d') }}"
+
+[tool.forge.docs]
+# The accessors in conf.py each read one setting, and the settings are documented
+# where they take effect.
+exempt-paths = ["mvp_compliance/conf.py"]

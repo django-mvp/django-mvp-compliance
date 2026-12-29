@@ -210,7 +210,8 @@ class AgreementMiddleware:
             Whether the address is the page that asks, one of this package's own
             pages, a sign-out address (``account_logout``, ``logout`` or
             ``admin:logout``), a page that confirms who the person is
-            (``account_reauthenticate``, ``mfa_reauthenticate``), a path beneath ``STATIC_URL`` or ``MEDIA_URL``, or
+            (``account_reauthenticate``, ``mfa_reauthenticate``), a path beneath
+            ``STATIC_URL`` or ``MEDIA_URL``, or
             a path beneath an entry of
             ``MVP_COMPLIANCE_AGREEMENT_EXEMPT_URLS``. ``STATIC_URL`` and
             ``MEDIA_URL`` cover nothing when they are unset, are the site root,

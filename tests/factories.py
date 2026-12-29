@@ -98,7 +98,7 @@ class TranslationFactory(factory.django.DjangoModelFactory):
 
 
 class AcceptanceFactory(factory.django.DjangoModelFactory):
-    """Build a saved :class:`Acceptance`, auto-creating its user and a published version."""
+    """Build a saved :class:`Acceptance`, with its user and a published version."""
 
     class Meta:
         model = Acceptance

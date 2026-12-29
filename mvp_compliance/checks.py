@@ -1,4 +1,4 @@
-"""System checks for the settings, the agreement check and the personal-data declaration."""
+"""System checks for the package's settings, the agreement check and personal data."""
 
 import math
 from collections.abc import Mapping
@@ -63,7 +63,8 @@ def check_settings(app_configs, **kwargs) -> list[CheckMessage]:
                 % {"setting": "MVP_COMPLIANCE_DOCUMENTS"},
                 hint=_("Map each slug to a name: %(example)s.")
                 % {
-                    "example": 'MVP_COMPLIANCE_DOCUMENTS = {"privacy-policy": "Privacy"}'
+                    "example": "MVP_COMPLIANCE_DOCUMENTS = "
+                    '{"privacy-policy": "Privacy"}'
                 },
                 id="mvp_compliance.E010",
             )
@@ -153,9 +154,7 @@ def check_agreement_middleware(app_configs, **kwargs) -> list[CheckMessage]:
     ):
         errors.append(
             Error(
-                _(
-                    "%(setting)s is not a number of seconds that is finite and not negative."
-                )
+                _("%(setting)s is not a finite number of seconds, or is negative.")
                 % {"setting": "MVP_COMPLIANCE_AGREEMENT_CHECK_INTERVAL"},
                 hint=_("Give it as a number of seconds, such as %(example)s.")
                 % {"example": "60"},
@@ -195,7 +194,7 @@ def check_exempt_urls() -> list[CheckMessage]:
                     _("%(setting)s holds %(entry)s, which does not start with a slash.")
                     % {"setting": name, "entry": f'"{entry}"'},
                     hint=_(
-                        "An address is compared with the request's path, so it covers nothing."
+                        "An address is compared with the request's path, so it matches nothing."
                     ),
                     id="mvp_compliance.W002",
                 )
@@ -447,15 +446,13 @@ def check_deleted_with_the_account(path: str, kind: PersonalData) -> list[CheckM
         field.concrete
         and (field.many_to_one or field.one_to_one)
         and field.related_model is user_model
-        and field.remote_field.on_delete is models.CASCADE
+        and getattr(field.remote_field, "on_delete", None) is models.CASCADE
         for field in model._meta.get_fields()
     ):
         return []
     return [
         CheckWarning(
-            _(
-                "%(path)s is deleted with the account, but %(model)s does not cascade from it."
-            )
+            _("%(path)s is deleted with the account, but %(model)s does not cascade.")
             % {"path": path, "model": model.__name__},
             hint=_(
                 "Its rows would stay after the account goes, though the delete "
@@ -490,9 +487,7 @@ def check_account_app() -> list[CheckMessage]:
     if ACCOUNT_MIDDLEWARE not in settings.MIDDLEWARE:
         errors.append(
             Error(
-                _(
-                    "The pages that copy or delete a person's data need allauth's middleware."
-                ),
+                _("The pages that copy or delete data need allauth's middleware."),
                 hint=_("Add %(middleware)s to MIDDLEWARE.")
                 % {"middleware": ACCOUNT_MIDDLEWARE},
                 id="mvp_compliance.E008",
@@ -505,7 +500,7 @@ def check_account_app() -> list[CheckMessage]:
             errors.append(
                 Error(
                     _(
-                        "allauth's addresses are not mounted, so a person cannot confirm who they are."
+                        "allauth's addresses are not mounted, so nobody can confirm who they are."
                     ),
                     hint=_("Add %(line)s to the project's URLconf.")
                     % {"line": 'path("accounts/", include("allauth.urls"))'},

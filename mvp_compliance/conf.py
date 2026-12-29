@@ -15,34 +15,58 @@ DEFAULT_CHECK_INTERVAL = 60
 
 
 def agreement_check_interval() -> Any:
-    """Return ``MVP_COMPLIANCE_AGREEMENT_CHECK_INTERVAL``, ``60`` by default."""
+    """Return ``MVP_COMPLIANCE_AGREEMENT_CHECK_INTERVAL``, ``60`` by default.
+
+    Returns:
+        ``MVP_COMPLIANCE_AGREEMENT_CHECK_INTERVAL``, ``60`` by default.
+    """
     return getattr(
         settings, "MVP_COMPLIANCE_AGREEMENT_CHECK_INTERVAL", DEFAULT_CHECK_INTERVAL
     )
 
 
 def agreement_exempt_users() -> Any:
-    """Return ``MVP_COMPLIANCE_AGREEMENT_EXEMPT_USERS``, empty by default."""
+    """Return ``MVP_COMPLIANCE_AGREEMENT_EXEMPT_USERS``, empty by default.
+
+    Returns:
+        ``MVP_COMPLIANCE_AGREEMENT_EXEMPT_USERS``, empty by default.
+    """
     return getattr(settings, "MVP_COMPLIANCE_AGREEMENT_EXEMPT_USERS", ())
 
 
 def agreement_exempt_urls() -> Any:
-    """Return ``MVP_COMPLIANCE_AGREEMENT_EXEMPT_URLS``, empty by default."""
+    """Return ``MVP_COMPLIANCE_AGREEMENT_EXEMPT_URLS``, empty by default.
+
+    Returns:
+        ``MVP_COMPLIANCE_AGREEMENT_EXEMPT_URLS``, empty by default.
+    """
     return getattr(settings, "MVP_COMPLIANCE_AGREEMENT_EXEMPT_URLS", ())
 
 
 def agreement_redirect_url() -> Any:
-    """Return ``MVP_COMPLIANCE_AGREEMENT_REDIRECT_URL``, ``/`` by default."""
+    """Return ``MVP_COMPLIANCE_AGREEMENT_REDIRECT_URL``, ``/`` by default.
+
+    Returns:
+        ``MVP_COMPLIANCE_AGREEMENT_REDIRECT_URL``, ``/`` by default.
+    """
     return getattr(settings, "MVP_COMPLIANCE_AGREEMENT_REDIRECT_URL", "/")
 
 
 def personal_data_paths() -> Any:
-    """Return ``MVP_COMPLIANCE_PERSONAL_DATA``, ``None`` while it is absent."""
+    """Return ``MVP_COMPLIANCE_PERSONAL_DATA``, ``None`` while it is absent.
+
+    Returns:
+        ``MVP_COMPLIANCE_PERSONAL_DATA``, ``None`` while it is absent.
+    """
     return getattr(settings, "MVP_COMPLIANCE_PERSONAL_DATA", None)
 
 
 def renderer_path() -> Any:
-    """Return ``MVP_COMPLIANCE_RENDERER``, ``None`` while it is absent."""
+    """Return ``MVP_COMPLIANCE_RENDERER``, ``None`` while it is absent.
+
+    Returns:
+        ``MVP_COMPLIANCE_RENDERER``, ``None`` while it is absent.
+    """
     return getattr(settings, "MVP_COMPLIANCE_RENDERER", None)
 
 
@@ -74,5 +98,9 @@ def declared_documents() -> Any:
 
 
 def record_ip_address() -> bool:
-    """Say whether an acceptance keeps the address it was made from."""
+    """Say whether an acceptance keeps the address it was made from.
+
+    Returns:
+        ``MVP_COMPLIANCE_RECORD_IP_ADDRESS``, ``False`` by default.
+    """
     return bool(getattr(settings, "MVP_COMPLIANCE_RECORD_IP_ADDRESS", False))

@@ -319,9 +319,13 @@ if personal_data_declared():
 | Id | Reported when |
 |---|---|
 | `mvp_compliance.E005` | The setting is a string or anything that is not a list or tuple. |
-| `mvp_compliance.E006` | A path cannot be imported, does not name a `PersonalData` subclass, or gives a key an earlier kind already has, or `agreements`, the key of the package's own section. One error for each, naming the path. |
-| `mvp_compliance.E007` | A kind with a `model` lists a field in `fields` that the model does not have. |
+| `mvp_compliance.E006` | A path cannot be imported or its kind created without arguments, does not name a `PersonalData` subclass, or gives a key an earlier kind already has, or `agreements`, the key of the package's own section. One error for each, naming the path. |
+| `mvp_compliance.E007` | A kind with a `model` lists a field in `fields` that the model does not have, or one that is not a column of the model's own table: a many-to-many, a reverse relation or a generic relation has no single value to write, and every copy for a person who has a related row would fail. |
 | `mvp_compliance.E008` | `allauth.account` is not installed, or its `AccountMiddleware` is not in `MIDDLEWARE`. |
-| `mvp_compliance.E009` | One kind says how its records are deleted and another does not, or an `erasure` is neither constant. One error for each, naming the path. See [How to say how your project deletes what it holds about a person](delete-an-account.md). |
+| `mvp_compliance.E009` | One kind says how its records are deleted and another does not, or an `erasure` is neither constant. One error for each, naming the path. Also `erasure = PersonalData.DELETE` on a kind that does not override `get_queryset()`: it has no rows to delete and every deletion would be refused. See [How to say how your project deletes what it holds about a person](delete-an-account.md). |
+| `mvp_compliance.E012` | `allauth.account` is installed and its addresses are not mounted, so `account_reauthenticate` does not reverse and the page that asks a person to confirm who they are fails. Add `path("accounts/", include("allauth.urls"))` to the URLconf. |
+| `mvp_compliance.E013` | A kind that does not override `collect()` has not said whose rows are whose: it does not override `get_queryset()`, so every copy fails. |
+| `mvp_compliance.W003` | A kind with `erasure = PersonalData.WITH_ACCOUNT` has a `model` with no foreign key to the user model that cascades on delete. Its rows would stay after the account goes, though the delete page lists them as deleted. Delete them in `erase()` instead. |
+| `mvp_compliance.E014` | A kind's `key` is not a slug. It becomes a folder inside the zip and an HTML id, so a `/` or `..` in it is refused. |
 
 Nothing is reported while the setting is absent.

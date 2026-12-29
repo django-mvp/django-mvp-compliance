@@ -459,9 +459,9 @@ class HeldRowsQuerySet(models.QuerySet):
     #: What every refusal raises.
     refusal: type[Exception] = PublishedVersionError
     #: What refusing a delete says.
-    delete_message = ""
+    delete_message: Any = ""
 
-    def guards(self) -> "list[tuple[models.QuerySet, set[str], str]]":
+    def guards(self) -> "list[tuple[models.QuerySet, set[str], Any]]":
         """Say which rows are held against which keys.
 
         Returns:
@@ -551,7 +551,7 @@ class FrozenRow(models.Model):
     #: The names of the fields that stop changing, which a subclass sets.
     frozen_field_names: tuple[str, ...] = ()
     #: What publishing a row says when its wording changed since it was read.
-    changed_since_read_message = ""
+    changed_since_read_message: Any = ""
 
     status: Any
     publisher_id: Any
@@ -617,7 +617,8 @@ class FrozenRow(models.Model):
             PublishError: The stored ``markdown`` or ``summary`` differs from this
                 instance's.
         """
-        if stored["markdown"] != self.markdown or stored["summary"] != self.summary:  # type: ignore[attr-defined]
+        wording = (self.markdown, self.summary)  # type: ignore[attr-defined]
+        if (stored["markdown"], stored["summary"]) != wording:
             raise PublishError(self.changed_since_read_message)
 
     @property
@@ -651,14 +652,14 @@ class VersionQuerySet(HeldRowsQuerySet):
     """
 
     refusal = PublishedVersionError
-    delete_message = _("A published version cannot be deleted.")
+    delete_message: Any = _("A published version cannot be deleted.")
     status_message = _(
         "A version's standing changes only when it is locked for translation, "
         "returned to a draft or published."
     )
 
-    def guards(self) -> "list[tuple[models.QuerySet, set[str], str]]":
-        """Hold a published row by its frozen fields and a pending one by its wording."""
+    def guards(self) -> "list[tuple[models.QuerySet, set[str], Any]]":
+        """Hold a published row by its frozen fields, a pending one by its wording."""
         return [
             (
                 self.published(),
@@ -979,7 +980,7 @@ class Version(FrozenRow):
     UNPUBLISHED = (Status.DRAFT, Status.PENDING)
 
     frozen_field_names = PUBLISHED_FROZEN_FIELDS
-    changed_since_read_message = _("This version has changed since it was read.")
+    changed_since_read_message: Any = _("This version has changed since it was read.")
 
     #: The moves of standing a save may make, which are the three the model's own
     #: methods make: locking a draft, returning a pending version to a draft,
@@ -1282,13 +1283,11 @@ class Version(FrozenRow):
             if not is_simultaneous_write(failure):
                 raise
             raise PublishError(
-                _(
-                    "Somebody else published this document at the same moment. Try again."
-                )
+                _("Somebody else published this document just now. Try again.")
             ) from failure
 
     def put_in_force(self, html: str, publisher, publisher_subject: str) -> None:
-        """Write the publication under the document's lock, once ``publish()`` has checked it.
+        """Write the publication under the document's lock.
 
         Args:
             html: The wording rendered at publication.
@@ -1484,9 +1483,9 @@ class TranslationQuerySet(HeldRowsQuerySet):
         return self.exclude(status=Translation.Status.DRAFT)
 
     refusal = PublishedTranslationError
-    delete_message = _("A wording that has been live cannot be deleted.")
+    delete_message: Any = _("A wording that has been live cannot be deleted.")
 
-    def guards(self) -> "list[tuple[models.QuerySet, set[str], str]]":
+    def guards(self) -> "list[tuple[models.QuerySet, set[str], Any]]":
         """Hold every frozen row by its frozen fields."""
         return [
             (
@@ -1675,7 +1674,7 @@ class Translation(FrozenRow):
     objects = TranslationManager()
 
     frozen_field_names = TRANSLATION_FROZEN_FIELDS
-    changed_since_read_message = _("This wording has changed since it was read.")
+    changed_since_read_message: Any = _("This wording has changed since it was read.")
 
     class Meta:
         verbose_name = _("translation")
@@ -1977,7 +1976,7 @@ class AcceptanceQuerySet(models.QuerySet):
         raise RecordedAcceptanceError(_("An acceptance cannot be deleted."))
 
     def bulk_create(self, objs, *args, **kwargs):
-        """Refuse a batch naming a notice, a draft or the wrong person, writing none of it.
+        """Refuse a batch naming a notice, a draft or the wrong person.
 
         ``bulk_create()`` never calls ``save()``, so ``Acceptance.save()``'s
         refusals would not reach it. A row with no ``subject`` takes its user's.
@@ -2377,7 +2376,7 @@ class Acceptance(models.Model):
             )
 
     def settle_subject(self) -> None:
-        """Fill ``subject`` from ``user`` when it is blank, and refuse one that disagrees.
+        """Fill ``subject`` from ``user`` when blank, and refuse one that disagrees.
 
         Every way of reading acceptances goes by ``subject``, so a row filed under
         another person, or under nobody, is never found again.
@@ -2396,7 +2395,7 @@ class Acceptance(models.Model):
             raise RecordError(_("An acceptance's subject must be its user's."))
 
     def save(self, *args, **kwargs) -> None:
-        """Refuse saving an acceptance that is already recorded, or one of a notice or a draft.
+        """Refuse saving a recorded acceptance, or one of a notice or a draft.
 
         A new row with no ``subject`` takes its user's, and one whose ``subject``
         names somebody else is refused.
