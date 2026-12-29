@@ -190,6 +190,14 @@ class PersonalData:
             self.model._meta.get_field(name)  # type: ignore[union-attr]
             for name in self.fields
         ]
+        if not queryset.query.select_related:
+            queryset = queryset.select_related(
+                *(
+                    field.name
+                    for field in fields
+                    if field.is_relation and (field.many_to_one or field.one_to_one)
+                )
+            )
         return PersonalDataSection(
             key=self.key,
             heading=self.heading,
@@ -199,7 +207,7 @@ class PersonalData:
             columns=tuple((field.name, field.verbose_name) for field in fields),
             rows=tuple(
                 tuple(self.get_value(record, field) for field in fields)
-                for record in queryset
+                for record in queryset.iterator()
             ),
         )
 
@@ -455,10 +463,13 @@ class PersonalDataCopy:
             The JSON text.
         """
         data = self.get_data()
-        for section, encoded in zip(self.sections, data["sections"], strict=True):
-            with self.guard(section.kind):
-                json.dumps(encoded, cls=DjangoJSONEncoder)
-        return json.dumps(data, cls=DjangoJSONEncoder, indent=2, ensure_ascii=False)
+        try:
+            return json.dumps(data, cls=DjangoJSONEncoder, indent=2, ensure_ascii=False)
+        except Exception:
+            for section, encoded in zip(self.sections, data["sections"], strict=True):
+                with self.guard(section.kind):
+                    json.dumps(encoded, cls=DjangoJSONEncoder)
+            raise
 
     def get_data(self) -> dict[str, Any]:
         """Return the copy as data: each kind it holds, each record keyed by field name.

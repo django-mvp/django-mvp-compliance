@@ -3641,6 +3641,53 @@ class TestPersonalDataDownload:
 
 
 @pytest.mark.django_db
+class TestPersonalDataRequest:
+    """FS-012 US-3: the copy is asked for through a protected, uncached request."""
+
+    def test_a_post_without_the_csrf_token_is_refused_and_makes_no_copy(
+        self, declare, user
+    ):
+        declare("tests.kinds.Notes")
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(user)
+        confirm(client)
+
+        response = client.post(personal_data_address())
+
+        assert response.status_code == 403
+
+    def test_the_refusal_holds_in_a_project_running_no_csrf_middleware(
+        self, settings, declare, user
+    ):
+        settings.MIDDLEWARE = [
+            name for name in settings.MIDDLEWARE if "csrf" not in name.lower()
+        ]
+        declare("tests.kinds.Notes")
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(user)
+        confirm(client)
+
+        response = client.post(personal_data_address())
+
+        assert response.status_code == 403
+
+    def test_the_page_and_the_download_are_never_stored_by_a_cache(
+        self, declare, client, user
+    ):
+        declare("tests.kinds.Notes")
+        client.force_login(user)
+        confirm(client)
+
+        page = client.get(personal_data_address())
+        download = client.post(personal_data_address())
+        b"".join(download.streaming_content)
+        download.close()
+
+        assert "no-store" in page["Cache-Control"]
+        assert "no-store" in download["Cache-Control"]
+
+
+@pytest.mark.django_db
 class TestPersonalDataCopyFails:
     """FS-012 US-5, US-7: a copy that cannot be made is not handed over."""
 
@@ -4126,6 +4173,15 @@ class TestDeleteAccountSubmit:
 
         assert not type(user).objects.filter(pk=user.pk).exists()
         assert not Note.objects.exists()
+
+    def test_the_page_is_never_stored_by_a_cache(self, declare, client, user):
+        declare("tests.kinds.DeletesNotes")
+        client.force_login(user)
+        confirm(client)
+
+        response = client.get(delete_address())
+
+        assert "no-store" in response["Cache-Control"]
 
     def test_a_post_without_the_csrf_token_is_refused(self, declare, user):
         declare("tests.kinds.DeletesNotes")
