@@ -187,8 +187,6 @@ PERSONAL_DATA = {
     "mvp_compliance.E012",
     "mvp_compliance.E013",
     "mvp_compliance.E014",
-    "mvp_compliance.E015",
-    "mvp_compliance.E016",
     "mvp_compliance.W003",
 }
 NOTES = "tests.kinds.Notes"
@@ -250,7 +248,7 @@ class TestPersonalDataCheck:
     def test_a_kind_with_the_agreements_key_is_an_error_naming_it(self):
         messages = declared("tests.kinds.Agreements")
 
-        assert [message.id for message in messages] == ["mvp_compliance.E013"]
+        assert [message.id for message in messages] == ["mvp_compliance.E006"]
         assert "tests.kinds.Agreements" in messages[0].msg
 
     def test_a_class_that_is_not_a_kind_is_an_error_naming_it(self):
@@ -278,7 +276,7 @@ class TestPersonalDataCheck:
     def test_two_kinds_with_the_same_key_are_an_error_naming_both(self):
         messages = declared(NOTES, "tests.other_kinds.Notes")
 
-        assert [message.id for message in messages] == ["mvp_compliance.E013"]
+        assert [message.id for message in messages] == ["mvp_compliance.E006"]
         assert NOTES in messages[0].msg
         assert "tests.other_kinds.Notes" in messages[0].msg
 
@@ -301,7 +299,7 @@ class TestPersonalDataCheck:
 
         messages = declared(NOTES, MIDDLEWARE=middleware)
 
-        assert [message.id for message in messages] == ["mvp_compliance.E014"]
+        assert [message.id for message in messages] == ["mvp_compliance.E008"]
 
     def test_allauth_is_not_asked_for_while_nothing_is_declared(self):
         middleware = [
@@ -317,8 +315,8 @@ class TestKindChecks:
         [
             ("ListsGroups", "E007"),
             ("ListsReverseRelation", "E007"),
-            ("Bare", "E015"),
-            ("OddKey", "E016"),
+            ("Bare", "E013"),
+            ("OddKey", "E014"),
             ("CannotBeCreated", "E006"),
         ],
     )

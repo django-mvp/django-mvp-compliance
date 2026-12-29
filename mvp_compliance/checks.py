@@ -216,21 +216,20 @@ def check_personal_data(app_configs, **kwargs) -> list[CheckMessage]:
     Returns:
         ``mvp_compliance.E005`` when the setting is a string or not a list,
         ``mvp_compliance.E006`` for each path that does not name a
-        ``PersonalData`` subclass that can be imported and created,
+        ``PersonalData`` subclass that can be imported and created, and for
+        each kind whose key an earlier kind already has,
         ``mvp_compliance.E007`` for each field a kind lists that its model
         lacks or that is not a column of the model's own table,
-        ``mvp_compliance.E008`` when ``allauth.account`` is not installed,
+        ``mvp_compliance.E008`` for each part of django-allauth's account app
+        the pages need and the project lacks,
         ``mvp_compliance.E009`` for each kind that does not say how it is
         erased once another does, for each ``erasure`` that is neither
         constant, and for ``DELETE`` on a kind that does not say whose rows
         are whose, ``mvp_compliance.E012`` when allauth's addresses are not
-        mounted, ``mvp_compliance.E013`` for each kind whose key an earlier
-        kind already has, ``mvp_compliance.E014`` when allauth's account
-        middleware is not listed, ``mvp_compliance.E015`` for each kind that
-        reads its rows without saying whose they are, ``mvp_compliance.E016``
-        for each key that is not a slug, and ``mvp_compliance.W003`` for each
-        kind deleted with the account whose model has no foreign key to the
-        account that deletes with it.
+        mounted, ``mvp_compliance.E013`` for each kind that reads its rows
+        without saying whose they are, ``mvp_compliance.E014`` for each key
+        that is not a slug, and ``mvp_compliance.W003`` for each kind deleted
+        with the account whose model has no cascading foreign key to it.
     """
     paths = personal_data_paths()
     if paths is None:
@@ -286,7 +285,7 @@ def check_personal_data(app_configs, **kwargs) -> list[CheckMessage]:
                     _("%(first)s and %(second)s have the same key, %(key)s.")
                     % {"first": kinds[key], "second": path, "key": key},
                     hint=_("Set a different key on one of them."),
-                    id="mvp_compliance.E013",
+                    id="mvp_compliance.E006",
                 )
             )
         kinds.setdefault(key, path)
@@ -302,8 +301,8 @@ def check_kind(path: str, kind: PersonalData) -> list[CheckMessage]:
         kind: An instance of it.
 
     Returns:
-        ``mvp_compliance.E015`` when it neither overrides ``collect`` nor
-        ``get_queryset``, and ``mvp_compliance.E016`` when its key is not a
+        ``mvp_compliance.E013`` when it neither overrides ``collect`` nor
+        ``get_queryset``, and ``mvp_compliance.E014`` when its key is not a
         slug, since it becomes a folder name and an HTML id.
     """
     errors: list[CheckMessage] = []
@@ -317,7 +316,7 @@ def check_kind(path: str, kind: PersonalData) -> list[CheckMessage]:
                 hint=_(
                     "Override get_queryset(), or collect() for data that is not rows."
                 ),
-                id="mvp_compliance.E015",
+                id="mvp_compliance.E013",
             )
         )
     try:
@@ -328,7 +327,7 @@ def check_kind(path: str, kind: PersonalData) -> list[CheckMessage]:
                 _("The key of %(path)s, %(key)s, is not a slug.")
                 % {"path": path, "key": kind.key},
                 hint=_("Use letters, digits, hyphens and underscores only."),
-                id="mvp_compliance.E016",
+                id="mvp_compliance.E014",
             )
         )
     return errors
@@ -471,9 +470,9 @@ def check_account_app() -> list[CheckMessage]:
     """Report what django-allauth's account app lacks for confirming a person.
 
     Returns:
-        ``mvp_compliance.E008`` when ``allauth.account`` is not installed,
-        ``mvp_compliance.E014`` when its middleware is not listed, and
-        ``mvp_compliance.E012`` when its addresses are not mounted.
+        ``mvp_compliance.E008`` when ``allauth.account`` is not installed, and
+        again when its middleware is not listed, and ``mvp_compliance.E012``
+        when its addresses are not mounted.
     """
     errors: list[CheckMessage] = []
     if not apps.is_installed("allauth.account"):
@@ -488,7 +487,7 @@ def check_account_app() -> list[CheckMessage]:
                 id="mvp_compliance.E008",
             )
         )
-    elif ACCOUNT_MIDDLEWARE not in settings.MIDDLEWARE:
+    if ACCOUNT_MIDDLEWARE not in settings.MIDDLEWARE:
         errors.append(
             Error(
                 _(
@@ -496,7 +495,7 @@ def check_account_app() -> list[CheckMessage]:
                 ),
                 hint=_("Add %(middleware)s to MIDDLEWARE.")
                 % {"middleware": ACCOUNT_MIDDLEWARE},
-                id="mvp_compliance.E014",
+                id="mvp_compliance.E008",
             )
         )
     if apps.is_installed("allauth.account"):
