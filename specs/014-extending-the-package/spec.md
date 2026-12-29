@@ -147,7 +147,7 @@ Research: [research.md](research.md). The maintainer's note on the row component
 
 - What each page shows and does, drawn by the package's own template: FS-004 (document page), FS-005 (comparison), FS-008 (page that asks), FS-009 (the account area's list), FS-012 ("Your data"), FS-013 ("Delete account" and "deleted").
 - Adjusting the page that asks by subclassing its view, `is_optional()` and `record_agreed()`, and mounting a project's own view at its address: FS-008 (US-11).
-- Mixing the line under a document's name into a project's own view, `VersionLeadMixin`: FS-004.
+- Subclassing `DocumentView` to get the line under a document's name in a project's own view: FS-004.
 - Changing how many versions the account area's list shows before folding the rest, `AgreedDocumentsView.shown_first`: FS-009.
 - What each email says and the scenarios for replacing its templates: FS-006.
 - Drawing one declared kind with a template of its own in a person's copy: FS-011.

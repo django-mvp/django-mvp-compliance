@@ -115,7 +115,7 @@ The copy is built in a temporary file (`tempfile.SpooledTemporaryFile`, held in 
 
 ### A copy that cannot be made
 
-Reading a kind, opening a file, drawing a kind's own template and encoding a section's data each run under `PersonalDataCopy.guard()`, which turns any failure into a `PersonalDataError` naming the kind's dotted path, raised from the original. `PersonalDataView.post()` catches it, closes the temporary file, logs the error with the kind, and draws the page again with an error alert, "Your copy could not be made, and nothing was downloaded. Try again later.", and the status 500. No part of a copy is ever handed over.
+Reading a kind, opening a file, drawing a kind's own template and encoding a section's data each run under `PersonalDataCopy.guard()`, which turns any failure into a `PersonalDataError` naming the kind's dotted path, raised from the original. `PersonalDataView.post()` catches it, closes the temporary file, logs the error with the kind, and draws the page again with an error alert, "Your copy could not be made, and nothing was downloaded. The site has been told. If this keeps happening, contact the site.", and the status 500. No part of a copy is ever handed over.
 
 ### Telling the project
 

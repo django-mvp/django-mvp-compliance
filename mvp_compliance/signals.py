@@ -30,7 +30,8 @@ translation_published = Signal()
 #: the version, or ``None``).
 translation_returned_to_draft = Signal()
 
-#: Sent each time a person's copy of their data is handed over as a download.
+#: Sent once a person's copy of their data has been written, just before the download
+#: starts.
 #: Sender: the ``PersonalDataView`` class. Arguments: ``user`` (the person the copy is
 #: about) and ``kinds`` (the key of each kind of record the copy holds, in order:
 #: only the kinds the person has records of, with ``"agreements"`` last when they

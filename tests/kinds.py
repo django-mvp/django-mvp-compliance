@@ -1,5 +1,7 @@
 """Kinds of record the tests declare, by dotted path, in the setting."""
 
+from datetime import datetime
+
 from django.contrib.auth import get_user_model
 from django.db import transaction
 
@@ -224,3 +226,34 @@ class UserProfile(PersonalData):
 
     def get_queryset(self, user):
         return get_user_model().objects.filter(pk=user.pk)
+
+
+class ShortRows(PersonalData):
+    """A kind whose rows hold fewer values than its columns."""
+
+    def collect(self, user):
+        return PersonalDataSection(
+            key=self.key,
+            heading="Short",
+            columns=(("a", "A"), ("b", "B")),
+            rows=((1,),),
+        )
+
+
+class ReturnsNothing(PersonalData):
+    """A kind whose ``collect()`` hands back no section."""
+
+    def collect(self, user):
+        return None
+
+
+class Dated(PersonalData):
+    """A kind holding a datetime that carries no time zone."""
+
+    def collect(self, user):
+        return PersonalDataSection(
+            key=self.key,
+            heading="Dated",
+            columns=(("at", "At"),),
+            rows=((datetime(2026, 5, 1, 12, 0),),),
+        )

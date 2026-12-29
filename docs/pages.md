@@ -121,9 +121,26 @@ before it became a notice, and on an earlier `?version=` address as on the plain
 rest of the page is the same as any document's, and the list beside the wording names it
 along with the documents people agree to.
 
-The page builds this line with `mvp_compliance.views.VersionLeadMixin`. A project
-view that shows a version and wants the same line mixes it in ahead of the django-mvp
-detail view and defines `get_version()`.
+The page builds this line in `DocumentView.get_page_lead()`. A project view that shows a
+version and wants the same line subclasses `mvp_compliance.views.DocumentView`.
+
+**Title, language and announcements.** Each page names itself in its title: a document's page by
+the document, an earlier version's as `Privacy policy, v2026.2 (replaced)`, and a comparison as
+`Changes from v2026.2 to v2026.3, Privacy policy`. The three account pages, "Documents you agreed
+to", "Your data" and "Delete your account", are titled by their own names. A version's wording is
+written in the site's main language (`LANGUAGE_CODE`), whatever language the page is drawn in for
+the visitor, so the element that holds it, on the document and comparison pages and the summaries
+on the page that asks, carries `lang="<that language>"`. A template of your own that draws a
+version's wording does the same with the tag `{% load mvp_compliance %}` and
+`{% wording_language %}`, which prints the code. The notices that are part of the page as it is
+served, such as "This version has been replaced", are drawn with `role="note"`, so a screen
+reader does not read them out as alerts. Only the alerts that report the result of a submission
+keep `role="alert"`.
+
+**Public under `LoginRequiredMiddleware`.** Django 5.1 added `LoginRequiredMiddleware`. The
+document pages, the comparison and the page shown after an account is deleted are marked
+`login_not_required`, so they stay public when a project turns it on. A person deciding whether
+to sign up has to be able to read what they would agree to.
 
 The wording is the `html` stored on the version when it was published, written out
 as it is stored. Nothing renders Markdown while the page is served. That HTML is what the
@@ -396,8 +413,8 @@ same trail as the plain one. The list's trail is the account area, then the list
 Every document page carries a version switcher among its actions: a primary button,
 labelled with the version shown and a dropdown caret, listing every published version of
 the document, newest first, each as `v2026.1 - 26 September 2026` linking to the same
-page with `?version=` and that number. The version shown is marked. The switcher is there
-even when the document has only one published version, and drafts are never listed.
+page with `?version=` and that number. The version shown is marked. The button's accessible name is "Version shown: v2026.1", not the number alone. The switcher is
+there even when the document has only one published version, and drafts are never listed.
 
 ## A superseded version
 
@@ -416,7 +433,10 @@ The comparison page shows the wording of two published versions of one document 
 text: words the newer version added are marked as added, and words it removed are marked as
 removed. Everything else reads as it does on the document's page. Above the text, both
 versions are named with the dates they were in force and a link to each one's page, and two
-dropdowns choose the older and the newer version. When the two read the same, a notice says so
+dropdowns choose the older and the newer version: "From" lists only versions older than the one
+"To" shows, and "To" only versions newer than the one "From" shows, so a choice never makes a
+pair that reads as nonsense. An address that names a version twice still answers, since a person
+may follow a link they were given. When the two read the same, a notice says so
 and the text is shown unmarked.
 
 Anyone can read it, signed in or not. The address names the two versions by number, in either

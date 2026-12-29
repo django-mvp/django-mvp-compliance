@@ -147,7 +147,20 @@ A copy that cannot be completed is never handed over in part. If any kind fails,
 `collect` raises, a file cannot be opened or its own template fails to draw, the person gets
 the page again with an error alert and the status 500, and the log has an error naming the
 failing kind's dotted path, with the original exception attached. The error is a
-`PersonalDataError`, raised from the original, whose `kind` is that path.
+`PersonalDataError`, raised from the original, whose `kind` is that path. Everything a kind
+returns is checked inside that guard: a section of the wrong type, a row that is not as long as
+the columns, a value whose `str()` raises, a kind that cannot be created. Anything else that goes
+wrong while the copy is built, such as django-mvp's stylesheet being missing, ends in the same
+alert, the half-made file is closed and the log names "the copy". The alert says the site has
+been told and to contact the site if it keeps happening.
+
+A site with `USE_TZ = False` works: a naive datetime is shown as it is, and the file name takes
+the date it was made on.
+
+The page's lead says what it is: a copy of the records the site lists about the person, and the
+page names the files only on a site that declares a kind with a file field. The copy's own
+section for the documents a person agreed to adds a column, "Address you agreed from", when any
+of them holds an address, and says so in its description.
 
 ## What a value becomes
 

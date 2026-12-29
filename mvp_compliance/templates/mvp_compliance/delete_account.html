@@ -58,7 +58,7 @@
         <div class="flex flex-col gap-4">
           {% if copy_url %}
             <c-alert variant="info" icon="info" role="note">
-              <span>{% blocktranslate trimmed with url=copy_url %}Deleting cannot be undone. <a class="link" href="{{ url }}">Download a copy of your data</a> first if you want to keep it.{% endblocktranslate %}</span>
+              <span>{% blocktranslate trimmed with url=copy_url %}Deleting cannot be undone. <a class='link' href='{{ url }}'>Download a copy of your data</a> first if you want to keep it.{% endblocktranslate %}</span>
             </c-alert>
           {% else %}
             <p class="max-w-prose">{% translate "Deleting cannot be undone." %}</p>

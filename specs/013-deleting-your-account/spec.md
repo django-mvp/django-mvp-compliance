@@ -157,7 +157,7 @@ Django never deletes a stored file when its row goes, and rolling the database b
 
 ### A deletion that fails
 
-`DeleteAccountView.post()` catches `AccountDeletionError`, logs it at ERROR naming the kind, and draws the page again with the alert "Your account could not be deleted, and nothing was removed. Try again later." and the status 500. The person stays signed in.
+`DeleteAccountView.post()` catches `AccountDeletionError`, logs it at ERROR naming the kind, and draws the page again with the alert "Your account could not be deleted, and nothing was removed. The site has been told. If this keeps happening, contact the site." and the status 500. The person stays signed in.
 
 ### Telling the project
 
