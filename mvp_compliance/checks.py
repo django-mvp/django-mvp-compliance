@@ -363,7 +363,7 @@ def check_fields(path: str, kind: type[PersonalData]) -> list[CheckMessage]:
                 )
             )
             continue
-        if not field.concrete:
+        if not field.concrete or field.many_to_many or field.one_to_many:
             errors.append(
                 Error(
                     _("%(path)s lists %(field)s, which is not stored on %(model)s.")
