@@ -5,6 +5,7 @@ import json
 import re
 import zipfile
 from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 from django.core.files.base import ContentFile
@@ -674,7 +675,10 @@ class TestHowKindsAreDrawnAndNamed:
         page = page_of(open_copy(user, "tests.kinds.Notes"))
         style = re.search(r"<style[^>]*>(.*?)</style>", page, re.S).group(1)
 
-        assert style.strip() == open(finders.find("css/django-mvp.css")).read().strip()
+        assert (
+            style.strip()
+            == Path(finders.find("css/django-mvp.css")).read_text().strip()
+        )
         assert not re.findall(r'(?:src|href)="(?:https?:)?//?[^#"]', page)
 
     def test_a_copy_that_holds_nothing_says_so_and_draws_no_contents(self, user):

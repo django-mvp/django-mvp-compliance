@@ -131,6 +131,7 @@ extend = "ruff-base.toml"
 # The demo project is a demonstration target, never deployed: its settings carry
 # a literal SECRET_KEY on purpose, and it is not part of the documented API.
 "demo/*" = ["S101", "S105", "S106", "D"]
+"tests_demo/*" = ["S101", "D"]
 
 [tool.mypy]
 files = ["mvp_compliance"]
