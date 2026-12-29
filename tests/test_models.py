@@ -4910,3 +4910,58 @@ class TestPutLiveRechecksUnderTheLock:
 
         stored = Translation.objects.get(pk=stale.pk)
         assert stored.status == Translation.Status.CURRENT
+
+
+@pytest.mark.django_db
+class TestWhatRecordingSendsAndRefuses:
+    def test_record_many_sends_no_save_signals_and_record_does(self, user):
+        from django.db.models.signals import post_save, pre_save
+
+        first = VersionFactory(published=True)
+        second = VersionFactory(published=True)
+        heard = []
+
+        def listener(sender, **kwargs):
+            heard.append(sender)
+
+        pre_save.connect(listener, sender=Acceptance, weak=False)
+        post_save.connect(listener, sender=Acceptance, weak=False)
+        try:
+            Acceptance.objects.record_many(user, [first, second])
+            from_many = len(heard)
+            Acceptance.objects.record(UserFactory(), first)
+        finally:
+            pre_save.disconnect(listener, sender=Acceptance)
+            post_save.disconnect(listener, sender=Acceptance)
+
+        assert from_many == 0
+        assert len(heard) == 2
+
+    def test_the_async_routes_refuse_a_notice_as_the_sync_ones_do(self, user):
+        from asgiref.sync import async_to_sync
+
+        notice = VersionFactory(document=DocumentFactory(kind="notice"), published=True)
+
+        async def attempt():
+            raised = []
+            for call in (
+                lambda: Acceptance.objects.acreate(
+                    user=user, version=notice, accepted_at=timezone.now()
+                ),
+                lambda: Acceptance.objects.aget_or_create(
+                    user=user,
+                    version=notice,
+                    defaults={"accepted_at": timezone.now()},
+                ),
+                lambda: Acceptance.objects.abulk_create(
+                    [Acceptance(user=user, version=notice, accepted_at=timezone.now())]
+                ),
+            ):
+                try:
+                    await call()
+                except RecordError:
+                    raised.append(True)
+            return raised
+
+        assert async_to_sync(attempt)() == [True, True, True]
+        assert not Acceptance.objects.exists()

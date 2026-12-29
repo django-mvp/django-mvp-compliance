@@ -2892,3 +2892,74 @@ class TestTheTranslationPages:
         ).content.decode()
 
         assert "First line<br>Second line" in content
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+class TestTheStaffAnswerAboutAPerson:
+    @pytest.fixture
+    def asked(self, client, disclosure_producer):
+        client.force_login(disclosure_producer)
+
+        def ask(text):
+            return client.get(
+                reverse("admin:mvp_compliance_disclosure_changelist"), {"subject": text}
+            )
+
+        return ask
+
+    def test_the_answer_names_the_identifier_the_text_was_read_as(self, asked):
+        person = UserFactory(username="grace")
+
+        content = asked("grace").content.decode()
+
+        assert re.search(rf"<h2>[^<]*{person.pk}</h2>", content)
+
+    def test_a_person_with_nothing_held_gets_an_empty_answer_and_no_section(
+        self, asked
+    ):
+        person = UserFactory()
+
+        response = asked(person.username)
+
+        assert response.context["record"].is_empty
+        assert "<section>" not in response.content.decode()
+
+    def test_a_record_with_no_address_shows_none_and_one_with_one_shows_it(self, asked):
+        person = UserFactory()
+        version = VersionFactory(published=True)
+        AcceptanceFactory(user=person, version=version, ip_address=None)
+        other = UserFactory()
+        AcceptanceFactory(user=other, version=version, ip_address="203.0.113.7")
+
+        without = asked(person.username).content.decode()
+        with_address = asked(other.username).content.decode()
+
+        assert "203.0.113.7" not in without
+        assert "203.0.113.7" in with_address
+
+    def test_the_page_offers_no_comparison_of_versions(self, asked):
+        person = UserFactory()
+        document = DocumentFactory()
+        for _ in range(2):
+            AcceptanceFactory(
+                user=person, version=VersionFactory(document=document, published=True)
+            )
+
+        content = asked(person.username).content.decode()
+
+        assert "/compare/" not in content
+
+    def test_the_answer_for_somebody_who_published_holds_only_their_acceptances(
+        self, asked
+    ):
+        publisher = UserFactory()
+        wrote = VersionFactory()
+        wrote.publish(publisher=publisher)
+        accepted = VersionFactory(published=True)
+        AcceptanceFactory(user=publisher, version=accepted)
+
+        record = asked(publisher.username).context["record"]
+
+        entries = [entry for section in record.sections for entry in section.entries]
+        assert [entry.version_id for entry in entries] == [accepted.pk]

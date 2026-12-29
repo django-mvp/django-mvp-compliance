@@ -477,3 +477,28 @@ class TestWordlessElements:
 
         assert "<ul>" in html
         assert html.index("<ul>") < html.index("<li>") < html.index("</ul>")
+
+
+@pytest.mark.django_db
+class TestAMovedParagraph:
+    def test_it_is_removed_where_it_was_and_added_where_it_is_now(self, document):
+        paragraphs = [
+            "The first paragraph says one thing entirely.",
+            "The second paragraph says another thing.",
+            "The third paragraph says a different thing.",
+            "The fourth paragraph says something else again.",
+        ]
+        older = published(document, "\n\n".join(paragraphs))
+        moved = [*paragraphs[1:], paragraphs[0]]
+        newer = published(document, "\n\n".join(moved))
+
+        html = Comparison.of(older, newer).html()
+
+        reading = Reading(html)
+        removed = reading.words("del")
+        added = reading.words("ins")
+        assert any("first paragraph" in text for text in removed)
+        assert any("first paragraph" in text for text in added)
+        assert html.index("<del") < html.index("second paragraph")
+        assert html.rindex("<ins") > html.index("fourth paragraph")
+        assert not any("second paragraph" in text for text in removed + added)
