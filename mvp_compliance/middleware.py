@@ -30,9 +30,6 @@ CLEAR_SINCE_KEY = "mvp_compliance_clear_since"
 #: is stopped needs to reach their data or delete their account.
 CONFIRMATION_VIEW_NAMES = ("account_reauthenticate", "mfa_reauthenticate")
 
-#: Whether the missing page that asks has been logged in this process.
-reported_missing_page = False
-
 
 def is_beneath(path: str, root: str) -> bool:
     """Say whether ``path`` is ``root`` or lies below it, a segment at a time.
@@ -60,6 +57,9 @@ class AgreementMiddleware:
     Args:
         get_response: The next middleware or the view.
     """
+
+    #: Whether the missing page that asks has been logged in this process.
+    reported_missing_page = False
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponseBase]):
         self.get_response = get_response
@@ -187,9 +187,8 @@ class AgreementMiddleware:
         The system check reports it at start-up, but checks can be silenced and
         a server that does not start through ``manage.py`` never runs them.
         """
-        global reported_missing_page
-        if not reported_missing_page:
-            reported_missing_page = True
+        if not AgreementMiddleware.reported_missing_page:
+            AgreementMiddleware.reported_missing_page = True
             logger.warning(
                 "The page that asks a person to agree has no address, so nobody "
                 "is stopped. Add path('legal/', include('mvp_compliance.urls')) "

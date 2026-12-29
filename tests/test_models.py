@@ -4549,7 +4549,7 @@ class TestVersionYearFollowsTheSite:
 
 @pytest.mark.django_db
 class TestSimultaneousPublication:
-    def test_a_unique_constraint_filled_first_is_a_publish_error_and_leaves_the_draft_publishable(
+    def test_a_unique_number_taken_first_is_a_publish_error_and_the_draft_stays_a_draft(
         self, document
     ):
         first = VersionFactory(document=document, published=True)
@@ -4766,7 +4766,7 @@ class TestRecordManyReportsWhatItFound:
 
 @pytest.mark.django_db
 class TestUpsertsCannotRewriteWhatIsHeld:
-    def test_a_row_with_no_key_that_conflicts_on_a_unique_field_cannot_rewrite_a_version(
+    def test_a_row_with_no_key_conflicting_on_a_unique_field_cannot_rewrite_a_version(
         self, published_version
     ):
         rewritten = Version(

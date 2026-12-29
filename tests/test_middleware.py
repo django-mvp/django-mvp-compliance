@@ -893,7 +893,9 @@ class TestTheAnswerThatSendsAPersonToThePageThatAsks:
 class TestWithoutAPageThatAsks:
     @pytest.fixture(autouse=True)
     def report_again(self, monkeypatch):
-        monkeypatch.setattr(middleware, "reported_missing_page", False)
+        monkeypatch.setattr(
+            middleware.AgreementMiddleware, "reported_missing_page", False
+        )
 
     @pytest.mark.urls("tests.urls_mvp_only")
     def test_everybody_is_let_through_and_it_is_logged_once(

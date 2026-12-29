@@ -477,7 +477,11 @@ def cascades_from(model: type[models.Model], user_model: type, seen: set) -> boo
         and (field.many_to_one or field.one_to_one)
         and getattr(field.remote_field, "on_delete", None) is models.CASCADE
         and field.related_model not in seen
-        and cascades_from(field.related_model, user_model, seen)  # type: ignore[arg-type]
+        and cascades_from(
+            field.related_model,  # type: ignore[arg-type]
+            user_model,
+            seen,
+        )
         for field in model._meta.get_fields()
     )
 
