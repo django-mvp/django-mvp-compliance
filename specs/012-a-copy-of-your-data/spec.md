@@ -117,6 +117,10 @@ The copy is built in a temporary file (`tempfile.SpooledTemporaryFile`, held in 
 
 Reading a kind, opening a file, drawing a kind's own template and encoding a section's data each run under `PersonalDataCopy.guard()`, which turns any failure into a `PersonalDataError` naming the kind's dotted path, raised from the original. `PersonalDataView.post()` catches it, closes the temporary file, logs the error with the kind, and draws the page again with an error alert, "Your copy could not be made, and nothing was downloaded. The site has been told. If this keeps happening, contact the site.", and the status 500. No part of a copy is ever handed over.
 
+### Who may have a copy, and the agreement check
+
+A person who is stopped by the site-wide agreement check (FS-008) is not stopped on the way. allauth's confirmation pages, `account_reauthenticate` and `mfa_reauthenticate`, stay reachable like every address the package serves (FS-008), so a person who will not agree to new terms can still confirm who they are, take their data, without agreeing first.
+
 ### Telling the project
 
 `mvp_compliance.signals.personal_data_copied` is sent with `send_robust` by `PersonalDataView`, once the copy has been written and the download is about to start, with `user` and `kinds`. A receiver that raises is logged and never costs the person their copy. Whatever a receiver keeps is the project's own record.

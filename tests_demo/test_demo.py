@@ -139,3 +139,23 @@ def test_the_documentation_is_mounted_and_its_menu_leads_to_a_legal_document(cli
     assert root.status_code == 200
     assert document.status_code == 200
     assert 'href="/legal/privacy-policy/"' in root.content.decode()
+
+
+def test_every_account_the_seed_makes_is_in_the_guide():
+    from pathlib import Path
+
+    from demo.management.commands import seed_demo
+
+    guide = (
+        Path(__file__).parent.parent / "docs" / "how-to" / "use-the-demo.md"
+    ).read_text()
+    emails = {
+        *seed_demo.ACCOUNTS,
+        *seed_demo.ACCEPTORS,
+        *seed_demo.ASKED,
+        seed_demo.LEAVING,
+        seed_demo.LEAVING_NAMELESS,
+        seed_demo.UNDELETED,
+    }
+
+    assert sorted(email for email in emails if email not in guide) == []

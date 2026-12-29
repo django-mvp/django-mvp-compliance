@@ -73,7 +73,7 @@ falling back to the version's own text.
 - From then on it is frozen, by a guard that holds in migrations too.
 
 The decision is recorded in
-[ADR 0032](../adr/0032-a-translation-keeps-every-wording-it-has-had.md).
+[ADR 0032](https://github.com/django-mvp/django-mvp-compliance/blob/main/docs/adr/0032-a-translation-keeps-every-wording-it-has-had.md).
 
 ## When to look again
 
