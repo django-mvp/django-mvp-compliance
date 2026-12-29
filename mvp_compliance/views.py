@@ -258,8 +258,10 @@ class ComparisonView(MVPDetailView):
         # "to", which the page would swap, or a version with itself unless that is
         # what was asked for.
         position = {version.pk: index for index, version in enumerate(self.versions)}
-        context["from_versions"] = self.versions[position[newer.pk] + (not same) :]
-        context["to_versions"] = self.versions[: position[older.pk] + same]
+        after_newer = position[newer.pk] + (0 if same else 1)
+        up_to_older = position[older.pk] + (1 if same else 0)
+        context["from_versions"] = self.versions[after_newer:]
+        context["to_versions"] = self.versions[:up_to_older]
         context["sides"] = [("older", older), ("newer", newer)]
         return context
 

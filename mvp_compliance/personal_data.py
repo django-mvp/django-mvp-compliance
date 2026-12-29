@@ -36,6 +36,9 @@ from mvp_compliance.models import Acceptance
 
 logger = logging.getLogger(__name__)
 
+#: The load failures ``deletion_offered()`` has already logged in this process.
+logged_failures: set[str] = set()
+
 #: The key of the package's own section, always the copy's last.
 AGREEMENTS = "agreements"
 
@@ -379,11 +382,16 @@ def deletion_offered() -> bool:
             isinstance(kind, PersonalData) and kind.says_how_erased
             for kind in kinds  # type: ignore[union-attr]
         )
-    except Exception:
-        logger.exception(
-            "A kind declared in MVP_COMPLIANCE_PERSONAL_DATA cannot be loaded, so "
-            "the delete page is not offered"
-        )
+    except Exception as failure:
+        # The menu asks on every request, so a failure is logged once for each
+        # distinct message, with its traceback, and not again.
+        message = repr(failure)
+        if message not in logged_failures:
+            logged_failures.add(message)
+            logger.exception(
+                "A kind declared in MVP_COMPLIANCE_PERSONAL_DATA cannot be loaded, "
+                "so the delete page is not offered"
+            )
         return False
 
 
@@ -543,10 +551,8 @@ class PersonalDataCopy:
                 "fields": {name: str(label) for name, label in section.columns},
                 "records": [
                     {
-                        name: self.get_stored(value)
-                        for (name, _label), value in zip(
-                            section.columns, row, strict=True
-                        )
+                        column[0]: self.get_stored(value)
+                        for column, value in zip(section.columns, row, strict=True)
                     }
                     for row in section.rows
                 ],

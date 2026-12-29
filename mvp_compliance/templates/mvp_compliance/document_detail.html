@@ -23,7 +23,7 @@
 {% block page.actions %}
   <c-mvp.dropdown halign="end">
     <c-slot name="button">
-      <c-button variant="primary" text="v{{ version.number }}"><span class="sr-only">{% translate "Version shown:" %}</span>
+      <c-button variant="primary" text="v{{ version.number }}" aria-label="{% translate "Version shown:" %} v{{ version.number }}">
         <c-icon name="chevron-down" />
       </c-button>
     </c-slot>

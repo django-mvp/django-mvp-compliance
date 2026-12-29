@@ -201,7 +201,8 @@ Full reasoning, rejected alternatives and history: [decisions.md](decisions.md).
 
 - `mvp_compliance/personal_data.py` (`PersonalData.erasure`, `PersonalData.DELETE`, `PersonalData.WITH_ACCOUNT`, `PersonalData.erase`, `PersonalData.says_how_erased`, `deletion_offered`, `kind_path`, `get_personal_data`)
 - `mvp_compliance/deletion.py` (`delete_account`)
-- `mvp_compliance/views.py` (`DeleteAccountForm`: `clean_confirmation`; `DeleteAccountView`: `page_title`, `page_lead`, `dispatch`, `get_breadcrumbs`, `get_context_data`, `get_form`, `post`, `announce`; `AccountDeletedView`)
+- `mvp_compliance/forms.py` (`DeleteAccountForm`: `clean_confirmation`)
+- `mvp_compliance/views.py` (`AccountAreaMixin`: `dispatch`, `get_breadcrumbs`; `DeleteAccountView`: `page_title`, `page_lead`, `get_context_data`, `get_form`, `post`, `announce`; `AccountDeletedView`: `get_context_data`)
 - `mvp_compliance/exceptions.py` (`AccountDeletionError`)
 - `mvp_compliance/signals.py` (`account_deleted`)
 - `mvp_compliance/checks.py` (`check_erasure`; id `mvp_compliance.E009`)

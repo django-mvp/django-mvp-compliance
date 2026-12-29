@@ -118,5 +118,4 @@ def site_local_time(value: datetime) -> datetime:
         The moment in the active time zone when the site uses time zones, and
         as it is when the site stores naive datetimes, which cannot be converted.
     """
-    local = timezone.template_localtime(value)  # type: ignore[attr-defined]
-    return local  # type: ignore[no-any-return]
+    return timezone.localtime(value) if timezone.is_aware(value) else value

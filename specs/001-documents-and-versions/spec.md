@@ -223,7 +223,7 @@ The renderer is resolved by `get_renderer()` from `MVP_COMPLIANCE_RENDERER`, a d
 
 ### The kind
 
-`Document.kind` is `Document.Kind.AGREED` ("Agreed to") by default or `Document.Kind.NOTICE` ("Notice"). It belongs to the document, never a version, is not frozen by publication, and is not indexed. Changing it writes, edits and removes no version and no acceptance. A notice's versions are numbered, published, superseded, frozen and served exactly like any other. Its page never carries the "Agreed on" line (`VersionLeadMixin.get_page_lead()`), and the document list beside every page includes notices. A notice is never outstanding and an acceptance of one is refused (FS-007).
+`Document.kind` is `Document.Kind.AGREED` ("Agreed to") by default or `Document.Kind.NOTICE` ("Notice"). It belongs to the document, never a version, is not frozen by publication, and is not indexed. Changing it writes, edits and removes no version and no acceptance. A notice's versions are numbered, published, superseded, frozen and served exactly like any other. Its page never carries the "Agreed on" line (`DocumentView.get_page_lead()`), and the document list beside every page includes notices. A notice is never outstanding and an acceptance of one is refused (FS-007).
 
 ### The slug
 

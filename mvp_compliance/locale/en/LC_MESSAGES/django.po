@@ -64,7 +64,7 @@ msgstr "Published by"
 msgid "Published versions"
 msgstr "Published versions"
 
-#: mvp_compliance/admin.py:450 mvp_compliance/admin.py:902
+#: mvp_compliance/admin.py:450 mvp_compliance/admin.py:903
 msgid "Wording a reader is served"
 msgstr "Wording a reader is served"
 
@@ -96,91 +96,93 @@ msgstr "Draft"
 #: mvp_compliance/admin.py:634
 msgid ""
 "This version was locked for translation or published while you were editing, "
-"so your changes were not saved. What you wrote is below."
+"so your changes were not saved. What you wrote, as far as a message can hold "
+"it, is below."
 msgstr ""
 "This version was locked for translation or published while you were editing, "
-"so your changes were not saved. What you wrote is below."
+"so your changes were not saved. What you wrote, as far as a message can hold "
+"it, is below."
 
-#: mvp_compliance/admin.py:767 mvp_compliance/models.py:1297
+#: mvp_compliance/admin.py:768 mvp_compliance/models.py:1297
 msgid "This version has already been published."
 msgstr "This version has already been published."
 
-#: mvp_compliance/admin.py:772
+#: mvp_compliance/admin.py:773
 #: mvp_compliance/templates/admin/mvp_compliance/version/change_form.html:14
 #: mvp_compliance/templates/admin/mvp_compliance/version/publish_confirmation.html:44
 msgid "Publish"
 msgstr "Publish"
 
-#: mvp_compliance/admin.py:774
+#: mvp_compliance/admin.py:775
 #, python-format
 msgid "Version %(number)s of %(document)s is now published."
 msgstr "Version %(number)s of %(document)s is now published."
 
-#: mvp_compliance/admin.py:797 mvp_compliance/models.py:1191
+#: mvp_compliance/admin.py:798 mvp_compliance/models.py:1191
 msgid "Only a draft can be locked for translation."
 msgstr "Only a draft can be locked for translation."
 
-#: mvp_compliance/admin.py:800
+#: mvp_compliance/admin.py:801
 #: mvp_compliance/templates/admin/mvp_compliance/version/change_form.html:21
 #: mvp_compliance/templates/admin/mvp_compliance/version/lock_confirmation.html:16
 msgid "Lock for translation"
 msgstr "Lock for translation"
 
-#: mvp_compliance/admin.py:801
+#: mvp_compliance/admin.py:802
 msgid "The version is locked for translation."
 msgstr "The version is locked for translation."
 
-#: mvp_compliance/admin.py:822 mvp_compliance/models.py:1229
+#: mvp_compliance/admin.py:823 mvp_compliance/models.py:1229
 msgid "Only a version locked for translation can return."
 msgstr "Only a version locked for translation can return."
 
-#: mvp_compliance/admin.py:825
+#: mvp_compliance/admin.py:826
 #: mvp_compliance/templates/admin/mvp_compliance/version/change_form.html:28
 #: mvp_compliance/templates/admin/mvp_compliance/version/return_to_draft_confirmation.html:14
 msgid "Return to draft"
 msgstr "Return to draft"
 
-#: mvp_compliance/admin.py:826
+#: mvp_compliance/admin.py:827
 msgid "The version is a draft again."
 msgstr "The version is a draft again."
 
-#: mvp_compliance/admin.py:863
+#: mvp_compliance/admin.py:864
 msgid "Translating"
 msgstr "Translating"
 
-#: mvp_compliance/admin.py:873
+#: mvp_compliance/admin.py:874
 #, python-format
 msgid "%(version)s into %(language)s"
 msgstr "%(version)s into %(language)s"
 
-#: mvp_compliance/admin.py:878
+#: mvp_compliance/admin.py:879
 msgid "Live since"
 msgstr "Live since"
 
-#: mvp_compliance/admin.py:890
+#: mvp_compliance/admin.py:891
 msgid "Put live by"
 msgstr "Put live by"
 
-#: mvp_compliance/admin.py:1018
+#: mvp_compliance/admin.py:1019
 msgid "Correct a translation"
 msgstr "Correct a translation"
 
-#: mvp_compliance/admin.py:1061 mvp_compliance/models.py:1827
+#: mvp_compliance/admin.py:1062 mvp_compliance/models.py:1827
 msgid "This wording has already been put live."
 msgstr "This wording has already been put live."
 
-#: mvp_compliance/admin.py:1066
+#: mvp_compliance/admin.py:1067
 #: mvp_compliance/templates/admin/mvp_compliance/translation/change_form.html:14
 #: mvp_compliance/templates/admin/mvp_compliance/translation/publish_confirmation.html:18
 msgid "Put live"
 msgstr "Put live"
 
-#: mvp_compliance/admin.py:1068
+#: mvp_compliance/admin.py:1069
 #, python-format
 msgid "The %(language)s wording of %(version)s is now live."
 msgstr "The %(language)s wording of %(version)s is now live."
 
-#: mvp_compliance/admin.py:1134
+#: mvp_compliance/admin.py:1135
 #: mvp_compliance/templates/admin/mvp_compliance/disclosure/produce.html:5
 msgid "Everything held about a person"
 msgstr "Everything held about a person"
@@ -455,7 +457,7 @@ msgstr "Privacy"
 msgid "Agreements"
 msgstr "Agreements"
 
-#: mvp_compliance/menus.py:31 mvp_compliance/views.py:639
+#: mvp_compliance/menus.py:31 mvp_compliance/views.py:641
 msgid "Your data"
 msgstr "Your data"
 
@@ -984,11 +986,11 @@ msgstr "everything held about a person"
 msgid "Can produce everything held about a person"
 msgstr "Can produce everything held about a person"
 
-#: mvp_compliance/personal_data.py:273 mvp_compliance/views.py:330
+#: mvp_compliance/personal_data.py:276 mvp_compliance/views.py:332
 msgid "Documents you agreed to"
 msgstr "Documents you agreed to"
 
-#: mvp_compliance/personal_data.py:275
+#: mvp_compliance/personal_data.py:278
 msgid ""
 "Each version of this site's documents you agreed to, when you agreed, and "
 "the wording you were shown."
@@ -996,7 +998,7 @@ msgstr ""
 "Each version of this site's documents you agreed to, when you agreed, and "
 "the wording you were shown."
 
-#: mvp_compliance/personal_data.py:279
+#: mvp_compliance/personal_data.py:282
 msgid ""
 "Each version of this site's documents you agreed to, when you agreed, the "
 "address you agreed from and the wording you were shown."
@@ -1004,25 +1006,25 @@ msgstr ""
 "Each version of this site's documents you agreed to, when you agreed, the "
 "address you agreed from and the wording you were shown."
 
-#: mvp_compliance/personal_data.py:304
+#: mvp_compliance/personal_data.py:307
 msgid "Document"
 msgstr "Document"
 
-#: mvp_compliance/personal_data.py:305
+#: mvp_compliance/personal_data.py:308
 #: mvp_compliance/templates/mvp_compliance/agreed_documents.html:29
 #: mvp_compliance/templates/mvp_compliance/agreed_documents.html:46
 msgid "Version"
 msgstr "Version"
 
-#: mvp_compliance/personal_data.py:306
+#: mvp_compliance/personal_data.py:309
 msgid "Agreed on"
 msgstr "Agreed on"
 
-#: mvp_compliance/personal_data.py:309
+#: mvp_compliance/personal_data.py:312
 msgid "Address you agreed from"
 msgstr "Documents you agreed to"
 
-#: mvp_compliance/personal_data.py:310
+#: mvp_compliance/personal_data.py:313
 #: mvp_compliance/templates/mvp_compliance/copy/index.html:52
 msgid "The wording you agreed to"
 msgstr "The wording you agreed to"
@@ -1470,7 +1472,7 @@ msgstr ""
 "address you agreed from, on a site that records it."
 
 #: mvp_compliance/templates/mvp_compliance/delete_account.html:57
-#: mvp_compliance/views.py:748
+#: mvp_compliance/views.py:750
 msgid "Delete your account"
 msgstr "Delete your account"
 
@@ -1637,19 +1639,19 @@ msgstr "Changes from v%(older)s to v%(newer)s"
 msgid "Compare versions"
 msgstr "Compare versions"
 
-#: mvp_compliance/views.py:302
+#: mvp_compliance/views.py:304
 msgid "No account area"
 msgstr "No account area"
 
-#: mvp_compliance/views.py:304
+#: mvp_compliance/views.py:306
 msgid "No confirmation page"
 msgstr "No confirmation page"
 
-#: mvp_compliance/views.py:310
+#: mvp_compliance/views.py:312
 msgid "Account Center"
 msgstr "Account Center"
 
-#: mvp_compliance/views.py:332
+#: mvp_compliance/views.py:334
 msgid ""
 "Each version you accepted on this site, and the date you accepted it. Open a "
 "version to read it exactly as it was."
@@ -1657,11 +1659,11 @@ msgstr ""
 "Each version you accepted on this site, and the date you accepted it. Open a "
 "version to read it exactly as it was."
 
-#: mvp_compliance/views.py:398
+#: mvp_compliance/views.py:400
 msgid "Documents to agree to"
 msgstr "Documents to agree to"
 
-#: mvp_compliance/views.py:410
+#: mvp_compliance/views.py:412
 msgid ""
 "You will not be able to use the app without agreeing to all required "
 "documents."
@@ -1669,20 +1671,20 @@ msgstr ""
 "You will not be able to use the app without agreeing to all required "
 "documents."
 
-#: mvp_compliance/views.py:413
+#: mvp_compliance/views.py:415
 msgid "Agreeing is optional."
 msgstr "Agreeing is optional."
 
-#: mvp_compliance/views.py:641
+#: mvp_compliance/views.py:643
 msgid ""
 "Download a copy of the records this site lists about you, as a single file."
 msgstr "Download a copy of what this site holds about you, as a single file."
 
-#: mvp_compliance/views.py:749
+#: mvp_compliance/views.py:751
 msgid "Delete your account and the records listed below."
 msgstr "Remove your account and what this site holds about you."
 
-#: mvp_compliance/views.py:839
+#: mvp_compliance/views.py:841
 msgid "Your account has been deleted"
 msgstr "Your account has been deleted"
 

@@ -633,9 +633,10 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
                         _(
                             "This version was locked for translation or published "
                             "while you were editing, so your changes were not "
-                            "saved. What you wrote is below."
+                            "saved. What you wrote, as far as a message can hold "
+                            "it, is below."
                         ),
-                        request.POST.get("markdown", ""),
+                        request.POST.get("markdown", "")[:1500],
                     ),
                 )
                 return HttpResponseRedirect(

@@ -908,7 +908,7 @@ Checked against the code at the source commit. Each item names the material abov
 
 ### The kind
 
-- **The notice page reads the kind through the version lead** (007's "A version read through its document's related manager already knows its document", `DocumentView.get_version()` at `views.py:79`). `VersionLeadMixin.get_page_lead()` (`mvp_compliance/views.py`) leaves out the "Agreed on" line when `version.document.kind` is a notice, reading the version from `get_version()`, which `DocumentView` inherits from the same mixin.
+- **The notice page reads the kind through the version lead** (007's "A version read through its document's related manager already knows its document", `DocumentView.get_version()` at `views.py:79`). `DocumentView.get_page_lead()` (`mvp_compliance/views.py`) leaves out the "Agreed on" line when `version.document.kind` is a notice, reading the version from `get_version()`, which `DocumentView` inherits from the same mixin.
 - **R5's other parts were built** (007's D6). Enforcement per document and the site-wide check are FS-008. `docs/ROADMAP.md` still reads as it did; issue https://github.com/django-mvp/django-mvp-compliance/issues/225 covers bringing it up to date.
 
 ### The slug

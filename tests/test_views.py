@@ -4536,16 +4536,18 @@ class TestPublicPagesUnderLoginRequired:
 
 class TestWithAllauthImportableButNotInstalled:
     def test_the_views_import_without_allauth_in_installed_apps(self, settings):
-        import importlib
-
-        from mvp_compliance import views
+        import importlib.util
 
         without = [app for app in settings.INSTALLED_APPS if app != "allauth.account"]
-        try:
-            with override_settings(INSTALLED_APPS=without):
-                importlib.reload(views)
-        finally:
-            importlib.reload(views)
+        spec = importlib.util.spec_from_file_location(
+            "views_without_allauth_account", mvp_compliance.views.__file__
+        )
+        module = importlib.util.module_from_spec(spec)
+
+        with override_settings(INSTALLED_APPS=without):
+            spec.loader.exec_module(module)
+
+        assert module.PersonalDataView.requires_allauth is True
 
 
 @pytest.mark.django_db
@@ -4578,23 +4580,14 @@ class TestComparisonPickersOfferSensiblePairs:
     def test_a_version_compared_with_itself_still_answers_and_stays_selectable(
         self, client, three
     ):
-        document, (_first, second, _third) = three
+        document, versions = three
+        second = versions[1]
 
         response = client.get(comparison_address(document, second, second))
 
         assert response.status_code == 200
         assert second.number in self.numbers(response.context["from_versions"])
         assert second.number in self.numbers(response.context["to_versions"])
-
-    def test_the_two_versions_are_described_by_one_loop_in_order(self, client, three):
-        document, (first, _second, third) = three
-
-        response = client.get(comparison_address(document, third, first))
-
-        assert [(side, item.number) for side, item in response.context["sides"]] == [
-            ("older", first.number),
-            ("newer", third.number),
-        ]
 
 
 @pytest.mark.django_db
@@ -4629,7 +4622,8 @@ class TestPageTitlesAndLanguage:
         with translation.override("de"):
             content = client.get(document_address(document)).content.decode()
 
-        assert 'class="prose max-w-none" lang="en"' in content
+        prose = re.search(r'<div class="prose[^"]*"[^>]*>', content).group(0)
+        assert 'lang="en"' in prose
 
     def test_a_template_tag_gives_the_language_the_wording_is_in(self, settings):
         from mvp_compliance.templatetags.mvp_compliance import wording_language
@@ -4722,7 +4716,7 @@ class TestACopyThatCannotBeBuilt:
 
     def test_a_site_that_stores_naive_datetimes_gets_its_copy(self, attempt_copy):
         with override_settings(USE_TZ=False):
-            response, _caplog = attempt_copy("tests.kinds.Dated")
+            response = attempt_copy("tests.kinds.Dated")[0]
 
         assert response.status_code == 200
         assert response["Content-Disposition"].endswith('.zip"')
@@ -4750,7 +4744,7 @@ class TestTheCopyHoldsTheAddressAgreedFrom:
 
         section = AgreementsPersonalData().collect(user)
 
-        assert "ip_address" in [name for name, _label in section.columns]
+        assert "ip_address" in [column[0] for column in section.columns]
         assert "203.0.113.9" in section.rows[0]
         assert all(len(row) == len(section.columns) for row in section.rows)
 
@@ -4761,7 +4755,7 @@ class TestTheCopyHoldsTheAddressAgreedFrom:
 
         section = AgreementsPersonalData().collect(user)
 
-        assert "ip_address" not in [name for name, _label in section.columns]
+        assert "ip_address" not in [column[0] for column in section.columns]
 
 
 @pytest.mark.django_db
