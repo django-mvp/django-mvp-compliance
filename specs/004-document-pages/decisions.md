@@ -287,7 +287,7 @@ Checked against the code at the source commit. Each item names the material abov
 ### One page per document, the version chosen by `?version=`
 
 - **The switcher is labelled with the version shown** (006's D6 and D7, "a 'Previous versions' dropdown"). After the third walkthrough the dropdown among the page's actions is the version switcher: a primary button labelled `v<number>` with the version shown, listing every published version newest first, the version shown marked (`document_detail.html`, `tests/test_views.py::TestVersionSwitcher`). Issue https://github.com/django-mvp/django-mvp-compliance/issues/206 reports that its accessible name is only the number.
-- **Earlier versions share the document page's title** (006's FR-009, the version named in the line under the name). The line under the name is the page's lead, drawn in the shell's title area (`VersionLeadMixin.get_page_lead()`, `tests/test_views.py::TestPageLead::test_the_document_page`), but the browser title is the document's name on every `?version=` address. Issue https://github.com/django-mvp/django-mvp-compliance/issues/206 covers it.
+- **Earlier versions share the document page's title** (006's FR-009, the version named in the line under the name). The line under the name is the page's lead, drawn in the shell's title area (`DocumentView.get_page_lead()`, `tests/test_views.py::TestPageLead::test_the_document_page`), but the browser title is the document's name on every `?version=` address. Issue https://github.com/django-mvp/django-mvp-compliance/issues/206 covers it.
 
 ### A superseded version, and the line under the name
 

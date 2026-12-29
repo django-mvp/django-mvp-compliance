@@ -9,7 +9,10 @@ asked. A request to delete a person's data reaches their account and whatever th
 holds, and leaves their acceptances in place.
 
 The one route that removes an acceptance stays the one ADR 0008 describes: removing the account,
-when the project has set `MVP_COMPLIANCE_ACCEPTANCES_SURVIVE_ACCOUNT_REMOVAL = False`.
+when the project has set `MVP_COMPLIANCE_ACCEPTANCES_SURVIVE_ACCOUNT_REMOVAL = False`. The page
+this package places in the account area for deleting an account is an account removal, so it
+follows that setting: with it `False`, the person's acceptances go with the account they asked
+to delete, and the page lists them as deleted. It is not a path that selects among acceptances.
 
 ## Why
 

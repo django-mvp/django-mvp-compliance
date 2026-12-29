@@ -111,7 +111,7 @@ class Comparison:
         return token.startswith("<")
 
     def tag_name(self, token: str) -> str:
-        """The lower-case element name of a tag token, or an empty string."""
+        """Return the lower-case element name of a tag token, or an empty string."""
         found = self.NAME.match(token)
         return found.group(1).lower() if found else ""
 
@@ -126,7 +126,7 @@ class Comparison:
         return 1
 
     def words_of(self, block: list[str]) -> list[str]:
-        """The words of a block: its tokens without tags or whitespace."""
+        """Return the words of a block: its tokens without tags or whitespace."""
         # The tag test is ``is_tag``, written out: this runs once per token.
         return [t for t in block if not t.startswith("<") and not t.isspace()]
 
@@ -159,7 +159,7 @@ class Comparison:
         return [part for block in found for part in self.open_list(block)]
 
     def open_list(self, block: list[str]) -> list[list[str]]:
-        """A list as its opening tag, its items and its closing tag."""
+        """Return a list as its opening tag, its items and its closing tag."""
         name = self.tag_name(block[0])
         if (
             name not in self.LISTS
@@ -170,7 +170,7 @@ class Comparison:
         return [[block[0]], *self.blocks("".join(block[1:-1])), [block[-1]]]
 
     def signature(self, blocks: list[list[str]]) -> list[str]:
-        """What each block is compared as: its words, joined by single spaces.
+        """Return what each block is compared as: its words, joined by single spaces.
 
         A block with no words, such as a list's own tags or a rule, is compared
         as its element names, so a list's wrapper never matches a rule.
@@ -182,7 +182,7 @@ class Comparison:
         ]
 
     def reading(self, html: str) -> list[str]:
-        """What a text says: the words of each element that has any."""
+        """Return what a text says: the words of each element that has any."""
         found = (" ".join(self.words_of(block)) for block in self.blocks(html))
         return [words for words in found if words]
 
@@ -318,7 +318,7 @@ class Comparison:
 
     @staticmethod
     def key(token: str) -> str:
-        """What a token is compared as: any whitespace counts as one space."""
+        """Return what a token is compared as: any whitespace counts as one space."""
         return " " if token.isspace() else token
 
     @staticmethod

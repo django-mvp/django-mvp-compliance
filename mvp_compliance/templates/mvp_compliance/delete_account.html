@@ -1,5 +1,8 @@
 {% extends "mvp/account/base.html" %}
 {% load i18n static %}
+{% block title %}
+  {{ page.title }}
+{% endblock title %}
 {% block extra_js %}
   {{ block.super }}
   <script defer src="{% static 'mvp_compliance/delete_account.js' %}"></script>
@@ -8,7 +11,7 @@
   <c-mvp.page>
     {% if failed %}
       <c-alert variant="error" icon="error" data-deletion-failed>
-        <span>{% translate "Your account could not be deleted, and nothing was removed. Try again later." %}</span>
+        <span>{% translate "Your account could not be deleted, and nothing was removed. The site has been told. If this keeps happening, contact the site." %}</span>
       </c-alert>
     {% elif form.errors %}
       <c-alert variant="error" icon="error" data-not-deleted>
@@ -44,7 +47,7 @@
               <div>
                 <div class="font-medium">{{ kept.heading }}</div>
                 <div class="text-sm text-base-content/70">
-                  {% translate "The record of each version you agreed to, and when, is kept as evidence of what you agreed to. It no longer names your account." %}
+                  {% translate "The record of each version you agreed to is kept as evidence of what you agreed to. It holds the document, the version, when you agreed, and an identifier the site can use to find these records again. It also holds the address you agreed from, on a site that records it." %}
                 </div>
               </div>
             </li>
@@ -54,12 +57,8 @@
       <c-card only><c-card.header title="{% translate "Delete your account" %}" /><c-card.body>
         <div class="flex flex-col gap-4">
           {% if copy_url %}
-            <c-alert variant="info" icon="info">
-              <span>
-                {% translate "Deleting cannot be undone." %}
-                <a class="link" href="{{ copy_url }}">{% translate "Download a copy of your data" %}</a>
-                {% translate "first if you want to keep it." %}
-              </span>
+            <c-alert variant="info" icon="info" role="note">
+              <span>{% blocktranslate trimmed with url=copy_url %}Deleting cannot be undone. <a class='link' href='{{ url }}'>Download a copy of your data</a> first if you want to keep it.{% endblocktranslate %}</span>
             </c-alert>
           {% else %}
             <p class="max-w-prose">{% translate "Deleting cannot be undone." %}</p>

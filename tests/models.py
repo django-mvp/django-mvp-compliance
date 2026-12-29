@@ -42,3 +42,13 @@ class Pin(models.Model):
     """A row that refuses the deletion of the account it points at."""
 
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+
+
+class Reference(models.Model):
+    """A row that points at the user and leaves the database to refuse the deletion.
+
+    With ``DO_NOTHING`` the foreign key is deferred, so the violation surfaces when
+    the transaction commits, not when the account is deleted.
+    """
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.DO_NOTHING)

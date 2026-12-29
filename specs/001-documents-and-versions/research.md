@@ -278,7 +278,7 @@ follows `create_default_site`:
 - the `using` and `apps` arguments it is given, the historical `Document` from
   `apps.get_model("mvp_compliance", "Document")`, returning when the model is absent (a `migrate`
   back to zero) and when `router.allow_migrate_model(using, Document)` says no;
-- the module is `mvp_compliance/management.py`, as `django.contrib.sites` names its own.
+- the module is `mvp_compliance/declared.py`, as `django.contrib.sites` names its own.
 
 The historical model has the field defaults, so `kind` and `enforced` start as they do for a
 document made in the admin (FR-003) without the receiver naming either.

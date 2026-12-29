@@ -95,7 +95,7 @@ Delivered before this spec was written; described from the code in https://githu
 
 ### What the page shows
 
-`DocumentView` reads the document from `Document.objects.in_force()`, so a document with only drafts, only a pending version (FS-003) or no version at all is "not found". `get_version()` reads the document's published versions once with `with_replaced_at()` (FS-001) and picks the one named by `?version=`, or the version in force when there is no parameter; a value that names no published version of the document is "not found" for everybody. The title is the document's name and the breadcrumb trail is that name alone, with or without `?version=`. The lead under the name is `v<number> - <date>`, the day the version was published in the project's date format, built by `VersionLeadMixin.get_page_lead()`. The wording is the version's stored `html`, written out as stored inside `prose max-w-none`; nothing renders Markdown while the page is served, so what the configured renderer allowed at publication is what the page serves. `DocumentView.directory` is empty, so the shell draws no link to edit or delete. Drafts are previewed in the admin (FS-002), never here.
+`DocumentView` reads the document from `Document.objects.readable()`, so a document with only drafts, only a pending version (FS-003) or no version at all is "not found". `get_version()` reads the document's published versions once with `with_replaced_at()` (FS-001) and picks the one named by `?version=`, or the version in force when there is no parameter; a value that names no published version of the document is "not found" for everybody. The title is the document's name and the breadcrumb trail is that name alone, with or without `?version=`. The lead under the name is `v<number> - <date>`, the day the version was published in the project's date format, built by `DocumentView.get_page_lead()`. The wording is the version's stored `html`, written out as stored inside `prose max-w-none`; nothing renders Markdown while the page is served, so what the configured renderer allowed at publication is what the page serves. `DocumentView.directory` is empty, so the shell draws no link to edit or delete. Drafts are previewed in the admin (FS-002), never here.
 
 ### A superseded version
 
@@ -111,7 +111,7 @@ Among the page's actions, a `c-mvp.dropdown` drawn as a primary button labelled 
 
 ### The line for a signed-in person
 
-When the visitor is signed in and accepted the version shown, `VersionLeadMixin.get_page_lead()` adds `· Agreed on <date>` with the day of the acceptance, read with `Acceptance.objects.for_person()`. A visitor who is not signed in costs no acceptance query. A notice's line never carries it (FS-001). A project view that shows a version and wants the same line mixes `VersionLeadMixin` in ahead of the django-mvp detail view and defines `get_version()`.
+When the visitor is signed in and accepted the version shown, `DocumentView.get_page_lead()` adds `· Agreed on <date>` with the day of the acceptance, read with `Acceptance.objects.for_person()`. A visitor who is not signed in costs no acceptance query. A notice's line never carries it (FS-001). A project view that shows a version and wants the same line subclasses `DocumentView`.
 
 ### Shell, language and wording
 
@@ -143,7 +143,7 @@ Full reasoning, rejected alternatives and history: [decisions.md](decisions.md).
 
 ## Code
 
-- `mvp_compliance/views.py` (`DocumentView`, `DocumentView.get_queryset`, `get_context_data`, `get_version`, `get_page_title`, `get_breadcrumbs`, `DocumentView.directory`; `VersionLeadMixin`, `VersionLeadMixin.get_version`, `get_page_lead`)
+- `mvp_compliance/views.py` (`DocumentView`, `DocumentView.get_queryset`, `get_context_data`, `get_version`, `get_page_title`, `get_breadcrumbs`, `DocumentView.get_page_lead`)
 - `mvp_compliance/urls.py` (`app_name = "mvp_compliance"`, URL name `document`, the fixed routes ahead of it)
 - `mvp_compliance/templates/mvp_compliance/document_detail.html` (blocks `page.side`, `page.actions`, `page.content`; `c-mvp.page.side`, `c-mvp.page.side.toggle`, `c-mvp.dropdown`, `c-alert`)
 - `mvp_compliance/models.py` (`DocumentQuerySet.in_force`, `VersionQuerySet.published`, `VersionQuerySet.with_replaced_at`, `AcceptanceManager.for_person`)

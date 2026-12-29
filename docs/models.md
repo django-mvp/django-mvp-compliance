@@ -158,9 +158,9 @@ language of the site.
 
 `mvp_compliance.conf.declared_documents()` returns the setting as the project wrote it, an empty
 dict when it is unset (a value that is not a mapping is reported by `mvp_compliance.E010`), read
-each time it is called. `mvp_compliance.management.create_declared_documents` is
+each time it is called. `mvp_compliance.declared.create_declared_documents` is
 the `post_migrate` receiver that creates the missing documents, and
-`mvp_compliance.management.declaration_faults(missing, owners)` is the check it runs first. It
+`mvp_compliance.declared.declaration_faults(missing, owners)` is the check it runs first. It
 takes the declarations no document has, as slug to name, and the slug of the document that
 already holds each name, and returns one message per faulty declaration. It returns an empty
 list when all are sound.

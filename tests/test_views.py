@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import pytest
 from allauth.account.internal.flows.login import AUTHENTICATION_METHODS_SESSION_KEY
 from django.apps import apps
+from django.core.exceptions import ImproperlyConfigured
 from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.db import DatabaseError, connection
@@ -482,7 +483,7 @@ class TestSupersededVersionAlert:
 
         content = client.get(version_address(document, first.number)).content.decode()
 
-        assert content.count('role="alert"') == 1
+        assert content.count('role="note"') == 1
 
     def test_the_alert_names_the_dates_it_was_in_force(self, client):
         document = DocumentFactory()
@@ -510,7 +511,7 @@ class TestSupersededVersionAlert:
 
         content = client.get(document_address(document)).content.decode()
 
-        assert 'role="alert"' not in content
+        assert 'role="note"' not in content
 
     def test_the_version_in_forces_own_number_as_the_parameter_shows_no_alert_either(
         self, client
@@ -520,7 +521,7 @@ class TestSupersededVersionAlert:
 
         content = client.get(version_address(document, current.number)).content.decode()
 
-        assert 'role="alert"' not in content
+        assert 'role="note"' not in content
 
 
 @pytest.mark.django_db
@@ -894,7 +895,7 @@ class TestDocumentPageComparisons:
 
         content = client.get(version_address(document, first.number)).content.decode()
 
-        alert = content[content.index('role="alert"') : content.index('class="prose')]
+        alert = content[content.index('role="note"') : content.index('class="prose')]
         assert comparison_href(document, first, current) in alert
 
     def test_the_version_in_force_has_no_alert_to_carry_the_link(self, client):
@@ -904,7 +905,7 @@ class TestDocumentPageComparisons:
 
         content = client.get(document_address(document)).content.decode()
 
-        assert 'role="alert"' not in content
+        assert 'role="note"' not in content
 
     def test_the_query_count_is_what_it_was_before_the_links(self, client):
         document = DocumentFactory()
@@ -914,9 +915,10 @@ class TestDocumentPageComparisons:
         with CaptureQueriesContext(connection) as captured:
             client.get(version_address(document, first.number))
 
-        # The document, its versions, the version shown, the list of documents
-        # and the shell's own reads, as the page cost before it linked anywhere.
-        assert len(captured) == 7
+        # The document, its versions, the version shown and the list of
+        # documents, as the page cost before it linked anywhere. The version
+        # shown is read once for the page, and the list loads no version.
+        assert len(captured) == 4
 
     def test_the_query_count_does_not_grow_with_the_versions(self, client):
         small = DocumentFactory()
@@ -4141,7 +4143,7 @@ class TestDeleteAccountSubmit:
         assert response.status_code == 302
         assert response["Location"].startswith(reverse("account_login"))
 
-    def test_the_deleted_page_answers_an_anonymous_request(self, client):
+    def test_the_deleted_page_answers_an_anonymous_request(self, client, leaving):
         assert client.get(reverse("mvp_compliance:account-deleted")).status_code == 200
 
     def test_signing_in_with_the_old_details_fails(self, client, leaving):
@@ -4496,3 +4498,314 @@ class TestPendingIsNotAgreedTo:
 
         assert response.status_code == 200
         assert not Acceptance.objects.exists()
+
+
+@pytest.mark.django_db
+class TestPublicPagesUnderLoginRequired:
+    """The pages a person reads before signing up stay readable."""
+
+    @pytest.fixture(autouse=True)
+    def login_required(self, settings):
+        settings.MIDDLEWARE = [
+            *settings.MIDDLEWARE,
+            "django.contrib.auth.middleware.LoginRequiredMiddleware",
+        ]
+
+    def test_the_document_the_comparison_and_the_page_after_deletion_are_public(
+        self, client, declare
+    ):
+        declare("tests.kinds.DeletesNotes")
+        document = DocumentFactory()
+        first = published(document, "One")
+        second = published(document, "Two")
+
+        answers = [
+            client.get(document_address(document)).status_code,
+            client.get(comparison_address(document, first, second)).status_code,
+            client.get(reverse("mvp_compliance:account-deleted")).status_code,
+        ]
+
+        assert answers == [200, 200, 200]
+
+    def test_the_page_that_asks_still_wants_a_signed_in_person(self, client):
+        response = client.get(reverse("mvp_compliance:agree"))
+
+        assert response.status_code == 302
+        assert response["Location"].startswith(reverse("account_login"))
+
+
+class TestWithAllauthImportableButNotInstalled:
+    def test_the_views_import_without_allauth_in_installed_apps(self, settings):
+        import importlib.util
+
+        without = [app for app in settings.INSTALLED_APPS if app != "allauth.account"]
+        spec = importlib.util.spec_from_file_location(
+            "views_without_allauth_account", mvp_compliance.views.__file__
+        )
+        module = importlib.util.module_from_spec(spec)
+
+        with override_settings(INSTALLED_APPS=without):
+            spec.loader.exec_module(module)
+
+        assert module.PersonalDataView.requires_allauth is True
+
+
+@pytest.mark.django_db
+class TestComparisonPickersOfferSensiblePairs:
+    @pytest.fixture
+    def three(self):
+        document = DocumentFactory()
+        return document, [published(document, f"Wording {n}") for n in (1, 2, 3)]
+
+    @staticmethod
+    def numbers(versions):
+        return [version.number for version in versions]
+
+    def test_from_lists_only_older_versions_and_to_only_newer_ones(self, client, three):
+        document, (first, second, third) = three
+
+        response = client.get(comparison_address(document, second, third))
+
+        assert (
+            self.numbers(response.context["from_versions"])
+            == [
+                second.number,
+                first.number,
+            ][: len(response.context["from_versions"])]
+        )
+        assert third.number not in self.numbers(response.context["from_versions"])
+        assert first.number not in self.numbers(response.context["to_versions"])
+        assert self.numbers(response.context["to_versions"]) == [third.number]
+
+    def test_a_version_compared_with_itself_still_answers_and_stays_selectable(
+        self, client, three
+    ):
+        document, versions = three
+        second = versions[1]
+
+        response = client.get(comparison_address(document, second, second))
+
+        assert response.status_code == 200
+        assert second.number in self.numbers(response.context["from_versions"])
+        assert second.number in self.numbers(response.context["to_versions"])
+
+
+@pytest.mark.django_db
+class TestPageTitlesAndLanguage:
+    def test_a_replaced_version_and_a_comparison_have_titles_of_their_own(self, client):
+        document = DocumentFactory(name="Privacy policy")
+        first = published(document, "One")
+        second = published(document, "Two")
+
+        current = client.get(document_address(document)).context["version"]
+        old = client.get(version_address(document, first.number))
+        comparison = client.get(comparison_address(document, first, second))
+
+        titles = [
+            re.search(r"<title>(.*?)</title>", r.content.decode(), re.S)
+            .group(1)
+            .strip()
+            for r in (client.get(document_address(document)), old, comparison)
+        ]
+        assert current.number == second.number
+        assert len(set(titles)) == 3
+        assert first.number in titles[1]
+        assert first.number in titles[2] and second.number in titles[2]
+
+    def test_the_wording_is_marked_with_the_sites_main_language_not_the_visitors(
+        self, client, site_languages, settings
+    ):
+        settings.LANGUAGE_CODE = "en"
+        document = DocumentFactory()
+        published(document, "English wording")
+
+        with translation.override("de"):
+            content = client.get(document_address(document)).content.decode()
+
+        prose = re.search(r'<div class="prose[^"]*"[^>]*>', content).group(0)
+        assert 'lang="en"' in prose
+
+    def test_a_template_tag_gives_the_language_the_wording_is_in(self, settings):
+        from mvp_compliance.templatetags.mvp_compliance import wording_language
+
+        settings.LANGUAGE_CODE = "en"
+
+        assert wording_language() == "en"
+
+
+@pytest.mark.django_db
+class TestTheDeletedPageAndItsLink:
+    def test_it_is_mounted_only_where_deletion_is_offered(self, declare):
+        declare("tests.kinds.Notes")
+
+        with pytest.raises(NoReverseMatch):
+            reverse("mvp_compliance:account-deleted")
+
+    def test_its_link_goes_to_the_logout_redirect_not_a_fixed_root(
+        self, client, leaving, settings
+    ):
+        settings.LOGOUT_REDIRECT_URL = "/after/"
+
+        response = client.get(reverse("mvp_compliance:account-deleted"))
+
+        assert response.context["site_url"] == "/after/"
+
+    def test_without_one_the_link_goes_to_the_root(self, client, leaving, settings):
+        settings.LOGOUT_REDIRECT_URL = None
+
+        response = client.get(reverse("mvp_compliance:account-deleted"))
+
+        assert response.context["site_url"] == "/"
+
+
+@pytest.mark.django_db
+class TestDeletingTwiceDeletesOnce:
+    def test_the_second_submission_erases_and_announces_nothing(self, user):
+        from mvp_compliance.deletion import delete_account
+        from tests.kinds import Erases
+
+        Erases.erased.clear()
+        kinds = [Erases()]
+        pk = user.pk
+
+        first = delete_account(user, kinds)
+        second = delete_account(user, kinds)
+
+        assert (first, second) == (True, False)
+        assert Erases.erased == [pk]
+
+
+@pytest.mark.django_db
+class TestACopyThatCannotBeBuilt:
+    @pytest.fixture
+    def attempt_copy(self, declare, client, user, caplog):
+        def ask(path):
+            declare(path)
+            client.force_login(user)
+            confirm(client)
+            with caplog.at_level(logging.ERROR, logger="mvp_compliance.views"):
+                return client.post(personal_data_address()), caplog
+
+        return ask
+
+    @pytest.mark.parametrize(
+        "path",
+        ["tests.kinds.ShortRows", "tests.kinds.ReturnsNothing"],
+    )
+    def test_a_kind_that_returns_something_no_copy_can_be_drawn_from_fails_as_itself(
+        self, attempt_copy, path
+    ):
+        response, caplog = attempt_copy(path)
+
+        assert response.status_code == 500
+        assert not response.has_header("Content-Disposition")
+        assert path in caplog.text
+
+    def test_any_other_failure_while_building_ends_in_the_same_alert(
+        self, attempt_copy
+    ):
+        with patch(
+            "mvp_compliance.personal_data.PersonalDataCopy.get_page",
+            side_effect=ImproperlyConfigured("no stylesheet"),
+        ):
+            response, caplog = attempt_copy("tests.kinds.Notes")
+
+        assert response.status_code == 500
+        assert response.context["failed"] is True
+        assert "the copy failed" in caplog.text
+
+    def test_a_site_that_stores_naive_datetimes_gets_its_copy(
+        self, declare, client, user
+    ):
+        # Declared before the setting changes, so its teardown restores a state
+        # that still has time zones on.
+        declare("tests.kinds.Dated")
+        client.force_login(user)
+        confirm(client)
+
+        with override_settings(USE_TZ=False):
+            response = client.post(personal_data_address())
+
+        assert response.status_code == 200
+        assert response["Content-Disposition"].endswith('.zip"')
+
+    def test_the_page_names_files_only_when_a_kind_holds_some(
+        self, declare, client, user
+    ):
+        client.force_login(user)
+        confirm(client)
+
+        declare("tests.kinds.Custom")
+        without = client.get(personal_data_address()).context["holds_files"]
+        declare("tests.kinds.Notes")
+        with_files = client.get(personal_data_address()).context["holds_files"]
+
+        assert (without, with_files) == (False, True)
+
+
+@pytest.mark.django_db
+class TestTheCopyHoldsTheAddressAgreedFrom:
+    def test_a_column_for_it_exists_when_an_acceptance_holds_one(self, user):
+        from mvp_compliance.personal_data import AgreementsPersonalData
+
+        AcceptanceFactory(user=user, ip_address="203.0.113.9")
+
+        section = AgreementsPersonalData().collect(user)
+
+        assert "ip_address" in [column[0] for column in section.columns]
+        assert "203.0.113.9" in section.rows[0]
+        assert all(len(row) == len(section.columns) for row in section.rows)
+
+    def test_no_column_when_none_holds_one(self, user):
+        from mvp_compliance.personal_data import AgreementsPersonalData
+
+        AcceptanceFactory(user=user)
+
+        section = AgreementsPersonalData().collect(user)
+
+        assert "ip_address" not in [column[0] for column in section.columns]
+
+
+@pytest.mark.django_db
+class TestAnAgreementThatWasDroppedIsNotTreatedAsRecorded:
+    def test_the_page_says_it_was_not_recorded_and_logs_an_error(
+        self, client, user, caplog
+    ):
+        version = published(DocumentFactory(), "Wording")
+        client.force_login(user)
+
+        with (
+            patch.object(AgreementView, "record_agreed"),
+            caplog.at_level(logging.ERROR, logger="mvp_compliance.views"),
+        ):
+            response = client.post(
+                reverse("mvp_compliance:agree"),
+                {"agree": version.pk, "listed": version.pk},
+            )
+
+        assert response.status_code == 200
+        assert response.context["failed"] is True
+        assert "was not recorded" in caplog.text
+
+
+@pytest.mark.django_db(transaction=True)
+class TestDeletionUnderAtomicRequests:
+    def test_a_foreign_key_that_refuses_the_commit_leaves_the_person_signed_in(
+        self, declare, client, user
+    ):
+        from tests.models import Reference
+
+        connection.settings_dict["ATOMIC_REQUESTS"] = True
+        try:
+            declare("tests.kinds.WithAccount")
+            Reference.objects.create(owner=user)
+            client.force_login(user)
+            confirm(client)
+
+            response = client.post(delete_address(), {"confirmation": user.email})
+
+            assert response.status_code == 500
+            assert type(user).objects.filter(pk=user.pk).exists()
+            assert "_auth_user_id" in client.session
+        finally:
+            connection.settings_dict["ATOMIC_REQUESTS"] = False

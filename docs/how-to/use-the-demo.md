@@ -24,10 +24,10 @@ The password for every account is `password`.
 
 | Sign in as | Can do |
 |---|---|
-| `editor.user@example.com` | Write, preview and discard versions. Cannot publish. |
+| `editor.user@example.com` | Write, preview and discard versions. Cannot publish. Reaches the admin without agreeing to the documents first. |
 | `publisher.user@example.com` | Everything the editor can, and publish. |
 | `super.user@example.com` | Everything, including the rest of the admin. |
-| `staff.user@example.com` | Reach the admin and nothing in this package. |
+| `staff.user@example.com` | Reach the admin and nothing in this package. Is asked to agree to the documents first, like any other signed-in person. |
 | `regular.user@example.com` | Not staff. Cannot reach the admin at all. Has agreed to nothing. |
 | `veteran.user@example.com` | On the site since it opened: 49 acceptances, forty of them of one document. |
 | `acceptor.user@example.com` | Agreed to the privacy policy twice and the terms once. All of it is in force. |

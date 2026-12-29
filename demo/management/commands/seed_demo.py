@@ -759,7 +759,12 @@ class Command(BaseCommand):
         # they reach it without first agreeing to what the site publishes.
         group.user_set.add(
             *get_user_model().objects.filter(
-                username__in=[SUPPORT_ACCOUNT, "publisher.user", "translator.user"]
+                username__in=[
+                    SUPPORT_ACCOUNT,
+                    "editor.user",
+                    "publisher.user",
+                    "translator.user",
+                ]
             )
         )
 
@@ -781,22 +786,28 @@ class Command(BaseCommand):
     def make_acceptances(self):
         """Record the acceptances the disclosure page is there to produce.
 
-        Guarded on there being none at all rather than on each record: an
-        acceptance cannot be edited or deleted once written, so re-seeding one
-        is not something this can undo.
+        Each account in ``ACCEPTORS`` is made on every run, as the others are, so
+        one that was deleted comes back. Its history is recorded only when it
+        holds none: an acceptance cannot be edited or deleted once written, so
+        recording one again would add to a history rather than restore it, while a
+        recreated account has a new key and so starts with none. The departed
+        account cannot come back and is made once, on a database with no
+        acceptances.
         """
-        if Acceptance.objects.exists():
-            self.stdout.write("  acceptances: already seeded")
-            return
-
+        fresh = not Acceptance.objects.exists()
         for email, accepted in ACCEPTORS.items():
             person = self.make_account(email, False, False, [])
+            if Acceptance.objects.for_person(person).exists():
+                self.stdout.write(f"  {email}: acceptances already seeded")
+                continue
             for name, number, day in accepted:
                 version = Version.objects.get(document__name=name, number=number)
                 with on(*day):
                     Acceptance.objects.record(person, version, request=self.request())
             self.stdout.write(f"  {email}: {len(accepted)} acceptances")
 
+        if not fresh:
+            return
         departed = self.make_account(DEPARTED, False, False, [])
         privacy = Document.objects.get(name="Privacy policy")
         subject = Acceptance.subject_of(departed)
@@ -823,14 +834,15 @@ class Command(BaseCommand):
     def make_uploads(self):
         """Give two accounts uploads with real files, for the copy of their data.
 
-        Guarded on there being none at all, as the acceptances are: a stored
-        file cannot be told from a copy of itself on a second run.
+        Guarded on each account holding none, since a stored file cannot be told
+        from a copy of itself on a second run. An account that was deleted and made
+        again holds none, so it gets its uploads back with it.
         """
-        if Upload.objects.exists():
-            self.stdout.write("  uploads: already seeded")
-            return
         for username, uploads in UPLOADS.items():
             owner = get_user_model().objects.get(username=username)
+            if Upload.objects.filter(owner=owner).exists():
+                self.stdout.write(f"  {username}: uploads already seeded")
+                continue
             for title, licence, day, stored in uploads:
                 with on(*day):
                     upload = Upload(owner=owner, title=title, licence=licence)

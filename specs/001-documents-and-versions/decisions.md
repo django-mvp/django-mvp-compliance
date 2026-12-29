@@ -908,7 +908,7 @@ Checked against the code at the source commit. Each item names the material abov
 
 ### The kind
 
-- **The notice page reads the kind through the version lead** (007's "A version read through its document's related manager already knows its document", `DocumentView.get_version()` at `views.py:79`). `VersionLeadMixin.get_page_lead()` (`mvp_compliance/views.py`) leaves out the "Agreed on" line when `version.document.kind` is a notice, reading the version from `get_version()`, which `DocumentView` inherits from the same mixin.
+- **The notice page reads the kind through the version lead** (007's "A version read through its document's related manager already knows its document", `DocumentView.get_version()` at `views.py:79`). `DocumentView.get_page_lead()` (`mvp_compliance/views.py`) leaves out the "Agreed on" line when `version.document.kind` is a notice, reading the version from `get_version()`, which `DocumentView` inherits from the same mixin.
 - **R5's other parts were built** (007's D6). Enforcement per document and the site-wide check are FS-008. `docs/ROADMAP.md` still reads as it did; issue https://github.com/django-mvp/django-mvp-compliance/issues/225 covers bringing it up to date.
 
 ### The slug
@@ -921,4 +921,4 @@ Checked against the code at the source commit. Each item names the material abov
 
 - **`mvp_compliance/exceptions.py` holds nine exceptions** (011's "What already exists", "exceptions.py holds four, none for this breach"). `DeclaredDocumentError` is one of them; the others were added by later features.
 - **The demo declares four documents** (011's "The demo", "the three documents"). `demo/settings.py` also declares `accessibility-statement`. `seed_demo` still sets the kind of a declared document it seeds when it differs (`demo/management/commands/seed_demo.py`).
-- **The receiver's module name may change.** Issue https://github.com/django-mvp/django-mvp-compliance/issues/231 proposes renaming `mvp_compliance/management.py`, because Django uses that name for management commands.
+- **The receiver's module name may change.** Issue https://github.com/django-mvp/django-mvp-compliance/issues/231 proposes renaming `mvp_compliance/declared.py`, because Django uses that name for management commands.

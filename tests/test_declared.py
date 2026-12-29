@@ -6,7 +6,7 @@ from django.apps.registry import Apps
 from django.core.exceptions import ImproperlyConfigured
 from django.urls import reverse
 
-from mvp_compliance.management import create_declared_documents
+from mvp_compliance.declared import create_declared_documents
 from mvp_compliance.models import Acceptance, Document, Version
 from tests.factories import (
     AcceptanceFactory,

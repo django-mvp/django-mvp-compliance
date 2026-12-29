@@ -6,9 +6,11 @@ run time are both followed. A value is returned as the project wrote it: the
 system checks report what cannot work, so nothing here repairs a value.
 """
 
+from datetime import datetime
 from typing import Any
 
 from django.conf import settings
+from django.utils import timezone
 
 #: Seconds a person found clear stays clear before they are looked at again.
 DEFAULT_CHECK_INTERVAL = 60
@@ -104,3 +106,16 @@ def record_ip_address() -> bool:
         ``MVP_COMPLIANCE_RECORD_IP_ADDRESS``, ``False`` by default.
     """
     return bool(getattr(settings, "MVP_COMPLIANCE_RECORD_IP_ADDRESS", False))
+
+
+def site_local_time(value: datetime) -> datetime:
+    """Return ``value`` in the zone the project's ``USE_TZ`` and active zone say.
+
+    Args:
+        value: A moment a record holds.
+
+    Returns:
+        The moment in the active time zone when the site uses time zones, and
+        as it is when the site stores naive datetimes, which cannot be converted.
+    """
+    return timezone.localtime(value) if timezone.is_aware(value) else value

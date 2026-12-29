@@ -1,24 +1,30 @@
 {% extends "mvp/account/base.html" %}
 {% load i18n %}
+{% block title %}
+  {{ page.title }}
+{% endblock title %}
 {% block account.content %}
   <c-mvp.page>
     {% if failed %}
-      <c-alert variant="error" data-copy-failed>
-        <span>{% translate "Your copy could not be made, and nothing was downloaded. Try again later." %}</span>
+      <c-alert variant="error" icon="error" data-copy-failed>
+        <span>{% translate "Your copy could not be made, and nothing was downloaded. The site has been told. If this keeps happening, contact the site." %}</span>
       </c-alert>
     {% endif %}
     <c-mvp.page.title :title="page.title_args.title" :lead="page.title_args.lead" />
     <div id="personal-data" class="flex flex-col gap-4 max-w-3xl">
       <c-card only><c-card.header title="{% translate "Download a copy" %}" /><c-card.body>
         <p class="max-w-prose">
-          {% translate "The copy is a single .zip file. Inside it is a page you can open in any web browser, the same records in a JSON file for use in other software, and the files you uploaded." %}
+          {% if holds_files %}
+            {% translate "The copy is a single .zip file. Inside it is a page you can open in any web browser, the same records in a JSON file for use in other software, and the files you uploaded." %}
+          {% else %}
+            {% translate "The copy is a single .zip file. Inside it is a page you can open in any web browser, and the same records in a JSON file for use in other software." %}
+          {% endif %}
         </p>
-        <form method="post" class="flex flex-col gap-4 mt-2">
-          {% csrf_token %}
+        <c-mvp.form method="post" class="flex flex-col gap-4 mt-2">
           <div>
             <c-button type="submit" variant="primary" icon="download" text="{% translate "Download a copy" %}" />
           </div>
-        </form>
+        </c-mvp.form>
       </c-card.body></c-card>
     </div>
   </c-mvp.page>

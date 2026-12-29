@@ -105,7 +105,7 @@ FR-018 and FR-019 are read at two points that already exist:
   stays valid: that is a project offering the copy alone.
 
 The page after the deletion, `deleted/`, needs nobody signed in and holds nothing about anybody, so
-it is always routed.
+it is routed with the delete page.
 
 ## What the page shows
 

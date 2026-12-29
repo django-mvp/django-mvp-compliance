@@ -653,7 +653,7 @@ class TestPublish:
         assert refused_write.status_code == 403
         assert draft.markdown != "Rewritten by the approver"
 
-    def test_the_confirmation_shows_a_published_versions_stored_output(
+    def test_the_preview_shows_a_published_versions_stored_output(
         self, client, publisher, published_version
     ) -> None:
         client.force_login(publisher)
@@ -664,7 +664,7 @@ class TestPublish:
         ):
             response = client.get(
                 reverse(
-                    "admin:mvp_compliance_version_publish", args=[published_version.pk]
+                    "admin:mvp_compliance_version_preview", args=[published_version.pk]
                 )
             )
 
@@ -1796,7 +1796,8 @@ class TestPendingInTheAdmin:
         pending.refresh_from_db()
         assert get_response.status_code == 200
         assert b'name="markdown"' not in get_response.content
-        assert post_response.status_code == 403
+        assert post_response.status_code == 302
+        assert post_response["Location"] == change_url
         assert pending.markdown != "Changed wording"
         assert pending.status == Version.Status.PENDING
 
@@ -2630,3 +2631,180 @@ class TestTranslationChangelistCost:
         add_put_live(4)
         with django_assert_num_queries(len(at_one.captured_queries)):
             assert client.get(url).status_code == 200
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+class TestConfirmationPagesAreGuardedAndHonest:
+    """The pages that publish, lock and return a version (issue on the admin pages)."""
+
+    @pytest.fixture
+    def only_publish(self):
+        return grant(UserFactory(is_staff=True), "publish_version")
+
+    @pytest.mark.parametrize("action", ["publish", "lock", "return_to_draft"])
+    def test_somebody_who_may_only_publish_sees_neither_the_draft_nor_which_ids_exist(
+        self, client, only_publish, draft, action
+    ):
+        client.force_login(only_publish)
+
+        real = client.get(
+            reverse(f"admin:mvp_compliance_version_{action}", args=[draft.pk])
+        )
+        absent = client.get(
+            reverse(f"admin:mvp_compliance_version_{action}", args=[draft.pk + 999])
+        )
+
+        assert real.status_code == absent.status_code == 403
+        assert draft.markdown.encode() not in real.content
+
+    def test_the_translation_publish_page_is_guarded_the_same_way(
+        self, client, site_languages
+    ):
+        translation = TranslationFactory()
+        client.force_login(grant(UserFactory(is_staff=True), "publish_translation"))
+
+        response = client.get(
+            reverse("admin:mvp_compliance_translation_publish", args=[translation.pk])
+        )
+
+        assert response.status_code == 403
+
+    @pytest.mark.parametrize(
+        ("action", "version_kind"),
+        [("publish", "published"), ("lock", "pending"), ("return_to_draft", "draft")],
+    )
+    def test_a_page_the_state_does_not_allow_redirects_with_a_message(
+        self, client, publisher, action, version_kind
+    ):
+        version = VersionFactory(
+            pending=version_kind == "pending", published=version_kind == "published"
+        )
+        client.force_login(publisher)
+        address = reverse(f"admin:mvp_compliance_version_{action}", args=[version.pk])
+
+        response = client.get(address, follow=True)
+
+        assert response.redirect_chain[-1][0] == reverse(
+            "admin:mvp_compliance_version_change", args=[version.pk]
+        )
+        assert [m.level_tag for m in response.context["messages"]] == ["error"]
+
+    def test_publishing_names_the_version_it_replaces_and_who_is_asked(
+        self, client, publisher, document
+    ):
+        first = VersionFactory(document=document, published=True)
+        second = VersionFactory(document=document)
+        client.force_login(publisher)
+
+        response = client.get(
+            reverse("admin:mvp_compliance_version_publish", args=[second.pk])
+        )
+
+        assert response.context["replaces"] == first
+        assert response.context["asks_everyone"] is True
+
+    def test_nobody_is_asked_to_agree_to_a_notice_or_an_unenforced_document(
+        self, client, publisher
+    ):
+        notice = VersionFactory(document=DocumentFactory(kind="notice"))
+        optional = VersionFactory(document=DocumentFactory(enforced=False))
+        client.force_login(publisher)
+
+        asked = [
+            client.get(
+                reverse("admin:mvp_compliance_version_publish", args=[v.pk])
+            ).context["asks_everyone"]
+            for v in (notice, optional)
+        ]
+
+        assert asked == [False, False]
+
+    def test_a_pending_version_lists_the_languages_that_go_live_with_it(
+        self, client, publisher, site_languages
+    ):
+        translation = TranslationFactory(live=True)
+        client.force_login(publisher)
+
+        response = client.get(
+            reverse(
+                "admin:mvp_compliance_version_publish", args=[translation.version.pk]
+            )
+        )
+
+        assert response.context["live_languages"] == [translation.language_name]
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+class TestVersionAndDocumentPages:
+    def test_a_published_versions_wording_is_shown_rendered_not_as_source(
+        self, client, publisher, document
+    ):
+        version = VersionFactory(document=document, markdown="**bold**", published=True)
+        client.force_login(publisher)
+
+        response = client.get(
+            reverse("admin:mvp_compliance_version_change", args=[version.pk])
+        )
+
+        assert b"<strong>bold</strong>" in response.content
+        assert b"&lt;strong&gt;" not in response.content
+
+    def test_a_draft_has_no_stored_wording_to_show(self, client, publisher, draft):
+        client.force_login(publisher)
+
+        response = client.get(
+            reverse("admin:mvp_compliance_version_change", args=[draft.pk])
+        )
+
+        assert "stored_wording" not in [
+            name
+            for fieldset in response.context["adminform"]
+            for line in fieldset
+            for name in line.fields
+        ]
+
+    def test_saving_a_draft_that_was_locked_meanwhile_returns_the_text_in_a_message(
+        self, client, publisher, draft
+    ):
+        client.force_login(publisher)
+        draft.lock_for_translation()
+
+        response = client.post(
+            reverse("admin:mvp_compliance_version_change", args=[draft.pk]),
+            data={"document": draft.document_id, "markdown": "What I was typing"},
+            follow=True,
+        )
+
+        shown = [str(m) for m in response.context["messages"]]
+        assert any("What I was typing" in text for text in shown)
+        draft.refresh_from_db()
+        assert draft.markdown != "What I was typing"
+
+    def test_documents_narrow_by_kind_and_search_by_slug(self, client, editor):
+        notice = DocumentFactory(kind="notice", slug="imprint")
+        DocumentFactory(slug="privacy")
+        client.force_login(editor)
+        address = reverse("admin:mvp_compliance_document_changelist")
+
+        by_kind = client.get(address, {"kind__exact": "notice"})
+        by_slug = client.get(address, {"q": "imprint"})
+
+        assert list(by_kind.context["cl"].result_list) == [notice]
+        assert list(by_slug.context["cl"].result_list) == [notice]
+
+    def test_enforced_is_read_only_on_a_notice_and_editable_on_an_agreed_document(
+        self, client, editor
+    ):
+        notice = DocumentFactory(kind="notice")
+        agreed = DocumentFactory()
+        client.force_login(editor)
+
+        def editable(document):
+            response = client.get(
+                reverse("admin:mvp_compliance_document_change", args=[document.pk])
+            )
+            return "enforced" in response.context["adminform"].form.fields
+
+        assert (editable(notice), editable(agreed)) == (False, True)

@@ -5,7 +5,7 @@
 {# @prop since:object | description:"The newest version of this document the reader accepted, offered for comparison with the one asked about; empty when they never accepted one." #}
 {# @prop optional:boolean | description:"The reader may continue without agreeing to this document." #}
 {# @prop changes:list | description:"The versions published since the one the reader last agreed to that carry a summary, newest first. Empty for a reader who never agreed to the document." #}
-{% load i18n %}
+{% load i18n mvp_compliance %}
 <c-vars document version field optional changes since />
 <li class="list-row items-center">
   {# The growing column has to be the row's first child: the list sizes its columns by position, and that is what holds every toggle at the end of its row. #}
@@ -39,7 +39,7 @@
           {% for change in changes %}
             <div>
               <dt class="opacity-70">{% blocktranslate with number=change.number %}Version {{ number }}{% endblocktranslate %}</dt>
-              <dd>{{ change.summary|linebreaksbr }}</dd>
+              <dd lang="{% wording_language %}">{{ change.summary|linebreaksbr }}</dd>
             </div>
           {% endfor %}
         </dl>

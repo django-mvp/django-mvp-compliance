@@ -10,6 +10,9 @@ from django.utils.translation import gettext_lazy as _
 
 from mvp_compliance.models import Acceptance
 
+#: The key of the section that holds a person's acceptances.
+ACCEPTANCES = "acceptances"
+
 
 @dataclass(frozen=True)
 class AcceptanceEntry:
@@ -40,6 +43,7 @@ class Section:
     sections rather than being written about acceptances specifically.
     """
 
+    key: str
     heading: "str | Promise"
     entries: "tuple[AcceptanceEntry, ...]"
     template: str
@@ -144,6 +148,7 @@ def produce(subject: str) -> PersonalRecord:
         for acceptance in acceptances
     )
     acceptances_section = Section(
+        key=ACCEPTANCES,
         heading=_("Acceptances"),
         entries=entries,
         template="admin/mvp_compliance/disclosure/acceptances.html",
