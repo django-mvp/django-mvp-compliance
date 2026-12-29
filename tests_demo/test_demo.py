@@ -100,7 +100,13 @@ def test_the_two_failures_fail(signed_in, client):
 
 @pytest.mark.parametrize(
     "username",
-    ["monitoring.user", "support.user", "publisher.user", "translator.user", "editor.user"],
+    [
+        "monitoring.user",
+        "support.user",
+        "publisher.user",
+        "translator.user",
+        "editor.user",
+    ],
 )
 def test_an_account_let_past_reaches_the_admin_without_agreeing(signed_in, username):
     client = signed_in(username)

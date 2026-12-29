@@ -94,7 +94,7 @@ def project_templates(settings):
 
 @pytest.fixture
 def translation_publisher(db):
-    """Somebody who may write translations and put them live, and nothing on versions."""
+    """Somebody who may write translations and put them live, and nothing else."""
     return grant(
         UserFactory(is_staff=True),
         "add_translation",
