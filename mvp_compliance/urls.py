@@ -23,7 +23,6 @@ urlpatterns = [
     # Ahead of the slug route, so these addresses never answer with a document.
     path("agree/", AgreementView.as_view(), name="agree"),
     path("agreed/", AgreedDocumentsView.as_view(), name="agreed"),
-    path("deleted/", AccountDeletedView.as_view(), name="account-deleted"),
 ]
 
 # Only while the project declares what it holds, an empty list included: a
@@ -33,10 +32,13 @@ if personal_data_declared():
     urlpatterns.append(path("data/", PersonalDataView.as_view(), name="personal-data"))
 
 # Only while every declared kind says how it is deleted: a project that has not
-# said gets no deletion page and no menu entry.
+# said gets no deletion page, no page shown after it and no menu entry.
 if deletion_offered():
     urlpatterns.append(
         path("delete/", DeleteAccountView.as_view(), name="delete-account")
+    )
+    urlpatterns.append(
+        path("deleted/", AccountDeletedView.as_view(), name="account-deleted")
     )
 
 urlpatterns.append(

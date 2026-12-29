@@ -482,7 +482,7 @@ class TestSupersededVersionAlert:
 
         content = client.get(version_address(document, first.number)).content.decode()
 
-        assert content.count('role="alert"') == 1
+        assert content.count('role="note"') == 1
 
     def test_the_alert_names_the_dates_it_was_in_force(self, client):
         document = DocumentFactory()
@@ -510,7 +510,7 @@ class TestSupersededVersionAlert:
 
         content = client.get(document_address(document)).content.decode()
 
-        assert 'role="alert"' not in content
+        assert 'role="note"' not in content
 
     def test_the_version_in_forces_own_number_as_the_parameter_shows_no_alert_either(
         self, client
@@ -520,7 +520,7 @@ class TestSupersededVersionAlert:
 
         content = client.get(version_address(document, current.number)).content.decode()
 
-        assert 'role="alert"' not in content
+        assert 'role="note"' not in content
 
 
 @pytest.mark.django_db
@@ -894,7 +894,7 @@ class TestDocumentPageComparisons:
 
         content = client.get(version_address(document, first.number)).content.decode()
 
-        alert = content[content.index('role="alert"') : content.index('class="prose')]
+        alert = content[content.index('role="note"') : content.index('class="prose')]
         assert comparison_href(document, first, current) in alert
 
     def test_the_version_in_force_has_no_alert_to_carry_the_link(self, client):
@@ -904,7 +904,7 @@ class TestDocumentPageComparisons:
 
         content = client.get(document_address(document)).content.decode()
 
-        assert 'role="alert"' not in content
+        assert 'role="note"' not in content
 
     def test_the_query_count_is_what_it_was_before_the_links(self, client):
         document = DocumentFactory()
@@ -914,9 +914,10 @@ class TestDocumentPageComparisons:
         with CaptureQueriesContext(connection) as captured:
             client.get(version_address(document, first.number))
 
-        # The document, its versions, the version shown, the list of documents
-        # and the shell's own reads, as the page cost before it linked anywhere.
-        assert len(captured) == 7
+        # The document, its versions, the version shown and the list of
+        # documents, as the page cost before it linked anywhere. The version
+        # shown is read once for the page, and the list loads no version.
+        assert len(captured) == 4
 
     def test_the_query_count_does_not_grow_with_the_versions(self, client):
         small = DocumentFactory()
@@ -4141,7 +4142,7 @@ class TestDeleteAccountSubmit:
         assert response.status_code == 302
         assert response["Location"].startswith(reverse("account_login"))
 
-    def test_the_deleted_page_answers_an_anonymous_request(self, client):
+    def test_the_deleted_page_answers_an_anonymous_request(self, client, leaving):
         assert client.get(reverse("mvp_compliance:account-deleted")).status_code == 200
 
     def test_signing_in_with_the_old_details_fails(self, client, leaving):
