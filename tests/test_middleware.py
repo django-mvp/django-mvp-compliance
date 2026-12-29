@@ -6,6 +6,7 @@ is asked about. A view that records being called is how a request that was
 stopped is told from one that was served.
 """
 
+import logging
 from datetime import timedelta
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
@@ -15,6 +16,7 @@ from django.contrib import admin
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
+from django.contrib.sessions.models import Session
 from django.db import connection
 from django.http import HttpResponse
 from django.test import Client, modify_settings
@@ -22,6 +24,8 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import get_script_prefix, include, path, reverse, set_script_prefix
 from django.utils import timezone
 
+from mvp_compliance import middleware
+from mvp_compliance.middleware import CLEAR_SINCE_KEY
 from mvp_compliance.models import Acceptance, Document
 from tests.factories import DocumentFactory, UserFactory, VersionFactory
 
@@ -42,6 +46,7 @@ urlpatterns = [
     path("", include("mvp.urls")),
     path("accounts/", include("allauth.urls")),
     path("elsewhere/", recording_view, name="elsewhere"),
+    path("confirm/", recording_view, name="mfa_reauthenticate"),
     path("help/", recording_view),
     path("help/<path:name>", recording_view),
     path("helpful/", recording_view),
@@ -122,11 +127,10 @@ def without_the_check(method, address, **extra):
 
 def remember_finding(client):
     """Make a request the check finds clear, and return the session key it wrote."""
-    before = dict(client.session)
     response = client.get("/elsewhere/")
     assert response.status_code == 200
-    (key,) = dict(client.session).keys() - before.keys()
-    return key
+    assert CLEAR_SINCE_KEY in client.session
+    return CLEAR_SINCE_KEY
 
 
 def after(seconds):
@@ -409,14 +413,17 @@ class TestAgreementCheckCost:
 
         assert with_the_check == without
 
-    def test_a_finding_is_kept_as_a_timestamp_in_the_session(self, client, db):
-        client.force_login(UserFactory())
+    def test_a_finding_is_kept_with_the_person_and_the_time_in_the_session(
+        self, client, db
+    ):
+        user = UserFactory()
+        client.force_login(user)
         before = timezone.now().timestamp()
 
         key = remember_finding(client)
 
-        kept = client.session[key]
-        assert isinstance(kept, float)
+        person, kept = client.session[key]
+        assert person == str(user.pk)
         assert before <= kept <= timezone.now().timestamp()
 
     def test_a_user_found_clear_is_not_asked_about_again_within_a_minute(
@@ -441,8 +448,10 @@ class TestAgreementCheckCost:
 
         assert sent_to_the_page_that_asks(response)
 
-    @pytest.mark.parametrize("kept", ["soon", {"at": 1}, None])
-    def test_a_finding_that_is_not_a_number_is_treated_as_absent(
+    @pytest.mark.parametrize(
+        "kept", ["soon", {"at": 1}, None, 12.5, ["1", "soon"], ["1", None]]
+    )
+    def test_a_finding_that_is_not_a_person_and_a_number_is_treated_as_absent(
         self, client, db, kept
     ):
         client.force_login(UserFactory())
@@ -460,7 +469,10 @@ class TestAgreementCheckCost:
         client.force_login(UserFactory())
         key = remember_finding(client)
         session = client.session
-        session[key] = timezone.now().timestamp() + 3600
+        session[key] = [
+            str(session["_auth_user_id"]),
+            timezone.now().timestamp() + 3600,
+        ]
         session.save()
         VersionFactory(document=DocumentFactory()).publish()
 
@@ -788,3 +800,87 @@ class TestCheckInterval:
 
         assert sent_to_the_page_that_asks(first)
         assert sent_to_the_page_that_asks(second)
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("check_on", "media_url_is_unset")
+class TestStoppedPersonConfirmingWhoTheyAre:
+    @pytest.mark.parametrize("address", ["/accounts/reauthenticate/", "/confirm/"])
+    def test_the_pages_that_confirm_a_person_stay_reachable(
+        self, client, stopped, address
+    ):
+        response = client.get(address)
+
+        assert not sent_to_the_page_that_asks(response)
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("check_on", "media_url_is_unset")
+class TestTheFindingInTheSession:
+    def test_writing_a_finding_does_not_move_the_session_s_expiry(self, client, db):
+        client.force_login(UserFactory())
+        remember_finding(client)
+        key = client.session.session_key
+        first = Session.objects.get(session_key=key).expire_date
+
+        with after(120):
+            client.get("/elsewhere/")
+            later = Session.objects.get(session_key=key).expire_date
+
+        assert later == first
+
+    def test_a_session_that_ends_with_the_browser_keeps_doing_so(self, client, db):
+        client.force_login(UserFactory())
+        session = client.session
+        session.set_expiry(0)
+        session.save()
+
+        client.get("/elsewhere/")
+
+        assert client.session.get_expire_at_browser_close()
+
+    def test_a_finding_made_for_somebody_else_is_not_honoured(self, client, stopped):
+        session = client.session
+        session[CLEAR_SINCE_KEY] = [str(stopped.pk + 1), timezone.now().timestamp()]
+        session.save()
+
+        response = client.get("/elsewhere/")
+
+        assert sent_to_the_page_that_asks(response)
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("check_on", "media_url_is_unset")
+class TestTheAnswerThatSendsAPersonToThePageThatAsks:
+    def test_a_redirect_is_never_cached(self, client, stopped):
+        response = client.get("/elsewhere/")
+
+        assert "no-store" in response["Cache-Control"]
+
+    def test_an_htmx_answer_is_never_cached_and_varies_with_the_request(
+        self, client, stopped
+    ):
+        response = client.get("/elsewhere/", headers={"HX-Request": "true"})
+
+        assert response["HX-Redirect"]
+        assert "no-store" in response["Cache-Control"]
+        assert "HX-Request" in response["Vary"]
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("check_on", "media_url_is_unset")
+class TestWithoutAPageThatAsks:
+    @pytest.fixture(autouse=True)
+    def report_again(self, monkeypatch):
+        monkeypatch.setattr(middleware, "reported_missing_page", False)
+
+    @pytest.mark.urls("tests.urls_mvp_only")
+    def test_everybody_is_let_through_and_it_is_logged_once(
+        self, client, stopped, caplog
+    ):
+        with caplog.at_level(logging.WARNING, logger="mvp_compliance.middleware"):
+            first = client.get(reverse("account-center"))
+            second = client.get(reverse("account-center"))
+
+        assert first.status_code == second.status_code == 200
+        assert len(caplog.records) == 1

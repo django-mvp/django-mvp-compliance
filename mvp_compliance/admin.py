@@ -10,6 +10,7 @@ from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 
+from mvp_compliance.conf import declared_documents
 from mvp_compliance.exceptions import PublishError
 from mvp_compliance.forms import DisclosureForm, TranslationForm, VersionForm
 from mvp_compliance.models import (
@@ -17,7 +18,6 @@ from mvp_compliance.models import (
     Document,
     Translation,
     Version,
-    declared_documents,
     language_name,
     offered_languages,
 )

@@ -15,6 +15,11 @@ from django.utils.translation import (
 )
 from django.utils.translation import gettext_lazy as _
 
+from mvp_compliance.conf import (
+    acceptances_survive_account_removal,
+    declared_documents,
+    record_ip_address,
+)
 from mvp_compliance.exceptions import (
     DeclaredDocumentError,
     PublishedTranslationError,
@@ -1646,31 +1651,6 @@ class Translation(models.Model):
         return super().delete(*args, **kwargs)
 
 
-def acceptances_survive_account_removal() -> bool:
-    """Say whether acceptances survive the removal of the account they name.
-
-    Read at the point of use, not cached, so a change to the setting takes
-    effect on the next account removal
-    (docs/adr/0008-an-acceptance-outlives-the-account-it-names.md).
-
-    Returns:
-        ``MVP_COMPLIANCE_ACCEPTANCES_SURVIVE_ACCOUNT_REMOVAL``, ``True`` by default.
-    """
-    return getattr(settings, "MVP_COMPLIANCE_ACCEPTANCES_SURVIVE_ACCOUNT_REMOVAL", True)
-
-
-def declared_documents() -> dict[str, str]:
-    """Return the documents the host project declares, by slug and name.
-
-    Read at the point of use, not cached, so a change to the setting takes
-    effect on the next migrate.
-
-    Returns:
-        ``MVP_COMPLIANCE_DOCUMENTS``, empty by default.
-    """
-    return getattr(settings, "MVP_COMPLIANCE_DOCUMENTS", {})
-
-
 def keep_or_remove_acceptances(collector, field, sub_objs, using) -> None:
     """Keep or remove a removed account's acceptances, as the setting says.
 
@@ -1834,9 +1814,7 @@ class AcceptanceManager(models.Manager["Acceptance"]):
             ``REMOTE_ADDR`` when ``MVP_COMPLIANCE_RECORD_IP_ADDRESS`` is on and a
             request was given, otherwise ``None``.
         """
-        if request is None or not getattr(
-            settings, "MVP_COMPLIANCE_RECORD_IP_ADDRESS", False
-        ):
+        if request is None or not record_ip_address():
             return None
         # Never a forwarded header: the client sets it, so the person the
         # evidence is about could fill it in

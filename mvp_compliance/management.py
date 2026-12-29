@@ -7,8 +7,8 @@ from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import DEFAULT_DB_ALIAS, router, transaction
 from django.utils.translation import gettext as _
 
+from mvp_compliance.conf import declared_documents
 from mvp_compliance.models import Document as DocumentModel
-from mvp_compliance.models import declared_documents
 
 
 def declaration_faults(missing, owners) -> list[str]:

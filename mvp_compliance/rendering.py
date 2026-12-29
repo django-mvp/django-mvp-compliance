@@ -4,8 +4,9 @@ from typing import cast
 
 import markdown
 import nh3
-from django.conf import settings
 from django.utils.module_loading import import_string
+
+from mvp_compliance.conf import renderer_path
 
 
 class MarkdownRenderer:
@@ -90,7 +91,7 @@ def get_renderer() -> type[MarkdownRenderer]:
     Returns:
         The configured class, or :class:`MarkdownRenderer` by default.
     """
-    dotted_path = getattr(settings, "MVP_COMPLIANCE_RENDERER", None)
+    dotted_path = renderer_path()
     if dotted_path is None:
         return MarkdownRenderer
     return cast(type[MarkdownRenderer], import_string(dotted_path))

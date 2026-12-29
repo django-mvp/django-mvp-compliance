@@ -8,6 +8,7 @@ from django.conf import settings
 from django.contrib.auth.middleware import AuthenticationMiddleware
 from django.core.checks import run_checks
 from django.test import override_settings
+from django.urls import NoReverseMatch
 
 AGREEMENT = "mvp_compliance.middleware.AgreementMiddleware"
 AUTHENTICATION = "django.contrib.auth.middleware.AuthenticationMiddleware"
@@ -80,6 +81,50 @@ class TestListSettingChecks:
 
         assert "mvp_compliance.E003" not in ids
 
+    @pytest.mark.parametrize("interval", [float("inf"), float("nan"), -1])
+    def test_an_interval_that_is_not_finite_or_is_negative_is_an_error(self, interval):
+        with override_settings(
+            MIDDLEWARE=[SESSIONS, AUTHENTICATION, AGREEMENT],
+            MVP_COMPLIANCE_AGREEMENT_CHECK_INTERVAL=interval,
+        ):
+            ids = {message.id for message in run_checks(databases=[])}
+
+        assert "mvp_compliance.E004" in ids
+
+    @pytest.mark.parametrize("value", [None, {"a"}, 5])
+    @pytest.mark.parametrize(
+        "setting",
+        [
+            "MVP_COMPLIANCE_AGREEMENT_EXEMPT_URLS",
+            "MVP_COMPLIANCE_AGREEMENT_EXEMPT_USERS",
+        ],
+    )
+    def test_a_list_setting_that_is_not_a_list_or_tuple_is_an_error(
+        self, setting, value
+    ):
+        with override_settings(
+            MIDDLEWARE=[SESSIONS, AUTHENTICATION, AGREEMENT], **{setting: value}
+        ):
+            ids = {message.id for message in run_checks(databases=[])}
+
+        assert "mvp_compliance.E003" in ids
+
+    @pytest.mark.parametrize(
+        ("urls", "expected"),
+        [(["/"], "W001"), (["help/"], "W002"), (["/help/", ""], None)],
+    )
+    def test_an_exempt_address_that_covers_everything_or_nothing_is_a_warning(
+        self, urls, expected
+    ):
+        with override_settings(
+            MIDDLEWARE=[SESSIONS, AUTHENTICATION, AGREEMENT],
+            MVP_COMPLIANCE_AGREEMENT_EXEMPT_URLS=urls,
+        ):
+            ids = {message.id for message in run_checks(databases=[])}
+
+        warned = {id for id in ids if id.startswith("mvp_compliance.W")}
+        assert warned == ({f"mvp_compliance.{expected}"} if expected else set())
+
     @pytest.mark.parametrize("interval", ["60", None, True])
     def test_an_interval_that_is_not_a_number_is_an_error(self, interval):
         with override_settings(
@@ -101,12 +146,50 @@ class TestListSettingChecks:
         assert "mvp_compliance.E004" not in ids
 
 
+class TestSettingChecks:
+    @pytest.mark.parametrize("value", [["privacy"], {"privacy"}, "privacy", 3])
+    def test_documents_that_are_not_a_mapping_are_an_error_with_the_middleware_off(
+        self, value
+    ):
+        with override_settings(MVP_COMPLIANCE_DOCUMENTS=value):
+            ids = {message.id for message in run_checks(databases=[])}
+
+        assert "mvp_compliance.E010" in ids
+
+    def test_documents_that_are_a_mapping_are_told_nothing(self):
+        with override_settings(MVP_COMPLIANCE_DOCUMENTS={"privacy": "Privacy"}):
+            ids = {message.id for message in run_checks(databases=[])}
+
+        assert "mvp_compliance.E010" not in ids
+
+    @pytest.mark.parametrize(
+        ("value", "reported"),
+        [
+            ("no-such-name", True),
+            ("mvp_compliance:agree", False),
+            ("/dashboard/", False),
+            ("https://example.com/", False),
+        ],
+    )
+    def test_a_redirect_name_that_does_not_reverse_is_an_error(self, value, reported):
+        with override_settings(MVP_COMPLIANCE_AGREEMENT_REDIRECT_URL=value):
+            ids = {message.id for message in run_checks(databases=[])}
+
+        assert ("mvp_compliance.E011" in ids) is reported
+
+
 PERSONAL_DATA = {
     "mvp_compliance.E005",
     "mvp_compliance.E006",
     "mvp_compliance.E007",
     "mvp_compliance.E008",
     "mvp_compliance.E009",
+    "mvp_compliance.E012",
+    "mvp_compliance.E013",
+    "mvp_compliance.E014",
+    "mvp_compliance.E015",
+    "mvp_compliance.E016",
+    "mvp_compliance.W003",
 }
 NOTES = "tests.kinds.Notes"
 ACCOUNT_MIDDLEWARE = "allauth.account.middleware.AccountMiddleware"
@@ -167,7 +250,7 @@ class TestPersonalDataCheck:
     def test_a_kind_with_the_agreements_key_is_an_error_naming_it(self):
         messages = declared("tests.kinds.Agreements")
 
-        assert [message.id for message in messages] == ["mvp_compliance.E006"]
+        assert [message.id for message in messages] == ["mvp_compliance.E013"]
         assert "tests.kinds.Agreements" in messages[0].msg
 
     def test_a_class_that_is_not_a_kind_is_an_error_naming_it(self):
@@ -195,7 +278,7 @@ class TestPersonalDataCheck:
     def test_two_kinds_with_the_same_key_are_an_error_naming_both(self):
         messages = declared(NOTES, "tests.other_kinds.Notes")
 
-        assert [message.id for message in messages] == ["mvp_compliance.E006"]
+        assert [message.id for message in messages] == ["mvp_compliance.E013"]
         assert NOTES in messages[0].msg
         assert "tests.other_kinds.Notes" in messages[0].msg
 
@@ -218,7 +301,7 @@ class TestPersonalDataCheck:
 
         messages = declared(NOTES, MIDDLEWARE=middleware)
 
-        assert [message.id for message in messages] == ["mvp_compliance.E008"]
+        assert [message.id for message in messages] == ["mvp_compliance.E014"]
 
     def test_allauth_is_not_asked_for_while_nothing_is_declared(self):
         middleware = [
@@ -228,7 +311,45 @@ class TestPersonalDataCheck:
         assert personal_data_messages(MIDDLEWARE=middleware) == []
 
 
+class TestKindChecks:
+    @pytest.mark.parametrize(
+        ("kind", "expected"),
+        [
+            ("ListsGroups", "E007"),
+            ("ListsReverseRelation", "E007"),
+            ("Bare", "E015"),
+            ("OddKey", "E016"),
+            ("CannotBeCreated", "E006"),
+        ],
+    )
+    def test_a_kind_that_cannot_work_is_an_error_naming_it(self, kind, expected):
+        messages = declared(f"tests.kinds.{kind}")
+
+        assert [message.id for message in messages] == [f"mvp_compliance.{expected}"]
+        assert f"tests.kinds.{kind}" in messages[0].msg
+
+    def test_a_kind_deleted_with_the_account_that_does_not_cascade_is_a_warning(self):
+        messages = declared("tests.kinds.WithAccountNoCascade")
+
+        assert [message.id for message in messages] == ["mvp_compliance.W003"]
+
+    def test_a_kind_deleted_with_the_account_that_cascades_is_told_nothing(self):
+        assert declared("tests.kinds.WithAccount") == []
+
+    def test_allauth_addresses_that_are_not_mounted_are_an_error(self):
+        with patch("mvp_compliance.checks.reverse", side_effect=NoReverseMatch):
+            messages = declared(NOTES)
+
+        assert [message.id for message in messages] == ["mvp_compliance.E012"]
+
+
 class TestErasureCheck:
+    def test_delete_with_no_rows_to_delete_is_an_error_naming_the_kind(self):
+        messages = declared("tests.kinds.DeletesWithNoRows")
+
+        assert [message.id for message in messages] == ["mvp_compliance.E009"]
+        assert "tests.kinds.DeletesWithNoRows" in messages[0].msg
+
     def test_one_silent_kind_in_a_mixed_declaration_is_an_error_naming_it(self):
         messages = declared("tests.kinds.DeletesNotes", "tests.kinds.Custom")
 
