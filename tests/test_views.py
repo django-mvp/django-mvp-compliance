@@ -4714,9 +4714,17 @@ class TestACopyThatCannotBeBuilt:
         assert response.context["failed"] is True
         assert "the copy failed" in caplog.text
 
-    def test_a_site_that_stores_naive_datetimes_gets_its_copy(self, attempt_copy):
+    def test_a_site_that_stores_naive_datetimes_gets_its_copy(
+        self, declare, client, user
+    ):
+        # Declared before the setting changes, so its teardown restores a state
+        # that still has time zones on.
+        declare("tests.kinds.Dated")
+        client.force_login(user)
+        confirm(client)
+
         with override_settings(USE_TZ=False):
-            response = attempt_copy("tests.kinds.Dated")[0]
+            response = client.post(personal_data_address())
 
         assert response.status_code == 200
         assert response["Content-Disposition"].endswith('.zip"')
