@@ -85,7 +85,8 @@ class TestTheEditorAsksNobodyElseForAnything:
 
     def test_every_control_has_an_icon_rule_that_draws_one(self) -> None:
         rules = re.findall(r"([^{}]+)\{([^}]*)\}", self.CSS)
-        for name, _label in MarkdownEditorWidget.TOOLBAR:
+        for control in MarkdownEditorWidget.TOOLBAR:
+            name = control[0]
             drawn = [
                 body
                 for selectors, body in rules
@@ -112,4 +113,4 @@ class TestTheEditorAsksNobodyElseForAnything:
         match = re.search(r'data-toolbar="([^"]*)"', rendered)
         names = [entry["name"] for entry in json.loads(html.unescape(match.group(1)))]
 
-        assert names == [name for name, _label in Short.TOOLBAR]
+        assert names == [control[0] for control in Short.TOOLBAR]

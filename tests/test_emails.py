@@ -346,7 +346,7 @@ class TestEmailsWithoutARequestOrAPublisher:
         site = SimpleNamespace(domain="legal.example", name="Example", pk=1)
 
         with patch.object(EmailSite, "current", return_value=site):
-            _subject, _text, html = render_new_version_email(version, replaced)
+            html = render_new_version_email(version, replaced)[2]
 
         links = re.findall(r'href="(https?://[^"]+)"', html)
         assert any(link.startswith("https://legal.example/") for link in links)
@@ -357,11 +357,11 @@ class TestEmailsWithoutARequestOrAPublisher:
     ) -> None:
         publisher = UserFactory(username="ada")
         replaced, version = publish_two(publisher=publisher)
-        _subject, with_account = render_publication_email(version, replaced, SITE_URL)
+        with_account = render_publication_email(version, replaced, SITE_URL)[1]
 
         publisher.delete()
         version.refresh_from_db()
-        _subject, removed = render_publication_email(version, replaced, SITE_URL)
+        removed = render_publication_email(version, replaced, SITE_URL)[1]
 
         assert "ada" in with_account
         assert "ada" not in removed
