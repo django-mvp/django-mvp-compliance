@@ -4786,3 +4786,26 @@ class TestAnAgreementThatWasDroppedIsNotTreatedAsRecorded:
         assert response.status_code == 200
         assert response.context["failed"] is True
         assert "was not recorded" in caplog.text
+
+
+@pytest.mark.django_db(transaction=True)
+class TestDeletionUnderAtomicRequests:
+    def test_a_foreign_key_that_refuses_the_commit_leaves_the_person_signed_in(
+        self, declare, client, user
+    ):
+        from tests.models import Reference
+
+        connection.settings_dict["ATOMIC_REQUESTS"] = True
+        try:
+            declare("tests.kinds.WithAccount")
+            Reference.objects.create(owner=user)
+            client.force_login(user)
+            confirm(client)
+
+            response = client.post(delete_address(), {"confirmation": user.email})
+
+            assert response.status_code == 500
+            assert type(user).objects.filter(pk=user.pk).exists()
+            assert "_auth_user_id" in client.session
+        finally:
+            connection.settings_dict["ATOMIC_REQUESTS"] = False
