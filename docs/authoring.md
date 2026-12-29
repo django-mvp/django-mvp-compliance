@@ -261,7 +261,7 @@ migration to a schema that later migrations change. The historical model carries
 refusals, so `update()`, `delete()` and a bulk upsert of a wording that has been live are refused
 there as everywhere. `save()` and `publish()` carry no rules in a migration: nothing checks that
 the version can be translated, and nothing renders a wording when it is put live. See
-[the decision record](adr/0004-migrations-are-the-one-route-immutability-cannot-close.md).
+[the decision record](https://github.com/django-mvp/django-mvp-compliance/blob/main/docs/adr/0004-migrations-are-the-one-route-immutability-cannot-close.md).
 
 ## Starting the next version from the one in force
 

@@ -331,3 +331,38 @@ class TestEmailCatalog:
         }
 
         assert template_strings - catalog_msgids == set()
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+class TestEmailsWithoutARequestOrAPublisher:
+    def test_the_users_email_takes_its_links_from_the_current_site(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from mvp.templatetags.mvp_email import EmailSite
+
+        replaced, version = publish_two()
+        site = SimpleNamespace(domain="legal.example", name="Example", pk=1)
+
+        with patch.object(EmailSite, "current", return_value=site):
+            html = render_new_version_email(version, replaced)[2]
+
+        links = re.findall(r'href="(https?://[^"]+)"', html)
+        assert any(link.startswith("https://legal.example/") for link in links)
+        assert not any("testserver" in link for link in links)
+
+    def test_the_staff_email_reads_differently_once_the_publishers_account_is_gone(
+        self,
+    ) -> None:
+        publisher = UserFactory(username="ada")
+        replaced, version = publish_two(publisher=publisher)
+        with_account = render_publication_email(version, replaced, SITE_URL)[1]
+
+        publisher.delete()
+        version.refresh_from_db()
+        removed = render_publication_email(version, replaced, SITE_URL)[1]
+
+        assert "ada" in with_account
+        assert "ada" not in removed
+        assert version.publisher_display in removed

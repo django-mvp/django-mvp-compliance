@@ -37,9 +37,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [v0.6.7] - 2026-12-13
 
+### Changed
+
+- Requires django-mvp 0.51, up from 0.50, and below 0.52.
+
 ## [v0.6.6] - 2026-12-12
 
+### Changed
+
+- Requires django-mvp 0.50, up from 0.48, and below 0.51.
+
 ## [v0.6.5] - 2026-12-10
+
+### Changed
+
+- Requires django-mvp 0.48, up from 0.47, and below 0.49.
 
 ## [v0.6.4] - 2026-12-09
 
@@ -52,6 +64,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Agreements, Your data and Delete account entries in the account area's sidebar sit under a heading of their own, "Privacy". They used to be added with no heading, so they were drawn under whichever heading another app had added before them.
 
 ## [v0.6.3] - 2026-12-06
+
+### Changed
+
+- Requires django-mvp 0.46, up from 0.45, and below 0.47.
 
 ## [v0.6.2] - 2026-12-02
 

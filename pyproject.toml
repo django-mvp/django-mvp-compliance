@@ -1,7 +1,7 @@
 [project]
 name = "django-mvp-compliance"
 version = "0.6.9"
-description = "Legal documents, consent records and cookie consent for django-mvp projects, managed from the database rather than the repository"
+description = "Legal documents and consent records for django-mvp projects, managed from the database rather than the repository"
 authors = [
     { name = "Samuel Jennings", email = "samuel.scott.jennings@gmail.com" },
 ]
@@ -131,6 +131,7 @@ extend = "ruff-base.toml"
 # The demo project is a demonstration target, never deployed: its settings carry
 # a literal SECRET_KEY on purpose, and it is not part of the documented API.
 "demo/*" = ["S101", "S105", "S106", "D"]
+"tests_demo/*" = ["S101", "D"]
 
 [tool.mypy]
 files = ["mvp_compliance"]
@@ -157,7 +158,7 @@ ignore_missing_model_attributes = "True"
 # test_migrations.py has no source module to mirror: its subject is the set of
 # operations every migration in mvp_compliance/migrations/ performs, taken
 # together, and there is no mvp_compliance/migrations.py.
-non-mirror-paths = ["tests/test_migrations.py"]
+non-mirror-paths = ["tests/test_migrations.py", "tests_demo/"]
 
 [tool.deptry]
 extend_exclude = ["tests/", "demo/", "docs/"]

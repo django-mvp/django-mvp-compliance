@@ -31,7 +31,7 @@
           </div>
         </nav>
       {% else %}
-        <p>{% translate "This copy holds no records about you." %}</p>
+        <p data-empty>{% translate "This copy holds no records about you." %}</p>
       {% endif %}
       {% for section in sections %}
         <section id="{{ section.slug }}" data-section="{{ section.slug }}" aria-labelledby="{{ section.slug }}-heading" class="card bg-base-100 shadow-sm">

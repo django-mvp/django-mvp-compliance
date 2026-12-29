@@ -16,7 +16,8 @@ privacy = Document.objects.create(name="Privacy policy", slug="privacy-policy")
 ```
 
 The `slug` is the document's identifier in its address: the page that shows the version
-in force is served at `<prefix>/privacy-policy/`. See [pages.md](pages.md).
+in force is served at `<prefix>/privacy-policy/`. See [pages.md](pages.md), and [The slug](#the-slug)
+for what it may be.
 
 ### The kind
 
@@ -84,25 +85,6 @@ versions and recorded acceptances keeps every one of them. The field is read by
 [`enforced_outstanding_for()`](#enforced-and-outstanding) and by the page that asks, which marks a
 document required or optional from it. `outstanding_for()` ignores it. A notice
 is never outstanding, so it is never stopped over whatever its `enforced` says.
-
-A slug is lowercase letters and digits joined by single hyphens, so `privacy-policy` is
-valid and `Privacy_Policy`, `-privacy` and `privacy-` are not. `full_clean()`, which the
-admin calls, refuses the others. The rule is `mvp_compliance.models.lowercase_slug`, a
-`RegexValidator` you can reuse on your own forms. Writing through the ORM is not validated, the same as every
-other field, and a slug no address matches answers "not found".
-
-The slugs `agreed`, `agree`, `data`, `delete` and `deleted` are reserved: they are the addresses
-of the list of what a person agreed to, of the page that asks, of the page a person downloads their
-data from, of the page where a person deletes their account, and of the page they see afterwards,
-and no document is served at any of them.
-`Document.RESERVED_SLUGS` holds the reserved slugs, and the validator
-`mvp_compliance.models.unreserved_slug` refuses them with the code `reserved`. It runs where
-`lowercase_slug` does, in forms and `full_clean()`, so the admin's add form refuses both.
-`Document.objects.create(slug="agree")` is not stopped, but the address still answers with the
-page, never with that document. A document that was published under `agree` before the slug was
-reserved keeps its versions and its acceptances, and its own page is no longer reachable. Its slug
-is fixed once a version is published, as the section on [when the slug is
-fixed](#when-the-slug-is-fixed) says, so the package cannot give it another.
 
 ### The permission to continue without accepting
 
@@ -180,6 +162,27 @@ privacy = Document.objects.get(slug="privacy-policy")
 A test that needs a database with no documents in it overrides the setting with
 `MVP_COMPLIANCE_DOCUMENTS = {}` for its test settings, or creates its documents under slugs and
 names the project does not declare.
+
+### The slug
+
+A slug is lowercase letters and digits joined by single hyphens, so `privacy-policy` is
+valid and `Privacy_Policy`, `-privacy` and `privacy-` are not. `full_clean()`, which the
+admin calls, refuses the others. The rule is `mvp_compliance.models.lowercase_slug`, a
+`RegexValidator` you can reuse on your own forms. Writing through the ORM is not validated, the same as every
+other field, and a slug no address matches answers "not found".
+
+The slugs `agreed`, `agree`, `data`, `delete` and `deleted` are reserved: they are the addresses
+of the list of what a person agreed to, of the page that asks, of the page a person downloads their
+data from, of the page where a person deletes their account, and of the page they see afterwards,
+and no document is served at any of them.
+`Document.RESERVED_SLUGS` holds the reserved slugs, and the validator
+`mvp_compliance.models.unreserved_slug` refuses them with the code `reserved`. It runs where
+`lowercase_slug` does, in forms and `full_clean()`, so the admin's add form refuses both.
+`Document.objects.create(slug="agree")` is not stopped, but the address still answers with the
+page, never with that document. A document that was published under `agree` before the slug was
+reserved keeps its versions and its acceptances, and its own page is no longer reachable. Its slug
+is fixed once a version is published, as the section on [when the slug is
+fixed](#when-the-slug-is-fixed) says, so the package cannot give it another.
 
 ### When the slug is fixed
 

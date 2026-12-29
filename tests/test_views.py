@@ -46,16 +46,14 @@ from tests.factories import (
     NoteFactory,
     UserFactory,
     VersionFactory,
+    published,
 )
 from tests.models import Note
-from tests.test_admin import catalog_entries
-
-
-def published(document, markdown="Wording"):
-    """Publish a new version of ``document`` and return it."""
-    version = VersionFactory(document=document, markdown=markdown)
-    version.publish()
-    return version
+from tests.test_admin import (
+    catalog_entries,
+    python_translatable_strings,
+    template_translatable_strings,
+)
 
 
 def document_address(document):
@@ -1153,19 +1151,9 @@ class TestMountRoot:
         assert client.get("/legal/").status_code == 404
 
 
-PROJECT_TEMPLATES = Path(__file__).parent / "project_templates"
-
-
 @pytest.mark.django_db
 class TestTemplateOverride:
     """FS-014 US-1: a project restyles a page by placing a template at the same path."""
-
-    @pytest.fixture
-    def project_templates(self, settings):
-        """Point the template loaders at a directory of project templates first."""
-        templates = [dict(engine) for engine in settings.TEMPLATES]
-        templates[0]["DIRS"] = [PROJECT_TEMPLATES]
-        settings.TEMPLATES = templates
 
     def test_the_document_page_renders_the_project_template(
         self, client, project_templates
@@ -1186,13 +1174,6 @@ class TestTemplateOverride:
 class TestComparisonTemplate:
     """FS-005 US-3, FS-014 US-2: a project links to a comparison by its named route
     and restyles the page by placing a template at the same path."""
-
-    @pytest.fixture
-    def project_templates(self, settings):
-        """Point the template loaders at a directory of project templates first."""
-        templates = [dict(engine) for engine in settings.TEMPLATES]
-        templates[0]["DIRS"] = [PROJECT_TEMPLATES]
-        settings.TEMPLATES = templates
 
     def test_the_named_route_with_from_and_to_opens_the_comparison(self, client):
         document = DocumentFactory()
@@ -1333,6 +1314,40 @@ class TestPageStrings:
             for word in FORBIDDEN_WORDS:
                 assert word not in lowered, msgid
 
+    ADMIN_AND_EMAIL_TEMPLATES = sorted(
+        [
+            *(TEMPLATES / "admin" / "mvp_compliance").rglob("*.html"),
+            *(TEMPLATES / "mvp_compliance" / "email").glob("*"),
+        ],
+        key=str,
+    )
+
+    @pytest.mark.parametrize(
+        "path", ADMIN_AND_EMAIL_TEMPLATES, ids=lambda path: path.name
+    )
+    def test_no_admin_or_email_template_claims_compliance_or_names_a_regulation(
+        self, path
+    ):
+        for msgid in template_msgids(path):
+            lowered = msgid.lower()
+            for word in FORBIDDEN_WORDS:
+                assert word not in lowered, (path.name, msgid)
+
+    def test_no_string_the_package_translates_claims_compliance(self):
+        # The package's own name, and the names of its settings, are not claims.
+        named = ("MVP_COMPLIANCE_",)
+        strings = python_translatable_strings() | template_translatable_strings()
+
+        offending = [
+            text
+            for text in strings
+            if text != "Compliance"
+            and not any(name in text for name in named)
+            and any(word in text.lower() for word in FORBIDDEN_WORDS)
+        ]
+
+        assert offending == []
+
     @pytest.mark.django_db
     def test_no_rendered_page_claims_compliance_or_names_a_regulation(self, client):
         current = DocumentFactory(name="Privacy policy")
@@ -1389,11 +1404,6 @@ def accept(user, document, count=1):
 @pytest.mark.django_db
 class TestAgreedDocuments:
     """FS-009 US-1, US-4: a signed-in person's own list of what they agreed to."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     @staticmethod
     def listed(response):
@@ -1651,11 +1661,6 @@ class TestNewerVersionInForce:
     """FS-009 US-2: a listed document whose version in force the person has not
     accepted carries that version."""
 
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
-
     @staticmethod
     def newer(response):
         """What the page carries as ``newer``: ``{document: version in force or None}``."""
@@ -1768,11 +1773,6 @@ class TestNewerVersionInForce:
 class TestAgreedDocumentsComparison:
     """FS-009 US-2: a document whose newest accepted version is not in force
     links to the comparison of that version with the one in force."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     def test_a_document_behind_the_version_in_force_links_to_the_comparison(
         self, signed_in, user
@@ -1924,11 +1924,6 @@ def controls(response):
 @pytest.mark.django_db
 class TestAgreement:
     """FS-008 US-1: a signed-in person agrees to what is outstanding and carries on."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     @staticmethod
     def submission(*versions, destination="/dashboard/"):
@@ -2186,11 +2181,6 @@ class TestAgreementNotRecorded:
     """FS-008 US-2: a submission whose acceptances could not be stored is asked
     again."""
 
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
-
     @staticmethod
     def submission(*versions, destination="/dashboard/"):
         """A submission that lists and agrees to ``versions``."""
@@ -2304,11 +2294,6 @@ class TestAgreementNotRecorded:
 class TestSeveralOutstanding:
     """FS-008 US-3, US-4, US-11: several outstanding documents agreed to in one
     sitting."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     @staticmethod
     def submission(listed, agreed=None, destination="/dashboard/"):
@@ -2591,11 +2576,6 @@ class TestWhatChanged:
     """FS-008 US-5: a person asked to agree again sees what changed since they last
     agreed."""
 
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
-
     @staticmethod
     def summarised(document, summary, markdown=None):
         """Publish a new version of ``document`` carrying ``summary``."""
@@ -2686,11 +2666,6 @@ class TestWhatChanged:
 class TestAgreementPageComparison:
     """FS-008 US-5: a document accepted at an earlier version links to the
     comparison with the version asked about, and #132's summaries stay beside it."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     @staticmethod
     def link(content, document, older, newer):
@@ -2833,11 +2808,6 @@ class TestAgreementDestination:
     outstanding."""
 
     default = "/welcome/"
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     @pytest.fixture
     def project_default(self, settings):
@@ -3070,18 +3040,6 @@ class TestAgreementInAProject:
     its template can be replaced, and a project that mounts no package page is
     unaffected."""
 
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
-
-    @pytest.fixture
-    def project_templates(self, settings):
-        """Point the template loaders at a directory of project templates first."""
-        templates = [dict(engine) for engine in settings.TEMPLATES]
-        templates[0]["DIRS"] = [PROJECT_TEMPLATES]
-        settings.TEMPLATES = templates
-
     @staticmethod
     def submission(response):
         """What a browser sends from the page: every field, every toggle on."""
@@ -3165,11 +3123,6 @@ class TestAgreementEnforcement:
     @pytest.fixture(autouse=True)
     def project_default(self, settings):
         settings.MVP_COMPLIANCE_AGREEMENT_REDIRECT_URL = self.default
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     @pytest.fixture
     def enforced(self):
@@ -4469,11 +4422,6 @@ class TestPendingIsNotPublishedToReaders:
 class TestPendingIsNotAgreedTo:
     """A pending version is not put to anybody to agree to (FS-003 US-5)."""
 
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
-
     def test_a_document_with_only_a_pending_version_is_not_listed_to_agree_to(
         self, signed_in
     ):
@@ -4809,3 +4757,361 @@ class TestDeletionUnderAtomicRequests:
             assert "_auth_user_id" in client.session
         finally:
             connection.settings_dict["ATOMIC_REQUESTS"] = False
+
+
+def element_classes(content: str, marker: str) -> str:
+    """The class attribute of the element that carries ``marker`` in its opening tag."""
+    match = re.search(rf'<[^>]*{re.escape(marker)}[^>]*class="([^"]*)"', content)
+    return match.group(1) if match else ""
+
+
+@pytest.mark.django_db
+class TestTheSwitcherIsThePrimaryButton:
+    def test_the_version_switcher_is_primary_and_the_changes_dropdown_is_not(
+        self, client
+    ):
+        document = DocumentFactory()
+        published(document, "First")
+        published(document, "Second")
+
+        content = client.get(document_address(document)).content.decode()
+        start = content.find("data-mvp-dropdown")
+        end = content.find('id="document-list"', start)
+        dropdowns = content[start:end].split("data-mvp-dropdown")
+
+        switcher, changes = dropdowns[-2:]
+        assert "btn-primary" in switcher
+        assert "btn-primary" not in changes
+
+
+@pytest.mark.django_db
+@pytest.mark.urls("tests.urls_policies")
+class TestUnderAnotherPrefix:
+    def test_every_link_to_a_page_of_the_package_follows_the_prefix(self, client):
+        document = DocumentFactory()
+        first = published(document, "First")
+        published(document, "Second")
+
+        pages = [
+            reverse("mvp_compliance:document", args=[document.slug]),
+            f"{reverse('mvp_compliance:document', args=[document.slug])}"
+            f"?version={first.number}",
+        ]
+
+        for address in pages:
+            content = client.get(address).content.decode()
+            hrefs = re.findall(r'href="(/[^"]*)"', content)
+            ours = [
+                h
+                for h in hrefs
+                if not h.startswith("/accounts/")
+                and (f"/{document.slug}/" in h or "?version=" in h)
+            ]
+            assert address.startswith("/policies/")
+            assert ours
+            assert all(h.startswith("/policies/") for h in ours), (address, ours)
+
+
+@pytest.mark.django_db
+class TestTheComparisonNamesBothVersions:
+    @pytest.fixture
+    def pair(self):
+        document = DocumentFactory()
+        return document, published(document, "First"), published(document, "Second")
+
+    def test_it_gives_each_versions_dates_in_force(self, client, pair):
+        document, first, second = pair
+
+        content = client.get(
+            comparison_address(document, first, second)
+        ).content.decode()
+
+        assert date_format(first.published_at) in content
+        assert date_format(second.published_at) in content
+        sides = dict(
+            client.get(comparison_address(document, first, second)).context["sides"]
+        )
+        assert sides["older"].pk == first.pk and sides["newer"].pk == second.pk
+        assert sides["older"].replaced_at is not None
+        assert sides["newer"].replaced_at is None
+
+    def test_each_picker_keeps_the_other_end_fixed_and_marks_the_current_choice(
+        self, client, pair
+    ):
+        document, first, second = pair
+        third = published(document, "Third")
+
+        content = client.get(
+            comparison_address(document, second, third)
+        ).content.decode()
+        hrefs = re.findall(r'href="([^"]*\?from=[^"]*)"', content)
+
+        froms = [h for h in hrefs if f"to={third.number}" in h]
+        tos = [h for h in hrefs if f"from={second.number}&amp;to=" in h]
+        assert {re.search(r"from=([^&]+)", h).group(1) for h in froms} == {
+            first.number,
+            second.number,
+        }
+        assert {re.search(r"to=([^&\"]+)", h).group(1) for h in tos} == {third.number}
+
+    def test_the_stylesheet_that_underlines_and_strikes_is_linked(self, client, pair):
+        document, first, second = pair
+        content = client.get(
+            comparison_address(document, first, second)
+        ).content.decode()
+        css = (
+            Path(mvp_compliance.__file__).parent
+            / "static"
+            / "mvp_compliance"
+            / "comparison.css"
+        ).read_text()
+
+        assert static("mvp_compliance/comparison.css") in content
+        assert re.search(r"ins\s*\{[^}]*underline", css)
+        assert re.search(r"del\s*\{[^}]*line-through", css)
+
+
+@pytest.mark.django_db
+class TestTheAgreePageDrawsWhatTheDataSays:
+    @pytest.fixture
+    def mixed(self, signed_in):
+        """An optional document whose name sorts first and a required one after it."""
+        optional = DocumentFactory(
+            name="A document nobody has to agree to", enforced=False
+        )
+        required = DocumentFactory(name="B document everybody has to agree to")
+        return published(optional), published(required)
+
+    def test_required_documents_come_first_on_opening_and_after_a_partial_submission(
+        self, signed_in, mixed
+    ):
+        optional, required = mixed
+        expected = [required.pk, optional.pk]
+
+        opened = signed_in.get(agreement_address())
+        partial = signed_in.post(
+            agreement_address(),
+            {"listed": [optional.pk, required.pk]},
+        )
+
+        assert [e["version"].pk for e in opened.context["entries"]] == expected
+        assert [e["version"].pk for e in partial.context["entries"]] == expected
+
+    def test_the_trail_is_the_pages_own_title_alone(self, rf, user):
+        view = AgreementView()
+        view.setup(rf.get(agreement_address()))
+
+        assert view.get_breadcrumbs() == [{"text": view.page_title}]
+
+    @pytest.mark.parametrize("case", ["failed", "missing", "changed"])
+    def test_each_message_is_drawn_once_and_above_the_title(
+        self, signed_in, mixed, case
+    ):
+        optional, required = mixed
+        data = {"agree": [], "listed": [optional.pk, required.pk]}
+        if case == "changed":
+            data["listed"] = []
+        patched = patch.object(
+            AgreementView, "record_agreed", side_effect=DatabaseError
+        )
+        if case == "failed":
+            data["agree"] = [required.pk]
+            with patched:
+                response = signed_in.post(agreement_address(), data)
+        else:
+            response = signed_in.post(agreement_address(), data)
+
+        content = response.content.decode()
+        assert content.count('role="alert"') == 1
+        assert content.index('role="alert"') < content.index("<h1")
+
+    def test_an_http_destination_is_not_followed_when_the_request_was_secure(
+        self, signed_in
+    ):
+        destination = "http://testserver/dashboard/"
+
+        plain = signed_in.get(agreement_address(destination))
+        secure = signed_in.get(agreement_address(destination), secure=True)
+
+        assert plain["Location"] == destination
+        assert secure["Location"] == "/"
+
+    def test_what_is_recorded_is_the_versions_in_force_of_what_was_agreed_to_once(
+        self, signed_in, mixed
+    ):
+        optional, required = mixed
+
+        with patch.object(AgreementView, "record_agreed") as record:
+            signed_in.post(
+                agreement_address(),
+                {"agree": [required.pk], "listed": [optional.pk, required.pk]},
+            )
+            signed_in.post(
+                agreement_address(),
+                {"agree": [], "listed": [optional.pk, required.pk]},
+            )
+
+        record.assert_called_once()
+        assert [v.pk for v in record.call_args.args[0]] == [required.pk]
+
+
+@pytest.mark.django_db
+class TestTheListOfAgreedDocumentsDrawsWhatTheDataSays:
+    def test_a_version_in_force_and_a_replaced_one_are_told_apart(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        first, second = accept(user, document, 2)
+
+        content = signed_in.get(agreed_address()).content.decode()
+
+        assert content.count("badge-success") == 1
+        assert content.count("badge-ghost") == 1
+
+    def test_the_earlier_versions_are_folded_inside_one_details_element(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        versions = accept(user, document, 6)
+
+        content = signed_in.get(agreed_address()).content.decode()
+        folded = content[content.index("<details") : content.index("</details>")]
+
+        earlier = [a.version.number for a in versions[:3]]
+        newest = [a.version.number for a in versions[-3:]]
+        assert all(f"?version={number}" in folded for number in earlier)
+        assert not any(f"?version={number}" in folded for number in newest)
+        assert "3" in folded[: folded.index("</summary>")]
+
+    def test_a_person_with_nothing_agreed_to_gets_no_table_and_no_fold(self, signed_in):
+        content = signed_in.get(agreed_address()).content.decode()
+
+        assert "<table" not in content
+        assert "<details" not in content
+
+    def test_a_newer_version_carries_its_number_and_the_day_it_came_into_force(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        accept(user, document, 1)
+        newer = published(document, "Newer wording")
+
+        content = signed_in.get(agreed_address()).content.decode()
+
+        assert newer.number in content
+        assert date_format(newer.published_at) in content
+
+    def test_a_subclass_that_sets_shown_first_changes_the_fold(self, rf, user):
+        from mvp_compliance.views import AgreedDocumentsView
+
+        class Short(AgreedDocumentsView):
+            shown_first = 1
+
+        document = DocumentFactory()
+        accept(user, document, 2)
+        accept(user, DocumentFactory(), 3)
+        request = rf.get(agreed_address())
+        request.user = user
+
+        entries = Short.as_view()(request).context_data["entries"]
+        folded = {entry["document"]: len(entry["earlier"]) for entry in entries}
+
+        assert folded[document] == 0
+        assert sorted(folded.values()) == [0, 2]
+
+    def test_the_trail_is_the_account_area_then_the_page(self, rf, user):
+        from mvp_compliance.views import AgreedDocumentsView
+
+        view = AgreedDocumentsView()
+        view.setup(rf.get(agreed_address()))
+
+        assert view.get_breadcrumbs() == [
+            {"text": "Account Center", "href": reverse("account-center")},
+            {"text": view.page_title},
+        ]
+
+
+@pytest.mark.django_db
+class TestProjectTemplatesForTheAccountPages:
+    """FS-014 US-3, US-5 to US-7: a template at the same path replaces a page."""
+
+    def test_the_agreement_template_is_given_the_count_of_required_entries(
+        self, signed_in, project_templates
+    ):
+        published(DocumentFactory(name="A optional", enforced=False))
+        published(DocumentFactory(name="B required"))
+
+        response = signed_in.get(agreement_address())
+
+        assert response.context["required_count"] == 1
+        assert ">1</button>" in response.content.decode()
+
+    def test_a_project_list_is_drawn_and_given_the_entries_documented(
+        self, signed_in, user, project_templates
+    ):
+        document = DocumentFactory()
+        accept(user, document, 5)
+        newer = published(document, "Newer")
+
+        response = signed_in.get(agreed_address())
+        content = response.content.decode()
+
+        assert "project-agreed-list" in content
+        entry = response.context["entries"][0]
+        assert set(entry) >= {"document", "shown", "earlier", "newer", "since"}
+        assert f'data-newer="{newer.pk}"' in content
+        assert 'data-shown="3"' in content and 'data-earlier="2"' in content
+
+    def test_a_project_partial_for_the_rows_is_used_by_the_packages_list(
+        self, signed_in, user, settings
+    ):
+        templates = [dict(engine) for engine in settings.TEMPLATES]
+        templates[0]["DIRS"] = [Path(__file__).parent / "project_partials"]
+        settings.TEMPLATES = templates
+        accepted = accept(user, DocumentFactory(), 1)
+
+        content = signed_in.get(agreed_address()).content.decode()
+
+        assert f'data-project-row="{accepted[0].pk}"' in content
+
+    def test_a_project_page_for_the_data_the_deletion_and_what_follows(
+        self, project_templates, declare, client, user
+    ):
+        declare("tests.kinds.DeletesNotes")
+        client.force_login(user)
+        confirm(client)
+
+        data = client.get(personal_data_address()).content.decode()
+        delete = client.get(delete_address()).content.decode()
+        deleted = client.get(reverse("mvp_compliance:account-deleted")).content.decode()
+
+        assert "project-data-page" in data
+        assert "project-delete-page" in delete
+        assert "project-deleted-page" in deleted
+
+    def test_the_form_in_a_project_template_deletes_the_account_and_sends_the_person_on(
+        self, project_templates, declare, client, user
+    ):
+        declare("tests.kinds.DeletesNotes")
+        client.force_login(user)
+        confirm(client)
+        page = client.get(delete_address())
+
+        response = client.post(delete_address(), {"confirmation": user.email})
+
+        assert page.context["form"].expected == user.email
+        assert response["Location"] == reverse("mvp_compliance:account-deleted")
+        assert not type(user).objects.filter(pk=user.pk).exists()
+
+    def test_the_delete_form_keeps_the_hooks_the_page_script_reads(
+        self, declare, client, user
+    ):
+        declare("tests.kinds.DeletesNotes")
+        client.force_login(user)
+        confirm(client)
+
+        content = client.get(delete_address()).content.decode()
+
+        assert 'id="delete-account-form"' in content
+        assert f'data-expected="{user.email}"' in content
+        assert 'type="submit"' in content

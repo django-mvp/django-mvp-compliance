@@ -129,3 +129,8 @@ class NoteFactory(factory.django.DjangoModelFactory):
 
     owner = factory.SubFactory(UserFactory)
     title = factory.Sequence(lambda n: f"Note {n}")
+
+
+def published(document, markdown="Wording"):
+    """Publish a new version of ``document`` from Markdown and return it."""
+    return VersionFactory(document=document, markdown=markdown, published=True)

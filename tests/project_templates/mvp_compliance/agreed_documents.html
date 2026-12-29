@@ -1,0 +1,12 @@
+{% extends "mvp/account/base.html" %}
+{% block account.content %}
+  <ul id="project-agreed-list">
+    {% for entry in entries %}
+      <li data-document="{{ entry.document.pk }}"
+          data-shown="{{ entry.shown|length }}"
+          data-earlier="{{ entry.earlier|length }}"
+          data-newer="{{ entry.newer.pk }}"
+          data-since="{{ entry.since.pk }}"></li>
+    {% endfor %}
+  </ul>
+{% endblock account.content %}

@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from unittest import mock
 
 import pytest
+from django.contrib.auth import get_user_model
 from django.test import override_settings
 
 from mvp_compliance.records import PersonalRecord, produce, resolve_subject
@@ -312,3 +313,20 @@ class TestCoverage:
         assert empty.is_empty
         assert str(full.coverage)
         assert str(full.coverage) == str(empty.coverage)
+
+
+@pytest.mark.django_db
+class TestResolveSubjectWithoutAnEmailField:
+    def test_a_user_model_with_no_email_field_reads_the_text_as_the_subject(self):
+        from django.core.exceptions import FieldDoesNotExist
+
+        user_model = get_user_model()
+        get_field = user_model._meta.get_field
+
+        def without_email(name, *args, **kwargs):
+            if name == "email":
+                raise FieldDoesNotExist(name)
+            return get_field(name, *args, **kwargs)
+
+        with mock.patch.object(user_model._meta, "get_field", without_email):
+            assert resolve_subject("41") == "41"

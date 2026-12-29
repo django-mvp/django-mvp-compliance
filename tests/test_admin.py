@@ -2055,14 +2055,6 @@ def translator(db):
     return grant(UserFactory(is_staff=True), *TRANSLATOR_PERMISSIONS)
 
 
-@pytest.fixture
-def translation_publisher(db):
-    """Somebody who may write translations and put them live, and nothing on versions."""
-    return grant(
-        UserFactory(is_staff=True), *TRANSLATOR_PERMISSIONS, "publish_translation"
-    )
-
-
 def add_translation_url(version, language="de") -> str:
     """The address that opens the add form for a version and a language."""
     return (
@@ -2808,3 +2800,166 @@ class TestVersionAndDocumentPages:
             return "enforced" in response.context["adminform"].form.fields
 
         assert (editable(notice), editable(agreed)) == (False, True)
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+class TestTheCustomPagesRefuseAndMissCorrectly:
+    PAGES = [
+        "admin:mvp_compliance_version_preview",
+        "admin:mvp_compliance_version_publish",
+        "admin:mvp_compliance_version_lock",
+        "admin:mvp_compliance_version_return_to_draft",
+        "admin:mvp_compliance_translation_preview",
+        "admin:mvp_compliance_translation_publish",
+    ]
+
+    @pytest.mark.parametrize("name", PAGES)
+    def test_an_id_nobody_has_is_not_found_for_somebody_who_may_do_everything(
+        self, client, everything_else, name
+    ):
+        client.force_login(everything_else)
+
+        response = client.get(reverse(name, args=[987654]))
+
+        assert response.status_code == 404
+
+    def test_a_wording_cannot_be_previewed_by_somebody_who_may_not_view_it(
+        self, client, site_languages
+    ):
+        translation = TranslationFactory()
+        client.force_login(grant(UserFactory(is_staff=True), "view_version"))
+
+        response = client.get(
+            reverse("admin:mvp_compliance_translation_preview", args=[translation.pk])
+        )
+
+        assert response.status_code == 403
+        assert translation.markdown.encode() not in response.content
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+class TestTheVersionsList:
+    def test_it_narrows_by_state_and_searches_by_the_documents_name(
+        self, client, editor
+    ):
+        privacy = DocumentFactory(name="Privacy policy")
+        terms = DocumentFactory(name="Terms of use")
+        draft = VersionFactory(document=privacy)
+        published = VersionFactory(document=terms, published=True)
+        VersionFactory(document=terms)
+        client.force_login(editor)
+        address = reverse("admin:mvp_compliance_version_changelist")
+
+        def listed(**query):
+            return set(client.get(address, query).context["cl"].result_list)
+
+        assert listed(status__exact="current") == {published}
+        assert listed(q="privacy") == {draft}
+
+    def test_the_permission_to_publish_exists_under_the_codename_the_tests_grant(self):
+        assert Permission.objects.filter(
+            content_type__app_label="mvp_compliance", codename="publish_version"
+        ).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+class TestTheTranslationPages:
+    def test_a_correction_is_titled_differently_from_a_first_wording(
+        self, client, translator, site_languages
+    ):
+        version = locked()
+        first = TranslationFactory(version=version)
+        first.publish()
+        other = locked()
+        client.force_login(translator)
+
+        correcting = client.get(add_translation_url(version)).context["title"]
+        adding = client.get(add_translation_url(other)).context["title"]
+
+        assert correcting != adding
+
+    def test_the_publish_page_shows_the_versions_summary_with_its_line_breaks(
+        self, client, publisher
+    ):
+        version = VersionFactory(summary="First line\nSecond line")
+        client.force_login(publisher)
+
+        content = client.get(
+            reverse("admin:mvp_compliance_version_publish", args=[version.pk])
+        ).content.decode()
+
+        assert "First line<br>Second line" in content
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+class TestTheStaffAnswerAboutAPerson:
+    @pytest.fixture
+    def asked(self, client, disclosure_producer):
+        client.force_login(disclosure_producer)
+
+        def ask(text):
+            return client.get(
+                reverse("admin:mvp_compliance_disclosure_changelist"), {"subject": text}
+            )
+
+        return ask
+
+    def test_the_answer_names_the_identifier_the_text_was_read_as(self, asked):
+        person = UserFactory(username="grace")
+
+        content = asked("grace").content.decode()
+
+        assert re.search(rf"<h2>[^<]*{person.pk}</h2>", content)
+
+    def test_a_person_with_nothing_held_gets_an_empty_answer_and_no_section(
+        self, asked
+    ):
+        person = UserFactory()
+
+        response = asked(person.username)
+
+        assert response.context["record"].is_empty
+        assert "<section>" not in response.content.decode()
+
+    def test_a_record_with_no_address_shows_none_and_one_with_one_shows_it(self, asked):
+        person = UserFactory()
+        version = VersionFactory(published=True)
+        AcceptanceFactory(user=person, version=version, ip_address=None)
+        other = UserFactory()
+        AcceptanceFactory(user=other, version=version, ip_address="203.0.113.7")
+
+        without = asked(person.username).content.decode()
+        with_address = asked(other.username).content.decode()
+
+        assert "203.0.113.7" not in without
+        assert "203.0.113.7" in with_address
+
+    def test_the_page_offers_no_comparison_of_versions(self, asked):
+        person = UserFactory()
+        document = DocumentFactory()
+        for _ in range(2):
+            AcceptanceFactory(
+                user=person, version=VersionFactory(document=document, published=True)
+            )
+
+        content = asked(person.username).content.decode()
+
+        assert "/compare/" not in content
+
+    def test_the_answer_for_somebody_who_published_holds_only_their_acceptances(
+        self, asked
+    ):
+        publisher = UserFactory()
+        wrote = VersionFactory()
+        wrote.publish(publisher=publisher)
+        accepted = VersionFactory(published=True)
+        AcceptanceFactory(user=publisher, version=accepted)
+
+        record = asked(publisher.username).context["record"]
+
+        entries = [entry for section in record.sections for entry in section.entries]
+        assert [entry.version_id for entry in entries] == [accepted.pk]

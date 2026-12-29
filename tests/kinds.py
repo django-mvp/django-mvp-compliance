@@ -257,3 +257,24 @@ class Dated(PersonalData):
             columns=(("at", "At"),),
             rows=((datetime(2026, 5, 1, 12, 0),),),
         )
+
+
+class Single(Notes):
+    """A kind a person has one record of."""
+
+    single = True
+
+
+class OwnKey(Notes):
+    """A kind that names its own key."""
+
+    key = "own-key"
+
+
+class Converts(Notes):
+    """A kind that converts a value before it is written."""
+
+    fields = ["title"]
+
+    def get_value(self, record, field):
+        return record.title.upper()

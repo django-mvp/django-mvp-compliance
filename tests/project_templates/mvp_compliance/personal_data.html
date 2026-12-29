@@ -1,0 +1,7 @@
+{% extends "mvp/account/base.html" %}
+{% block account.content %}
+  <form id="project-data-page" method="post" data-failed="{{ failed|default:'' }}">
+    {% csrf_token %}
+    <button type="submit">download</button>
+  </form>
+{% endblock account.content %}

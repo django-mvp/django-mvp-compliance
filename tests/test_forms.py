@@ -99,3 +99,14 @@ class TestTranslationForm:
         assert isinstance(
             TranslationForm().fields["markdown"].widget, MarkdownEditorWidget
         )
+
+
+class TestTranslationFormVersion:
+    def test_a_version_parameter_that_is_not_a_number_names_no_version(
+        self, site_languages
+    ) -> None:
+        from mvp_compliance.forms import TranslationForm
+
+        form = TranslationForm(initial={"version": "not-a-number"})
+
+        assert form.version() is None

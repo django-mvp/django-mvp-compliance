@@ -1,0 +1,8 @@
+{% extends "mvp/account/base.html" %}
+{% block account.content %}
+  <form id="project-delete-page" method="post">
+    {% csrf_token %}
+    <input type="text" name="confirmation" value="{{ form.expected }}">
+    <button type="submit">delete</button>
+  </form>
+{% endblock account.content %}
