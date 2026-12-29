@@ -191,7 +191,7 @@ urlpatterns = [
 ```
 
 Every setting and every system check is listed in
-[docs/settings.md](https://github.com/django-mvp/django-mvp-compliance/blob/main/docs/settings.md).
+[docs/reference/settings.md](https://github.com/django-mvp/django-mvp-compliance/blob/main/docs/reference/settings.md).
 
 ### Stopping a person who has not agreed
 
@@ -303,7 +303,7 @@ the page and its menu entry do not exist. See
   these pages, and the accounts and documents it is seeded with.
 - [docs/models.md](https://github.com/django-mvp/django-mvp-compliance/blob/main/docs/models.md) — documents, versions, publishing, and what a published
   version guarantees.
-- [docs/settings.md](https://github.com/django-mvp/django-mvp-compliance/blob/main/docs/settings.md) — every setting with its default, and every system check.
+- [docs/reference/settings.md](https://github.com/django-mvp/django-mvp-compliance/blob/main/docs/reference/settings.md) — every setting with its default, and every system check.
 - [docs/enforcement.md](https://github.com/django-mvp/django-mvp-compliance/blob/main/docs/enforcement.md) — switching the check on for the whole site: where the
   middleware goes, what stays reachable and how to add to it, form submissions and requests
   for part of a page, the delay, and the system checks.
