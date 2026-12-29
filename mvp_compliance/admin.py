@@ -603,7 +603,7 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
         return super().has_change_permission(request, obj)
 
     def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
-        """Turn a save of a version that was locked or published meanwhile into a message.
+        """Turn a save of a version locked or published meanwhile into a message.
 
         Somebody who is typing while another editor locks or publishes the draft
         would otherwise be answered with a bare 403 and lose their text. They are
@@ -1043,7 +1043,7 @@ class TranslationAdmin(RowPagesMixin, admin.ModelAdmin):
         return translation.is_frozen
 
     def publish_view(self, request, object_id):
-        """Confirm on GET and put the wording live on POST, behind ``publish_translation``.
+        """Confirm on GET and put the wording live on POST, behind its own permission.
 
         Args:
             request: The current request.

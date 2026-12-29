@@ -455,7 +455,7 @@ msgstr "Privacy"
 msgid "Agreements"
 msgstr "Agreements"
 
-#: mvp_compliance/menus.py:31 mvp_compliance/views.py:630
+#: mvp_compliance/menus.py:31 mvp_compliance/views.py:639
 msgid "Your data"
 msgstr "Your data"
 
@@ -984,7 +984,7 @@ msgstr "everything held about a person"
 msgid "Can produce everything held about a person"
 msgstr "Can produce everything held about a person"
 
-#: mvp_compliance/personal_data.py:273 mvp_compliance/views.py:321
+#: mvp_compliance/personal_data.py:273 mvp_compliance/views.py:330
 msgid "Documents you agreed to"
 msgstr "Documents you agreed to"
 
@@ -1326,7 +1326,7 @@ msgstr "From v%(number)s"
 #: mvp_compliance/templates/mvp_compliance/comparison.html:48
 #: mvp_compliance/templates/mvp_compliance/document_detail.html:33
 #: mvp_compliance/templates/mvp_compliance/document_detail.html:50
-#: mvp_compliance/views.py:146
+#: mvp_compliance/views.py:147
 #, python-format
 msgid "v%(number)s - %(date)s"
 msgstr "v%(number)s - %(date)s"
@@ -1470,7 +1470,7 @@ msgstr ""
 "address you agreed from, on a site that records it."
 
 #: mvp_compliance/templates/mvp_compliance/delete_account.html:57
-#: mvp_compliance/views.py:739
+#: mvp_compliance/views.py:748
 msgid "Delete your account"
 msgstr "Delete your account"
 
@@ -1618,38 +1618,38 @@ msgstr ""
 "The copy is a single .zip file. Inside it is a page you can open in any web "
 "browser, and the same records in a JSON file for use in other software."
 
-#: mvp_compliance/views.py:129 mvp_compliance/views.py:204
-#: mvp_compliance/views.py:224
+#: mvp_compliance/views.py:130 mvp_compliance/views.py:205
+#: mvp_compliance/views.py:225
 msgid "No version found"
 msgstr "No version found"
 
-#: mvp_compliance/views.py:161
+#: mvp_compliance/views.py:162
 #, python-format
 msgid "%(published)s · Agreed on %(date)s"
 msgstr "%(published)s · Agreed on %(date)s"
 
-#: mvp_compliance/views.py:232
+#: mvp_compliance/views.py:233
 #, python-format
 msgid "Changes from v%(older)s to v%(newer)s"
 msgstr "Changes from v%(older)s to v%(newer)s"
 
-#: mvp_compliance/views.py:244
+#: mvp_compliance/views.py:245
 msgid "Compare versions"
 msgstr "Compare versions"
 
-#: mvp_compliance/views.py:293
+#: mvp_compliance/views.py:302
 msgid "No account area"
 msgstr "No account area"
 
-#: mvp_compliance/views.py:295
+#: mvp_compliance/views.py:304
 msgid "No confirmation page"
 msgstr "No confirmation page"
 
-#: mvp_compliance/views.py:301
+#: mvp_compliance/views.py:310
 msgid "Account Center"
 msgstr "Account Center"
 
-#: mvp_compliance/views.py:323
+#: mvp_compliance/views.py:332
 msgid ""
 "Each version you accepted on this site, and the date you accepted it. Open a "
 "version to read it exactly as it was."
@@ -1657,11 +1657,11 @@ msgstr ""
 "Each version you accepted on this site, and the date you accepted it. Open a "
 "version to read it exactly as it was."
 
-#: mvp_compliance/views.py:389
+#: mvp_compliance/views.py:398
 msgid "Documents to agree to"
 msgstr "Documents to agree to"
 
-#: mvp_compliance/views.py:401
+#: mvp_compliance/views.py:410
 msgid ""
 "You will not be able to use the app without agreeing to all required "
 "documents."
@@ -1669,20 +1669,20 @@ msgstr ""
 "You will not be able to use the app without agreeing to all required "
 "documents."
 
-#: mvp_compliance/views.py:404
+#: mvp_compliance/views.py:413
 msgid "Agreeing is optional."
 msgstr "Agreeing is optional."
 
-#: mvp_compliance/views.py:632
+#: mvp_compliance/views.py:641
 msgid ""
 "Download a copy of the records this site lists about you, as a single file."
 msgstr "Download a copy of what this site holds about you, as a single file."
 
-#: mvp_compliance/views.py:740
+#: mvp_compliance/views.py:749
 msgid "Delete your account and the records listed below."
 msgstr "Remove your account and what this site holds about you."
 
-#: mvp_compliance/views.py:830
+#: mvp_compliance/views.py:839
 msgid "Your account has been deleted"
 msgstr "Your account has been deleted"
 

@@ -85,9 +85,10 @@ class DocumentView(MVPDetailView):
     """The document's one canonical page.
 
     It shows the version in force by default, or any published version with
-    ``?version=<number>``. Readable by anyone (FS-004 US-1). A slug that names no document, a document with
-    nothing published, or a ``?version=`` value that names no published version
-    of it, is "not found" for everybody, signed in or not (FS-004 US-1, US-2).
+    ``?version=<number>``. Readable by anyone (FS-004 US-1). A slug that names no
+    document, a document with nothing published, or a ``?version=`` value that
+    names no published version of it, is "not found" for everybody, signed in or
+    not (FS-004 US-1, US-2).
     Nothing here offers a link to edit or delete: the authoring surface is the
     admin. Remains readable under ``LoginRequiredMiddleware``, since a person
     deciding whether to sign up has to be able to read what they would agree to.
@@ -282,6 +283,14 @@ class AccountAreaMixin(LoginRequiredMixin):
 
     def dispatch(self, request, *args, **kwargs):
         """Answer "not found" without the account area, or without allauth if needed.
+
+        Args:
+            request: The request being handled.
+            *args: Passed on to the view.
+            **kwargs: Passed on to the view.
+
+        Returns:
+            The view's response.
 
         Raises:
             Http404: When ``account-center`` does not reverse, or the page needs
@@ -830,7 +839,7 @@ class AccountDeletedView(MVPTemplateView):
     page_title = gettext_lazy("Your account has been deleted")
 
     def get_context_data(self, **kwargs):
-        """Add where the link back to the site goes: ``LOGOUT_REDIRECT_URL``, ``/`` if unset."""
+        """Add where the link back to the site goes."""
         context = super().get_context_data(**kwargs)
         context["site_url"] = resolve_url(settings.LOGOUT_REDIRECT_URL or "/")
         return context

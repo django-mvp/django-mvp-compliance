@@ -1,6 +1,7 @@
 """The ready-made emails announcing a publication.
 
-One is for the people running the site, one for the people who use it. Each is rendered and returned. Sending it, and choosing who receives it, is the
+One is for the people running the site, one for the people who use it. Each is
+rendered and returned. Sending it, and choosing who receives it, is the
 host project's.
 """
 

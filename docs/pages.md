@@ -507,6 +507,16 @@ The page answers 404, to every visitor whether signed in, staff or anonymous, wh
 
 Nothing on the page links to editing or deleting a document. That is done in the admin.
 
+## The pages of the account area
+
+"Documents you agreed to", "Your data" and "Delete your account" share
+`mvp_compliance.views.AccountAreaMixin`: each answers 404 in a project that mounts no account area
+(`account-center` does not reverse), before the sign-in check, so an anonymous visitor is told there
+is no page rather than sent to sign in for one, and each draws the trail "Account Center", then
+the page. "Your data" and "Delete your account" set `requires_allauth`, so they also answer 404 when
+`allauth.account` is not installed. A project view that adds a page to the account area uses the
+mixin the same way, naming its `page_title`.
+
 ## Overriding a template
 
 Every page has one template under `mvp_compliance/`. The document page extends django-mvp's
