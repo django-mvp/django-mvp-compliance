@@ -39,7 +39,9 @@ from tests.kinds import (
     Erases,
     ErasesAgain,
     Notes,
+    Prefetching,
     StillSilent,
+    TitlesOnly,
     WithAccount,
 )
 from tests.models import Note
@@ -82,6 +84,21 @@ class TestCollect:
         queries_for(1)
 
         assert queries_for(3) == queries_for(1)
+
+    def test_a_queryset_that_prefetches_is_read_as_it_is(self, user):
+        NoteFactory(owner=user, title="Heron", topic=TopicFactory(name="Birds"))
+
+        section = Prefetching().collect(user)
+
+        assert column(section, "title") == ["Heron"]
+
+    def test_a_kind_listing_no_relation_joins_none(self, user):
+        NoteFactory(owner=user)
+
+        with CaptureQueriesContext(connection) as captured:
+            TitlesOnly().collect(user)
+
+        assert "JOIN" not in captured[0]["sql"]
 
     def test_the_section_carries_the_kinds_own_description_of_itself(self, user):
         kind = Notes()

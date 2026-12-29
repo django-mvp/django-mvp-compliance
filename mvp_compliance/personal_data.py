@@ -190,14 +190,13 @@ class PersonalData:
             self.model._meta.get_field(name)  # type: ignore[union-attr]
             for name in self.fields
         ]
-        if not queryset.query.select_related:
-            queryset = queryset.select_related(
-                *(
-                    field.name
-                    for field in fields
-                    if field.is_relation and (field.many_to_one or field.one_to_one)
-                )
-            )
+        relations = [
+            field.name
+            for field in fields
+            if field.is_relation and (field.many_to_one or field.one_to_one)
+        ]
+        if relations and not queryset.query.select_related:
+            queryset = queryset.select_related(*relations)
         return PersonalDataSection(
             key=self.key,
             heading=self.heading,
@@ -207,7 +206,7 @@ class PersonalData:
             columns=tuple((field.name, field.verbose_name) for field in fields),
             rows=tuple(
                 tuple(self.get_value(record, field) for field in fields)
-                for record in queryset.iterator()
+                for record in queryset.iterator(chunk_size=1000)
             ),
         )
 
