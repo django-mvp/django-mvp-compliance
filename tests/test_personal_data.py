@@ -7,6 +7,8 @@ from html.parser import HTMLParser
 
 import pytest
 from django.core.files.base import ContentFile
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.functional import Promise
@@ -37,7 +39,9 @@ from tests.kinds import (
     Erases,
     ErasesAgain,
     Notes,
+    Prefetching,
     StillSilent,
+    TitlesOnly,
     WithAccount,
 )
 from tests.models import Note
@@ -65,6 +69,36 @@ class TestCollect:
         section = Notes().collect(user)
 
         assert column(section, "title") == ["First", "Second"]
+
+    def test_a_relation_is_read_in_the_same_queries_whatever_the_number_of_rows(
+        self, user
+    ):
+        def queries_for(count):
+            Note.objects.filter(owner=user).delete()
+            for _ in range(count):
+                NoteFactory(owner=user, topic=TopicFactory())
+            with CaptureQueriesContext(connection) as captured:
+                Notes().collect(user)
+            return len(captured)
+
+        queries_for(1)
+
+        assert queries_for(3) == queries_for(1)
+
+    def test_a_queryset_that_prefetches_is_read_as_it_is(self, user):
+        NoteFactory(owner=user, title="Heron", topic=TopicFactory(name="Birds"))
+
+        section = Prefetching().collect(user)
+
+        assert column(section, "title") == ["Heron"]
+
+    def test_a_kind_listing_no_relation_joins_none(self, user):
+        NoteFactory(owner=user)
+
+        with CaptureQueriesContext(connection) as captured:
+            TitlesOnly().collect(user)
+
+        assert "JOIN" not in captured[0]["sql"]
 
     def test_the_section_carries_the_kinds_own_description_of_itself(self, user):
         kind = Notes()

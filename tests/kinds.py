@@ -18,6 +18,19 @@ class Notes(PersonalData):
         return Note.objects.filter(owner=user).order_by("title")
 
 
+class Prefetching(Notes):
+    """A kind whose queryset prefetches the relation it lists."""
+
+    def get_queryset(self, user):
+        return super().get_queryset(user).prefetch_related("topic")
+
+
+class TitlesOnly(Notes):
+    """A kind that lists no relation."""
+
+    fields = ["title"]
+
+
 class OwnTemplate(Notes):
     """A kind that draws itself in the readable copy."""
 

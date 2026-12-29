@@ -19,6 +19,7 @@ from django.utils.formats import date_format
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from mvp.config import MVP_CONFIG
 from mvp.views.detail import MVPDetailView
@@ -535,6 +536,8 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
         return context
 
 
+@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(never_cache, name="dispatch")
 @method_decorator(reauthentication_required, name="get")
 @method_decorator(reauthentication_required, name="post")
 class PersonalDataView(LoginRequiredMixin, MVPTemplateView):
@@ -685,6 +688,7 @@ class DeleteAccountForm(forms.Form):
 
 
 @method_decorator(csrf_protect, name="dispatch")
+@method_decorator(never_cache, name="dispatch")
 @method_decorator(reauthentication_required, name="get")
 @method_decorator(reauthentication_required, name="post")
 class DeleteAccountView(LoginRequiredMixin, MVPTemplateView):

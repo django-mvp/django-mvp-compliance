@@ -130,8 +130,18 @@ The page is `mvp_compliance.views.PersonalDataView`, and `PersonalDataCopy` in
 package's own section is `AgreementsPersonalData`, a kind with the key `agreements` that the
 package adds after yours whenever the person has agreed to something. You never declare it.
 
-Nothing is stored. The copy is built for the request, sent, and gone. There is no limit on how
-often a person asks.
+Nothing is stored. The copy is built for the request, sent, and gone. The page and the
+download are marked `no-store`, so no browser or shared cache keeps either, and the page checks
+the CSRF token itself, so a request replayed after allauth's confirmation page is checked even
+in a project that does not run `CsrfViewMiddleware`.
+
+The package puts no limit on how often a person asks, and each request builds a full copy. A
+project that needs a limit can wrap `PersonalDataView` in its own URL configuration or add
+throttling middleware for its path.
+
+Each kind's rows are read once, and a foreign key a kind lists is fetched with the row unless
+your `get_queryset` already sets `select_related`, so a copy costs the same number of queries
+whatever the number of records.
 
 A copy that cannot be completed is never handed over in part. If any kind fails, whether its
 `collect` raises, a file cannot be opened or its own template fails to draw, the person gets
