@@ -157,7 +157,7 @@ ignore_missing_model_attributes = "True"
 # test_migrations.py has no source module to mirror: its subject is the set of
 # operations every migration in mvp_compliance/migrations/ performs, taken
 # together, and there is no mvp_compliance/migrations.py.
-non-mirror-paths = ["tests/test_migrations.py"]
+non-mirror-paths = ["tests/test_migrations.py", "tests_demo/"]
 
 [tool.deptry]
 extend_exclude = ["tests/", "demo/", "docs/"]
