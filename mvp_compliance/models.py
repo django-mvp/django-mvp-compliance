@@ -539,6 +539,9 @@ class HeldRowsQuerySet(models.QuerySet):
     def refuse_changes(self, keys: set[str]) -> None:
         """Refuse a write to ``keys`` that would reach a held row.
 
+        The exception is the queryset's ``refusal``: ``PublishedVersionError``
+        for versions, ``PublishedTranslationError`` for wordings.
+
         Args:
             keys: The names of the fields the write sets.
 
