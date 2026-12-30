@@ -1,13 +1,16 @@
 """Documents and their versions."""
 
 import operator
+from collections.abc import Iterable, Sequence
+from datetime import datetime
 from functools import partial, reduce
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator, validate_ipv46_address
 from django.db import IntegrityError, OperationalError, models, transaction
+from django.db.models.deletion import Collector
 from django.utils import timezone
 from django.utils.translation import (
     get_language_info,
@@ -37,6 +40,10 @@ from mvp_compliance.signals import (
     version_published,
     version_returned_to_draft,
 )
+
+if TYPE_CHECKING:
+    from django.contrib.auth.models import AbstractBaseUser
+    from django.http import HttpRequest
 
 #: Everything a published version carries except its standing. The one change a
 #: published version ever undergoes is draft -> current -> superseded.
@@ -186,17 +193,22 @@ def unreserved_slug(value: str) -> None:
 class DocumentQuerySet(models.QuerySet):
     """Answers what a person has outstanding, and keeps a fixed slug fixed."""
 
-    def update(self, **kwargs) -> int:
+    def update(self, **kwargs: Any) -> int:
         """Refuse a new slug for any declared document or any with a published version.
 
         ``bulk_update()`` calls this, so it is covered too.
 
         A new slug is held to the same rules as one typed into the admin: lowercase
         letters, digits and single hyphens, and not one the package's own pages
-        answer to.
+        answer to. One that breaks them raises ``ValidationError``.
+
+        Args:
+            **kwargs: The fields to write and their values.
+
+        Returns:
+            The number of rows updated.
 
         Raises:
-            ValidationError: When the new ``slug`` breaks those rules.
             DeclaredDocumentError: When ``slug`` is in the update and a row's stored
                 slug is declared.
             PublishedVersionError: When ``slug`` is in the update and a row has a
@@ -214,8 +226,12 @@ class DocumentQuerySet(models.QuerySet):
                 raise PublishedVersionError(Document.SLUG_FIXED_MESSAGE)
         return super().update(**kwargs)
 
-    def bulk_update(self, objs, fields, *args, **kwargs):
+    def bulk_update(
+        self, objs: Iterable[Any], fields: Iterable[str], *args: Any, **kwargs: Any
+    ) -> int:
         """Hold a new slug to the slug rules before it is written.
+
+        A document whose slug breaks them raises ``ValidationError``.
 
         Args:
             objs: The documents to write.
@@ -225,9 +241,6 @@ class DocumentQuerySet(models.QuerySet):
 
         Returns:
             The number of rows updated.
-
-        Raises:
-            ValidationError: A document's slug breaks the slug rules.
         """
         objs = list(objs)
         if "slug" in fields:
@@ -262,7 +275,7 @@ class DocumentQuerySet(models.QuerySet):
             )
         )
 
-    def outstanding_for(self, user) -> "DocumentQuerySet":
+    def outstanding_for(self, user: "AbstractBaseUser") -> "DocumentQuerySet":
         """Narrow to the documents whose version in force ``user`` has not accepted.
 
         One query with a subquery rather than a loop, so the cost does not
@@ -291,7 +304,7 @@ class DocumentQuerySet(models.QuerySet):
             .exclude(pk__in=accepted.values("version__document_id"))
         )
 
-    def enforced_outstanding_for(self, user) -> "DocumentQuerySet":
+    def enforced_outstanding_for(self, user: "AbstractBaseUser") -> "DocumentQuerySet":
         """Narrow to the outstanding documents that stop ``user`` until accepted.
 
         These are the documents ``outstanding_for`` names whose ``enforced`` is
@@ -330,7 +343,7 @@ class DocumentManager(models.Manager["Document"]):
         """
         return self.get_queryset().in_force()
 
-    def outstanding_for(self, user) -> DocumentQuerySet:
+    def outstanding_for(self, user: "AbstractBaseUser") -> DocumentQuerySet:
         """Return the documents whose version in force ``user`` has not accepted.
 
         Args:
@@ -341,7 +354,7 @@ class DocumentManager(models.Manager["Document"]):
         """
         return self.get_queryset().outstanding_for(user)
 
-    def enforced_outstanding_for(self, user) -> DocumentQuerySet:
+    def enforced_outstanding_for(self, user: "AbstractBaseUser") -> DocumentQuerySet:
         """Return the outstanding documents that stop ``user`` until accepted.
 
         Args:
@@ -430,11 +443,15 @@ class Document(models.Model):
         """Return the document's name."""
         return self.name
 
-    def save(self, *args, **kwargs) -> None:
+    def save(self, *args: Any, **kwargs: Any) -> None:
         """Refuse a new slug for a declared document or once a version is published.
 
         The name, kind and enforcement stay editable. A save whose ``update_fields``
         leaves the slug out never writes it, so it is not checked.
+
+        Args:
+            *args: Passed on to ``Model.save()``.
+            **kwargs: Passed on to ``Model.save()``.
 
         Raises:
             DeclaredDocumentError: When the stored slug is declared.
@@ -461,7 +478,7 @@ class Document(models.Model):
         """The version in force, or ``None`` when nothing has been published."""
         return self.versions.current().first()
 
-    def is_outstanding_for(self, user) -> bool:
+    def is_outstanding_for(self, user: "AbstractBaseUser") -> bool:
         """Say whether ``user`` has not accepted the version currently in force.
 
         Asks ``outstanding_for`` about this one document rather than
@@ -502,6 +519,9 @@ class HeldRowsQuerySet(models.QuerySet):
             For each standing that holds fields: the rows of this queryset in
             it, the names and attnames of the fields it holds, and what
             refusing a change to them says.
+
+        Raises:
+            NotImplementedError: A subclass has not said.
         """
         raise NotImplementedError
 
@@ -510,31 +530,39 @@ class HeldRowsQuerySet(models.QuerySet):
 
         Returns:
             The rows of this queryset that are held against a delete.
+
+        Raises:
+            NotImplementedError: A subclass has not said.
         """
         raise NotImplementedError
 
     def refuse_changes(self, keys: set[str]) -> None:
         """Refuse a write to ``keys`` that would reach a held row.
 
+        The exception is the queryset's ``refusal``: ``PublishedVersionError``
+        for versions, ``PublishedTranslationError`` for wordings.
+
         Args:
             keys: The names of the fields the write sets.
 
         Raises:
-            Exception: ``refusal``, when a held row is reached.
+            self.refusal: When a held row is reached.
         """
         for rows, held_keys, message in self.guards():
             if held_keys & keys and rows.exists():
                 raise self.refusal(message)
 
-    def update(self, **kwargs) -> int:
+    def update(self, **kwargs: Any) -> int:
         """Refuse an update touching a held field of a held row.
+
+        A row the update would reach that is held against it raises
+        ``refusal``.
+
+        Args:
+            **kwargs: The fields to write and their values.
 
         Returns:
             The number of rows updated.
-
-        Raises:
-            Exception: ``refusal``, when a row the update would reach is held
-                against it.
         """
         self.refuse_changes(set(kwargs))
         return super().update(**kwargs)
@@ -545,7 +573,7 @@ class HeldRowsQuerySet(models.QuerySet):
             raise self.refusal(self.delete_message)
         return super().delete()
 
-    def bulk_create(self, objs, *args, **kwargs):
+    def bulk_create(self, objs: Iterable[Any], *args: Any, **kwargs: Any) -> list:
         """Refuse an upsert that would rewrite a held field of a held row.
 
         ``bulk_create(update_conflicts=True)`` writes through to existing rows
@@ -553,7 +581,7 @@ class HeldRowsQuerySet(models.QuerySet):
         the new rows share with stored ones in ``unique_fields``, not on their
         primary keys, so the upsert is refused whenever any row is held and a
         held field is among ``update_fields``. Nothing legitimate upserts a
-        held field.
+        held field. Such an upsert raises ``refusal``.
 
         Args:
             objs: The rows to write.
@@ -562,9 +590,6 @@ class HeldRowsQuerySet(models.QuerySet):
 
         Returns:
             The rows written.
-
-        Raises:
-            Exception: ``refusal``, when the upsert would change a held row.
         """
         objs = list(objs)
         if kwargs.get("update_conflicts"):
@@ -576,13 +601,18 @@ class FrozenRow(models.Model):
     """What a version and a translation share: fields that freeze, and who published.
 
     Attributes:
+        frozen_field_names: The names of the fields that stop changing, which a
+            subclass sets.
+        changed_since_read_message: What publishing a row says when its wording
+            changed since it was read.
         status: The row's standing. ``current`` and ``superseded`` mean it has
             been published or put live.
+        publisher_id: The primary key of the account that published the row.
+        publisher_subject: The publisher's identifier as text, kept when the
+            account is deleted.
     """
 
-    #: The names of the fields that stop changing, which a subclass sets.
     frozen_field_names: tuple[str, ...] = ()
-    #: What publishing a row says when its wording changed since it was read.
     changed_since_read_message: Any = ""
 
     status: Any
@@ -709,11 +739,17 @@ class VersionQuerySet(HeldRowsQuerySet):
         """Hold every published row against a delete."""
         return self.published()
 
-    def update(self, **kwargs) -> int:
+    def update(self, **kwargs: Any) -> int:
         """Refuse a write to a held field, and any write to ``status``.
 
         Publishing supersedes the version in force through the plain base
         manager, the one route that may, once its replacement is being written.
+
+        Args:
+            **kwargs: The fields to write and their values.
+
+        Returns:
+            The number of rows updated.
 
         Raises:
             PublishedVersionError: A held field or ``status`` is written.
@@ -722,7 +758,7 @@ class VersionQuerySet(HeldRowsQuerySet):
             raise PublishedVersionError(self.status_message)
         return super().update(**kwargs)
 
-    def bulk_create(self, objs, *args, **kwargs):
+    def bulk_create(self, objs: Iterable[Any], *args: Any, **kwargs: Any) -> list:
         """Refuse an upsert of a held field, and of ``status`` at all.
 
         Args:
@@ -835,7 +871,7 @@ class VersionQuerySet(HeldRowsQuerySet):
             replaced_at=models.Subquery(later.values("published_at")[:1])
         )
 
-    def since_last_accepted_by(self, user) -> "VersionQuerySet":
+    def since_last_accepted_by(self, user: "AbstractBaseUser") -> "VersionQuerySet":
         """Narrow to the versions published after the last one ``user`` accepted.
 
         Counted per document, from the latest of its versions ``user`` accepted.
@@ -925,7 +961,7 @@ class VersionManager(models.Manager):
         """
         return self.get_queryset().with_replaced_at()
 
-    def since_last_accepted_by(self, user) -> VersionQuerySet:
+    def since_last_accepted_by(self, user: "AbstractBaseUser") -> VersionQuerySet:
         """Return the versions published after the last one ``user`` accepted.
 
         Args:
@@ -1170,7 +1206,7 @@ class Version(FrozenRow):
         """
         return set(PENDING_FROZEN_FIELDS) | set(cls.pending_frozen_attnames())
 
-    def lock_for_translation(self, by=None) -> None:
+    def lock_for_translation(self, by: "AbstractBaseUser | None" = None) -> None:
         """Lock this draft for translation, making it pending.
 
         Its document, wording and summary stop changing so translators work
@@ -1212,7 +1248,7 @@ class Version(FrozenRow):
                 )
             )
 
-    def return_to_draft(self, by=None) -> None:
+    def return_to_draft(self, by: "AbstractBaseUser | None" = None) -> None:
         """Return this pending version to a draft, so its wording can change again.
 
         Every translation of it that was put live goes back to a draft with its
@@ -1275,7 +1311,7 @@ class Version(FrozenRow):
                 )
             )
 
-    def publish(self, publisher=None) -> None:
+    def publish(self, publisher: "AbstractBaseUser | None" = None) -> None:
         """Make this draft or pending version the version in force.
 
         Whichever version held it is superseded.
@@ -1291,7 +1327,10 @@ class Version(FrozenRow):
 
         Raises:
             PublishError: The version is neither a draft nor pending, its rendered
-                output is empty, or it says exactly what the version in force says.
+                output is empty, or it says exactly what the version in force says,
+                or another publication of the document committed first.
+            IntegrityError: Writing the publication failed for any other reason.
+            OperationalError: Writing the publication failed for any other reason.
         """
         if self.status not in self.UNPUBLISHED:
             raise PublishError(_("This version has already been published."))
@@ -1326,7 +1365,9 @@ class Version(FrozenRow):
                 _("Somebody else published this document just now. Try again.")
             ) from failure
 
-    def put_in_force(self, html: str, publisher, publisher_subject: str) -> None:
+    def put_in_force(
+        self, html: str, publisher: "AbstractBaseUser | None", publisher_subject: str
+    ) -> None:
         """Write the publication under the document's lock.
 
         Args:
@@ -1378,7 +1419,7 @@ class Version(FrozenRow):
                 number__startswith=f"{year}."
             ).count()
             self.number = f"{year}.{published_this_year + 1}"
-            self.publisher = publisher
+            self.publisher = cast(Any, publisher)
             self.publisher_subject = publisher_subject
             self.save(
                 update_fields=[
@@ -1403,13 +1444,16 @@ class Version(FrozenRow):
                 )
             )
 
-    def save(self, *args, **kwargs) -> None:
+    def save(self, *args: Any, **kwargs: Any) -> None:
         """Refuse a save that changes a frozen field on a published row.
 
-        Raises:
-            PublishedVersionError: A frozen field of a held row differs, or the
-                save moves the version's standing in a way only publishing,
-                locking and returning it to a draft ever do.
+        A frozen field of a held row that differs, or a save that moves the
+        version's standing in a way only publishing, locking and returning it to
+        a draft ever do, raises ``PublishedVersionError``.
+
+        Args:
+            *args: Passed on to ``Model.save()``.
+            **kwargs: Passed on to ``Model.save()``.
         """
         stored = self.stored_row()
         if stored is not None:
@@ -1469,11 +1513,18 @@ class Version(FrozenRow):
         if any(stored[attname] != getattr(self, attname) for attname in attnames):
             raise PublishedVersionError(message)
 
-    def delete(self, *args, **kwargs):
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         """Refuse deleting a published version.
 
         The row is asked for, under a lock, not this instance: one read before
         somebody published it still says it is a draft.
+
+        Args:
+            *args: Passed on to ``Model.delete()``.
+            **kwargs: Passed on to ``Model.delete()``.
+
+        Returns:
+            The number of rows deleted, in all and for each model.
 
         Raises:
             PublishedVersionError: The version is published.
@@ -1803,9 +1854,10 @@ class Translation(FrozenRow):
             )
         if replaced_at is not None and replaced_at <= version_at:
             return None
-        return max(self.published_at, version_at)
+        # A wording that is not a draft has been put live, so it has a moment.
+        return max(cast(datetime, self.published_at), version_at)
 
-    def publish(self, publisher=None) -> None:
+    def publish(self, publisher: "AbstractBaseUser | None" = None) -> None:
         """Put this draft wording live.
 
         Whichever wording was current for the version and language is
@@ -1865,7 +1917,7 @@ class Translation(FrozenRow):
             self.html = html
             self.status = self.Status.CURRENT
             self.published_at = timezone.now()
-            self.publisher = publisher
+            self.publisher = cast(Any, publisher)
             self.publisher_subject = publisher_subject
             self.save(
                 update_fields=[
@@ -1887,13 +1939,16 @@ class Translation(FrozenRow):
                 )
             )
 
-    def save(self, *args, **kwargs) -> None:
+    def save(self, *args: Any, **kwargs: Any) -> None:
         """Refuse a save that changes a frozen field of a frozen row, or a new row nobody can translate.
 
-        Raises:
-            PublishedTranslationError: The row is frozen and a frozen field differs.
-            TranslationError: The version is a draft, or the language is not
-                offered or is the main language.
+        A frozen row whose frozen field differs raises
+        ``PublishedTranslationError``. A version that is a draft, or a language
+        that is not offered or is the main language, raises ``TranslationError``.
+
+        Args:
+            *args: Passed on to ``Model.save()``.
+            **kwargs: Passed on to ``Model.save()``.
         """
         stored = self.stored_row()
         if stored is not None:
@@ -1967,7 +2022,9 @@ class Translation(FrozenRow):
         return super().delete(*args, **kwargs)
 
 
-def keep_or_remove_acceptances(collector, field, sub_objs, using) -> None:
+def keep_or_remove_acceptances(
+    collector: Collector, field: models.Field, sub_objs: Any, using: str
+) -> None:
     """Keep or remove a removed account's acceptances, as the setting says.
 
     The ``on_delete`` callable on ``Acceptance.user``. It reads
@@ -2019,11 +2076,14 @@ class AcceptanceQuerySet(models.QuerySet):
         """Refuse every delete."""
         raise RecordedAcceptanceError(_("An acceptance cannot be deleted."))
 
-    def bulk_create(self, objs, *args, **kwargs):
+    def bulk_create(self, objs: Iterable[Any], *args: Any, **kwargs: Any) -> list:
         """Refuse a batch naming a notice, a draft or the wrong person.
 
         ``bulk_create()`` never calls ``save()``, so ``Acceptance.save()``'s
         refusals would not reach it. A row with no ``subject`` takes its user's.
+        A version in the batch that belongs to a notice or has never been
+        published, or a ``subject`` that is not its ``user``'s, raises
+        ``RecordError``.
 
         Args:
             objs: The acceptances to write.
@@ -2036,8 +2096,6 @@ class AcceptanceQuerySet(models.QuerySet):
         Raises:
             RecordedAcceptanceError: The batch is an upsert, which would rewrite a
                 recorded acceptance.
-            RecordError: A version in the batch belongs to a notice or has never
-                been published, or a ``subject`` is not its ``user``'s.
         """
         if kwargs.get("update_conflicts"):
             raise RecordedAcceptanceError(
@@ -2055,7 +2113,7 @@ class AcceptanceQuerySet(models.QuerySet):
                 obj.settle_subject()
         return super().bulk_create(objs, *args, **kwargs)
 
-    def for_subject(self, subject) -> "AcceptanceQuerySet":
+    def for_subject(self, subject: str) -> "AcceptanceQuerySet":
         """Narrow to one person's records.
 
         Args:
@@ -2100,7 +2158,7 @@ class AcceptanceManager(models.Manager["Acceptance"]):
         """Return an ``AcceptanceQuerySet``."""
         return AcceptanceQuerySet(self.model, using=self._db)
 
-    def for_subject(self, subject) -> AcceptanceQuerySet:
+    def for_subject(self, subject: str) -> AcceptanceQuerySet:
         """Return one person's records.
 
         Args:
@@ -2119,7 +2177,7 @@ class AcceptanceManager(models.Manager["Acceptance"]):
         """
         return self.get_queryset().of_agreed_documents()
 
-    def for_person(self, user) -> AcceptanceQuerySet:
+    def for_person(self, user: "AbstractBaseUser") -> AcceptanceQuerySet:
         """Return a person's acceptances, in the order they happened.
 
         Args:
@@ -2134,7 +2192,7 @@ class AcceptanceManager(models.Manager["Acceptance"]):
         return self.for_subject(Acceptance.subject_of(user))
 
     @staticmethod
-    def connecting_address(request) -> "str | None":
+    def connecting_address(request: "HttpRequest | None") -> "str | None":
         """Return the address to keep on an acceptance made from ``request``.
 
         Args:
@@ -2163,7 +2221,12 @@ class AcceptanceManager(models.Manager["Acceptance"]):
             return None
         return address
 
-    def record(self, user, version, request=None) -> "Acceptance":
+    def record(
+        self,
+        user: "AbstractBaseUser",
+        version: Version,
+        request: "HttpRequest | None" = None,
+    ) -> "Acceptance":
         """Record ``user``'s acceptance of ``version``.
 
         Recording the same person's acceptance of the same version again,
@@ -2203,7 +2266,12 @@ class AcceptanceManager(models.Manager["Acceptance"]):
         )[0]
 
     @staticmethod
-    def fields_of(user, version, accepted_at, ip_address) -> dict:
+    def fields_of(
+        user: "AbstractBaseUser",
+        version: Version,
+        accepted_at: datetime,
+        ip_address: str | None,
+    ) -> dict:
         """Say what a new acceptance holds, the one place both routes read it from.
 
         Args:
@@ -2223,7 +2291,12 @@ class AcceptanceManager(models.Manager["Acceptance"]):
             "ip_address": ip_address,
         }
 
-    def record_many(self, user, versions, request=None) -> list["Acceptance"]:
+    def record_many(
+        self,
+        user: "AbstractBaseUser",
+        versions: Sequence[Version],
+        request: "HttpRequest | None" = None,
+    ) -> list["Acceptance"]:
         """Record ``user``'s acceptance of every version in ``versions``, in one write.
 
         The same guarantees as ``record()`` for each version, at a cost that
@@ -2352,7 +2425,7 @@ class Acceptance(models.Model):
         return f"{self.subject} accepted {self.version}"
 
     @staticmethod
-    def subject_of(user) -> str:
+    def subject_of(user: "AbstractBaseUser") -> str:
         """Return the identifier ``record()`` writes and every lookup reads back.
 
         The single place the identifier is derived, so writing and reading
@@ -2378,7 +2451,7 @@ class Acceptance(models.Model):
         return str(user.pk)
 
     @staticmethod
-    def refuse_if_notice(version_ids) -> None:
+    def refuse_if_notice(version_ids: Iterable[int]) -> None:
         """Refuse an acceptance of any version of a notice.
 
         Asks the database rather than a loaded ``version.document``, so a
@@ -2402,7 +2475,7 @@ class Acceptance(models.Model):
             )
 
     @staticmethod
-    def refuse_if_unpublished(version_ids) -> None:
+    def refuse_if_unpublished(version_ids: Iterable[int]) -> None:
         """Refuse an acceptance of any version that has never been published.
 
         Asks the database rather than a loaded version, as ``refuse_if_notice``
@@ -2444,16 +2517,20 @@ class Acceptance(models.Model):
         elif self.subject != str(self.user_id):
             raise RecordError(_("An acceptance's subject must be its user's."))
 
-    def save(self, *args, **kwargs) -> None:
+    def save(self, *args: Any, **kwargs: Any) -> None:
         """Refuse saving a recorded acceptance, or one of a notice or a draft.
 
         A new row with no ``subject`` takes its user's, and one whose ``subject``
-        names somebody else is refused.
+        names somebody else is refused. A version that belongs to a notice or
+        has never been published, or a ``subject`` that is not the ``user``'s,
+        raises ``RecordError``.
+
+        Args:
+            *args: Passed on to ``Model.save()``.
+            **kwargs: Passed on to ``Model.save()``.
 
         Raises:
             RecordedAcceptanceError: The acceptance is already recorded.
-            RecordError: The version belongs to a notice or has never been
-                published, or the ``subject`` is not the ``user``'s.
         """
         if self.pk is not None and Acceptance.objects.filter(pk=self.pk).exists():
             raise RecordedAcceptanceError(

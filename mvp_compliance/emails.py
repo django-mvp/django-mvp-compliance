@@ -5,15 +5,23 @@ rendered and returned. Sending it, and choosing who receives it, is the
 host project's.
 """
 
+from typing import TYPE_CHECKING, Any
+
+from django.http import HttpRequest
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.http import urlencode
+
+if TYPE_CHECKING:
+    from mvp_compliance.models import Version
 
 SUBJECT_TEMPLATE = "mvp_compliance/email/version_published_subject.txt"
 BODY_TEMPLATE = "mvp_compliance/email/version_published_body.txt"
 
 
-def render_publication_email(version, replaced, site_url) -> tuple[str, str]:
+def render_publication_email(
+    version: "Version", replaced: "Version | None", site_url: str
+) -> tuple[str, str]:
     """Render the announcement for the people running the site. Sends nothing.
 
     Args:
@@ -43,7 +51,9 @@ NEW_VERSION_TEXT_TEMPLATE = "mvp_compliance/email/new_version_message.txt"
 NEW_VERSION_HTML_TEMPLATE = "mvp_compliance/email/new_version_message.html"
 
 
-def render_new_version_email(version, replaced, request=None) -> tuple[str, str, str]:
+def render_new_version_email(
+    version: "Version", replaced: "Version | None", request: HttpRequest | None = None
+) -> tuple[str, str, str]:
     """Render the email telling the site's users about a new version. Sends nothing.
 
     The HTML body extends django-mvp's email layout, so it carries the site's
@@ -64,10 +74,11 @@ def render_new_version_email(version, replaced, request=None) -> tuple[str, str,
     document_path = reverse("mvp_compliance:document", args=[version.document.slug])
     comparison_path = None
     if replaced is not None:
+        query: dict[str, Any] = {"from": replaced.number, "to": version.number}
         comparison_path = (
             reverse("mvp_compliance:comparison", args=[version.document.slug])
             + "?"
-            + urlencode({"from": replaced.number, "to": version.number})
+            + urlencode(query)
         )
     context = {
         "version": version,

@@ -23,7 +23,7 @@ person what it holds and expose hooks. It never gathers or erases data belonging
 - **Stack:** Python 3.12+ / Django 5.2, 6.0 and 6.1, uv-managed (hatchling build backend), built on django-mvp and Cotton
 - **Install:** `uv sync`
 - **Test:** `uv run pytest`
-- **Lint:** `uv run pre-commit run --all-files` (ruff lint + format, mypy, deptry)
+- **Lint:** `uv run pre-commit run --all-files` (ruff lint + format, mypy, deptry, pydoclint)
 - **Type-check:** `uv run mypy`
 - **Build:** `uv build`
 - **Demo project:** `uv run python manage.py build_docs`, then

@@ -171,7 +171,7 @@ Read at planning and at review; applies to every change.
 - Test coverage: **project ≥ 90%, patch ≥ 85%**, per `codecov.yml`. These are floors, not a ratchet
   toward 100%.
 - Every public API change updates README and CHANGELOG in the same pull request.
-- `ruff check`, `ruff format --check`, `mypy` and `deptry` pass — through
+- `ruff check`, `ruff format --check`, `mypy`, `deptry` and `pydoclint` pass — through
   `pre-commit run --all-files`, which is the gate, rather than a bare invocation that reports
   findings in paths the hooks exclude.
 - The package builds, its metadata is valid, and the README renders on the package index with

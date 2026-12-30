@@ -1,9 +1,10 @@
 """System checks for the package's settings, the agreement check and personal data."""
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from typing import Any
 
-from django.apps import apps
+from django.apps import AppConfig, apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.middleware import AuthenticationMiddleware
@@ -40,7 +41,9 @@ LIST_SETTINGS = {
 }
 
 
-def check_settings(app_configs, **kwargs) -> list[CheckMessage]:
+def check_settings(
+    app_configs: Sequence[AppConfig] | None, **kwargs: Any
+) -> list[CheckMessage]:
     """Report a setting of the package that cannot work, whatever else is set.
 
     Registered from ``MvpComplianceConfig.ready()``.
@@ -83,7 +86,9 @@ def check_settings(app_configs, **kwargs) -> list[CheckMessage]:
     return errors
 
 
-def check_agreement_middleware(app_configs, **kwargs) -> list[CheckMessage]:
+def check_agreement_middleware(
+    app_configs: Sequence[AppConfig] | None, **kwargs: Any
+) -> list[CheckMessage]:
     """Report a listed agreement check that would redirect nobody, or everybody.
 
     Registered from ``MvpComplianceConfig.ready()``. Nothing is reported while
@@ -203,7 +208,9 @@ def check_exempt_urls() -> list[CheckMessage]:
     return messages
 
 
-def check_personal_data(app_configs, **kwargs) -> list[CheckMessage]:
+def check_personal_data(
+    app_configs: Sequence[AppConfig] | None, **kwargs: Any
+) -> list[CheckMessage]:
     """Report a declaration of personal data that cannot be read or confirmed.
 
     Registered from ``MvpComplianceConfig.ready()``. Nothing is reported while

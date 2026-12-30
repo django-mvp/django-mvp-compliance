@@ -1,8 +1,12 @@
 """Creating the documents a host project declares, after it migrates."""
 
 from collections import Counter
+from collections.abc import Mapping
+from typing import Any
 
+from django.apps import AppConfig
 from django.apps import apps as global_apps
+from django.apps.registry import Apps
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import DEFAULT_DB_ALIAS, router, transaction
 from django.utils.translation import gettext as _
@@ -11,7 +15,9 @@ from mvp_compliance.conf import declared_documents
 from mvp_compliance.models import Document as DocumentModel
 
 
-def declaration_faults(missing, owners) -> list[str]:
+def declaration_faults(
+    missing: Mapping[str, str], owners: Mapping[str, str]
+) -> list[str]:
     """List what is wrong with the declarations that would create a document.
 
     The slug and the name are checked by the fields of the package's own
@@ -55,12 +61,12 @@ def declaration_faults(missing, owners) -> list[str]:
 
 
 def create_declared_documents(
-    app_config,
-    verbosity=2,
-    interactive=True,
-    using=DEFAULT_DB_ALIAS,
-    apps=global_apps,
-    **kwargs,
+    app_config: AppConfig,
+    verbosity: int = 2,
+    interactive: bool = True,
+    using: str = DEFAULT_DB_ALIAS,
+    apps: Apps = global_apps,
+    **kwargs: Any,
 ) -> None:
     """Create each declared document that does not exist yet.
 

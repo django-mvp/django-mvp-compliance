@@ -2,8 +2,10 @@
 
 import logging
 import tempfile
+from collections.abc import Callable
+from datetime import datetime
 from functools import wraps
-from typing import Any
+from typing import IO, Any, cast
 from urllib.parse import unquote, urljoin, urlsplit
 
 from django.apps import apps
@@ -12,7 +14,13 @@ from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import DatabaseError, models, transaction
-from django.http import FileResponse, Http404, HttpResponseRedirect
+from django.http import (
+    FileResponse,
+    Http404,
+    HttpRequest,
+    HttpResponseRedirect,
+)
+from django.http.response import HttpResponseBase
 from django.shortcuts import resolve_url
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
@@ -51,7 +59,9 @@ from mvp_compliance.personal_data import (
 from mvp_compliance.signals import account_deleted, personal_data_copied
 
 
-def reauthentication_required(view):
+def reauthentication_required(
+    view: Callable[..., HttpResponseBase],
+) -> Callable[..., HttpResponseBase]:
     """Ask django-allauth to confirm who the person is before ``view`` runs.
 
     allauth's decorator imports its models, which raises when the app is
@@ -146,7 +156,7 @@ class DocumentView(MVPDetailView):
         version = self.get_version()
         line = _("v%(number)s - %(date)s") % {
             "number": version.number,
-            "date": date_format(site_local_time(version.published_at)),
+            "date": date_format(site_local_time(cast(datetime, version.published_at))),
         }
         user = self.request.user
         if not user.is_authenticated or version.document.kind == Document.Kind.NOTICE:
@@ -188,8 +198,17 @@ class ComparisonView(MVPDetailView):
         """Return the documents with a version in force."""
         return Document.objects.readable()
 
-    def get(self, request, *args, **kwargs):
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any):
         """Read the document's published versions once and compare the two named.
+
+        Args:
+            request: The current request.
+            *args: Positional arguments from the address.
+            **kwargs: Keyword arguments from the address, the document's slug
+                among them.
+
+        Returns:
+            The comparison page.
 
         Raises:
             Http404: When the document has fewer than two published versions,
@@ -278,12 +297,16 @@ class AccountAreaMixin(LoginRequiredMixin):
         requires_allauth: Whether the page also answers "not found" without
             django-allauth's account app, which it asks the person to confirm
             who they are with.
+        page_title: The page's own title, the last step of the trail. Each
+            page sets it.
     """
 
     requires_allauth = False
     page_title: Any
 
-    def dispatch(self, request, *args, **kwargs):
+    def dispatch(
+        self, request: HttpRequest, *args: Any, **kwargs: Any
+    ) -> HttpResponseBase:
         """Answer "not found" without the account area, or without allauth if needed.
 
         Args:
@@ -665,7 +688,7 @@ class PersonalDataView(AccountAreaMixin, MVPTemplateView):
         )
         return context
 
-    def copy_failed(self, file, kind: str):
+    def copy_failed(self, file: IO[Any], kind: str):
         """Close the half-made copy, log what failed and draw the page again.
 
         Args:
