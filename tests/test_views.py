@@ -4826,8 +4826,8 @@ class TestTheComparisonNamesBothVersions:
             comparison_address(document, first, second)
         ).content.decode()
 
-        assert date_format(first.published_at) in content
-        assert date_format(second.published_at) in content
+        assert date_format(timezone.localdate(first.published_at)) in content
+        assert date_format(timezone.localdate(second.published_at)) in content
         sides = dict(
             client.get(comparison_address(document, first, second)).context["sides"]
         )
@@ -4999,7 +4999,7 @@ class TestTheListOfAgreedDocumentsDrawsWhatTheDataSays:
         content = signed_in.get(agreed_address()).content.decode()
 
         assert newer.number in content
-        assert date_format(newer.published_at) in content
+        assert date_format(timezone.localdate(newer.published_at)) in content
 
     def test_a_subclass_that_sets_shown_first_changes_the_fold(self, rf, user):
         from mvp_compliance.views import AgreedDocumentsView
