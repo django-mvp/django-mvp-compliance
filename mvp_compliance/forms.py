@@ -1,6 +1,6 @@
 """The forms this package's admin pages use."""
 
-from typing import cast
+from typing import Any, cast
 
 from django import forms
 from django.utils.translation import gettext as translate
@@ -33,7 +33,7 @@ class TranslationForm(forms.ModelForm):
     where they are shown read-only. The languages are read when the form is
     built, so a change to the site's ``LANGUAGES`` takes effect on the next
     request. The summary is only asked for when the version has one to
-    translate.
+    translate. The add form offers only versions that are no longer drafts.
     """
 
     language = forms.ChoiceField(label=_("language"), widget=forms.HiddenInput)
@@ -47,16 +47,17 @@ class TranslationForm(forms.ModelForm):
         }
 
     def __init__(self, *args, **kwargs):
-        """Fill the language choices and drop what does not apply to the version."""
         super().__init__(*args, **kwargs)
         if self.instance.pk:
             self.fields.pop("language", None)
             self.fields.pop("version", None)
         else:
-            self.fields["language"].choices = offered_languages()
-            self.fields["version"].queryset = Version.objects.exclude(
-                status=Version.Status.DRAFT
-            )
+            cast(
+                forms.ChoiceField, self.fields["language"]
+            ).choices = offered_languages()
+            cast(
+                forms.ModelChoiceField, self.fields["version"]
+            ).queryset = Version.objects.exclude(status=Version.Status.DRAFT)
         version = self.version()
         if version is not None and not version.summary.strip():
             self.fields.pop("summary", None)
@@ -108,9 +109,14 @@ class DeleteAccountForm(forms.Form):
     """The person typing their own email address to say they mean it.
 
     Args:
+        *args: Passed on to ``forms.Form``.
         expected: The text the person has to type: the email address of the
             account, or its username when it has none.
         asks_username: Whether ``expected`` is a username.
+        **kwargs: Passed on to ``forms.Form``.
+
+    Attributes:
+        confirmation: The text the person typed.
     """
 
     confirmation = forms.CharField(
@@ -121,7 +127,9 @@ class DeleteAccountForm(forms.Form):
         },
     )
 
-    def __init__(self, *args, expected: str, asks_username: bool = False, **kwargs):
+    def __init__(
+        self, *args: Any, expected: str, asks_username: bool = False, **kwargs: Any
+    ) -> None:
         super().__init__(*args, **kwargs)
         self.expected = expected
         self.asks_username = asks_username
@@ -138,13 +146,16 @@ class DeleteAccountForm(forms.Form):
                 "Type your username to confirm."
             )
 
-    def clean_confirmation(self):
+    def clean_confirmation(self) -> str:
         """Refuse anything but the expected text, ignoring case.
 
+        Returns:
+            The text as typed.
+
         Raises:
-            ValidationError: With the code ``mismatch``.
+            forms.ValidationError: With the code ``mismatch``.
         """
-        value = self.cleaned_data["confirmation"]
+        value: str = self.cleaned_data["confirmation"]
         if value.casefold() != self.expected.casefold():
             message = (
                 translate("That is not your username. Type it exactly as shown.")

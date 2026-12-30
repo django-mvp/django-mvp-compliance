@@ -6,6 +6,7 @@ from datetime import datetime
 from urllib.parse import urlencode, urlsplit
 
 from django.conf import settings
+from django.contrib.auth.models import AbstractBaseUser
 from django.contrib.sessions.backends.base import SessionBase
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.http.response import HttpResponseBase
@@ -56,9 +57,12 @@ class AgreementMiddleware:
 
     Args:
         get_response: The next middleware or the view.
+
+    Attributes:
+        reported_missing_page: Whether the missing page that asks has been
+            logged in this process.
     """
 
-    #: Whether the missing page that asks has been logged in this process.
     reported_missing_page = False
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponseBase]):
@@ -112,7 +116,9 @@ class AgreementMiddleware:
         return self.send_to_the_page_that_asks(request, address)
 
     @staticmethod
-    def is_found_clear(request: HttpRequest, user, interval: float) -> bool:
+    def is_found_clear(
+        request: HttpRequest, user: AbstractBaseUser, interval: float
+    ) -> bool:
         """Say whether the session holds a recent finding that ``user`` is clear.
 
         Args:
@@ -137,7 +143,7 @@ class AgreementMiddleware:
         )
 
     @staticmethod
-    def write_finding(session: SessionBase, user) -> None:
+    def write_finding(session: SessionBase, user: AbstractBaseUser) -> None:
         """Keep a finding that nothing stops ``user`` in the session.
 
         Writing marks the session modified, and saving a modified session moves

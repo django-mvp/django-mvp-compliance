@@ -1,10 +1,14 @@
 """The admin pages for writing, previewing and publishing documents, and for disclosure."""
 
+from collections.abc import Callable
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, cast
+
 from django.contrib import admin, messages
 from django.contrib.admin.utils import unquote
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, F, Prefetch, Q
-from django.http import Http404, HttpResponseRedirect
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils.html import format_html, format_html_join
@@ -18,6 +22,7 @@ from mvp_compliance.models import (
     Disclosure,
     Document,
     Translation,
+    TranslationQuerySet,
     Version,
     language_name,
     offered_languages,
@@ -36,7 +41,7 @@ class MissingTranslationFilter(admin.SimpleListFilter):
     title = _("Missing a translation")
     parameter_name = "missing_translation"
 
-    def lookups(self, request, model_admin):
+    def lookups(self, request: HttpRequest, model_admin: admin.ModelAdmin) -> list:
         """Offer any offered language, and one choice for a gap in any of them.
 
         Args:
@@ -51,7 +56,7 @@ class MissingTranslationFilter(admin.SimpleListFilter):
             return []
         return [("any", _("Any language")), *languages]
 
-    def queryset(self, request, queryset):
+    def queryset(self, request: HttpRequest, queryset: Any):
         """Keep the versions lacking a translation in the chosen language.
 
         Args:
@@ -82,11 +87,18 @@ class RowPagesMixin:
 
     preview_template = ""
 
-    def holds_stored_html(self, row) -> bool:
+    if TYPE_CHECKING:
+        # Supplied by the ModelAdmin this is mixed into.
+        admin_site: admin.AdminSite
+        opts: Any
+        get_object: Callable[..., Any]
+        has_view_permission: Callable[..., bool]
+
+    def holds_stored_html(self, row: Any) -> bool:
         """Say whether the row's stored ``html`` is what a reader is served."""
         raise NotImplementedError
 
-    def output_for(self, row):
+    def output_for(self, row: Any):
         """Return the HTML a reader would be served for this row.
 
         The stored ``html`` of a row that has been put live is the evidence of
@@ -105,7 +117,14 @@ class RowPagesMixin:
             return row.html
         return render_markdown(row.markdown)
 
-    def row_page(self, request, row, template, title, **extra):
+    def row_page(
+        self,
+        request: HttpRequest,
+        row: Any,
+        template: str,
+        title: Any,
+        **extra: Any,
+    ) -> TemplateResponse:
         """Render one of this admin's own pages for a single row.
 
         Args:
@@ -128,7 +147,9 @@ class RowPagesMixin:
         }
         return TemplateResponse(request, template, context)
 
-    def get_allowed_row(self, request, object_id, permission=None):
+    def get_allowed_row(
+        self, request: HttpRequest, object_id: str, permission: str | None = None
+    ):
         """Find the row a page is about, once the caller may see it.
 
         The permission is asked first, so an account without it learns nothing
@@ -161,12 +182,13 @@ class RowPagesMixin:
             raise PermissionDenied
         return row
 
-    def preview_view(self, request, object_id):
+    def preview_view(self, request: HttpRequest, object_id: str) -> HttpResponse:
         """Show the rendering a reader will be served.
 
         This is not the editor's inline display, which approximates while
         somebody writes and knows nothing about the allow list. What this page
-        shows is what publication stores.
+        shows is what publication stores. ``get_allowed_row`` answers 404 when
+        no row has that primary key and 403 when the caller may not view it.
 
         Args:
             request: The current request.
@@ -174,24 +196,30 @@ class RowPagesMixin:
 
         Returns:
             The preview page.
-
-        Raises:
-            Http404: No row has that primary key.
-            PermissionDenied: The caller may not view the row.
         """
         row = self.get_allowed_row(request, object_id)
         return self.row_page(request, row, self.preview_template, _("Preview"))
 
     def confirm_view(
-        self, request, object_id, *, permission, act, allowed, template, title, done
-    ):
+        self,
+        request: HttpRequest,
+        object_id: str,
+        *,
+        permission: str,
+        act: Callable[[Any, Any], object],
+        allowed: Callable[[Any], Any],
+        template: str,
+        title: Any,
+        done: Any,
+    ) -> HttpResponse:
         """Confirm on GET and act on POST.
 
         Writing and making something binding are different levels of trust, so
         the page checks ``permission`` itself rather than relying on the model
         or the ordinary change permission. A refusal is shown as a message on
         the row's own page, whether it comes when the page is asked for or when
-        the act is.
+        the act is. ``get_allowed_row`` answers 404 when no row has that primary
+        key and 403 when the caller lacks ``permission`` or may not view the row.
 
         Args:
             request: The current request.
@@ -206,10 +234,6 @@ class RowPagesMixin:
 
         Returns:
             The confirmation page on GET, or a redirect to the row's page.
-
-        Raises:
-            Http404: No row has that primary key.
-            PermissionDenied: The caller lacks ``permission`` or may not view the row.
         """
         row = self.get_allowed_row(request, object_id, permission)
         row_page = HttpResponseRedirect(
@@ -234,7 +258,7 @@ class RowPagesMixin:
             request, row, template, title, **self.get_confirmation_context(row)
         )
 
-    def get_confirmation_context(self, row) -> dict:
+    def get_confirmation_context(self, row: Any) -> dict:
         """Return what the confirmation page says about the act, beyond the row."""
         return {}
 
@@ -260,7 +284,7 @@ class DocumentAdmin(admin.ModelAdmin):
     search_fields = ["name", "slug"]
     prepopulated_fields = {"slug": ("name",)}
 
-    def fixes_slug(self, document) -> bool:
+    def fixes_slug(self, document: Any) -> bool:
         """Say whether the document's slug can no longer change.
 
         Asked more than once while a page is built, so the answer is kept on the
@@ -324,7 +348,7 @@ class DocumentAdmin(admin.ModelAdmin):
             )
         )
 
-    def version_in_force(self, document):
+    def version_in_force(self, document: Any) -> Version | None:
         """Return the document's current version from the prefetch in ``get_queryset``.
 
         Args:
@@ -337,7 +361,7 @@ class DocumentAdmin(admin.ModelAdmin):
         return versions[0] if versions else None
 
     @admin.display(description=_("Current version"))
-    def current_version(self, document):
+    def current_version(self, document: Document):
         """Link to the version in force, or say that there is none.
 
         Args:
@@ -357,7 +381,7 @@ class DocumentAdmin(admin.ModelAdmin):
         )
 
     @admin.display(description=_("In force since"))
-    def in_force_since(self, document):
+    def in_force_since(self, document: Document) -> datetime | None:
         """Return when the version in force was published.
 
         Args:
@@ -370,7 +394,7 @@ class DocumentAdmin(admin.ModelAdmin):
         return version.published_at if version else None
 
     @admin.display(description=_("Published by"))
-    def published_by(self, document):
+    def published_by(self, document: Document) -> str | None:
         """Return who published the version in force.
 
         Args:
@@ -386,7 +410,7 @@ class DocumentAdmin(admin.ModelAdmin):
     @admin.display(
         description=_("Published versions"), ordering="published_version_count"
     )
-    def published_version_count(self, document):
+    def published_version_count(self, document: Any):
         """Count the current and superseded versions. A draft has no legal standing.
 
         Args:
@@ -448,7 +472,7 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
         return fields
 
     @admin.display(description=_("Wording a reader is served"))
-    def stored_wording(self, version):
+    def stored_wording(self, version: Version) -> str:
         """Show the HTML stored when this version was published, as a reader sees it.
 
         Args:
@@ -460,7 +484,7 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
         return mark_safe(version.html)  # noqa: S308 - sanitised when stored
 
     @admin.display(description=_("Translations"))
-    def translation_list(self, version):
+    def translation_list(self, version: Version) -> str:
         """List each offered language with its translation or a way to add one.
 
         A translation in a language the site no longer offers, or that has
@@ -498,7 +522,14 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
             format_html_join("", "{}", [(row,) for row in rows]),
         )
 
-    def translation_row(self, version, code, name, translation, kept):
+    def translation_row(
+        self,
+        version: Version,
+        code: str,
+        name: str,
+        translation: Translation | None,
+        kept: bool,
+    ) -> str:
         """Build the row for one language.
 
         Args:
@@ -546,7 +577,7 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
         )
 
     @admin.display(description=_("number"), ordering="published_at")
-    def version_number(self, version):
+    def version_number(self, version: Version):
         """Return the number a version was published under, or "Draft" until it has one.
 
         Args:
@@ -558,7 +589,7 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
         return version.number or _("Draft")
 
     @admin.display(description=_("Published by"))
-    def published_by(self, version):
+    def published_by(self, version: Version) -> str | None:
         """Return who published this version.
 
         Args:
@@ -575,7 +606,7 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
             return False
         return super().has_delete_permission(request, obj)
 
-    def get_deleted_objects(self, objs, request):
+    def get_deleted_objects(self, objs: Any, request: HttpRequest):
         """Leave a version's translations out of the permissions a discard needs.
 
         Discarding a draft or pending version takes its translations with it,
@@ -602,7 +633,13 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
             return False
         return super().has_change_permission(request, obj)
 
-    def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
+    def changeform_view(
+        self,
+        request: HttpRequest,
+        object_id: str | None = None,
+        form_url: str = "",
+        extra_context: dict[str, Any] | None = None,
+    ) -> HttpResponse:
         """Turn a save of a version locked or published meanwhile into a message.
 
         Somebody who is typing while another editor locks or publishes the draft
@@ -669,7 +706,7 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
             initial["markdown"] = document.current.markdown
         return initial
 
-    def document_from(self, document_id):
+    def document_from(self, document_id: Any) -> Document | None:
         """Return the document a query string names.
 
         The value comes straight off the query string, so it can be anything.
@@ -722,7 +759,7 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
         """Read the stored HTML of a published version, never a fresh rendering."""
         return version.is_published
 
-    def get_confirmation_context(self, version):
+    def get_confirmation_context(self, version: Version) -> dict:
         """Say what publishing, locking or returning this version will do.
 
         Args:
@@ -749,7 +786,7 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
             "live_languages": [language_name(code) for code in live],
         }
 
-    def publish_view(self, request, object_id):
+    def publish_view(self, request: HttpRequest, object_id: str) -> HttpResponse:
         """Confirm on GET and publish on POST, behind ``publish_version``.
 
         Args:
@@ -777,7 +814,7 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
             ),
         )
 
-    def lock_view(self, request, object_id):
+    def lock_view(self, request: HttpRequest, object_id: str) -> HttpResponse:
         """Confirm on GET and lock the draft for translation on POST.
 
         Args:
@@ -802,7 +839,9 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
             done=_("The version is locked for translation."),
         )
 
-    def return_to_draft_view(self, request, object_id):
+    def return_to_draft_view(
+        self, request: HttpRequest, object_id: str
+    ) -> HttpResponse:
         """Confirm on GET and return the version to a draft on POST.
 
         Args:
@@ -859,10 +898,12 @@ class TranslationAdmin(RowPagesMixin, admin.ModelAdmin):
 
     def get_queryset(self, request):
         """Annotate when each wording was replaced, so the list reads one query for all."""
-        return super().get_queryset(request).with_replaced_at()
+        return cast(
+            TranslationQuerySet, super().get_queryset(request)
+        ).with_replaced_at()
 
     @admin.display(description=_("Translating"))
-    def translating(self, translation):
+    def translating(self, translation: Translation) -> str:
         """Say which version and language this wording is for.
 
         Args:
@@ -877,7 +918,7 @@ class TranslationAdmin(RowPagesMixin, admin.ModelAdmin):
         }
 
     @admin.display(description=_("Live since"))
-    def live_since(self, translation):
+    def live_since(self, translation: Translation):
         """Return when a reader could first have been served this wording.
 
         Args:
@@ -889,7 +930,7 @@ class TranslationAdmin(RowPagesMixin, admin.ModelAdmin):
         return translation.live_since
 
     @admin.display(description=_("Put live by"))
-    def put_live_by(self, translation):
+    def put_live_by(self, translation: Translation) -> str | None:
         """Return who put this wording live.
 
         Args:
@@ -901,7 +942,7 @@ class TranslationAdmin(RowPagesMixin, admin.ModelAdmin):
         return translation.publisher_display
 
     @admin.display(description=_("Wording a reader is served"))
-    def stored_wording(self, translation):
+    def stored_wording(self, translation: Translation) -> str:
         """Show the HTML stored when this wording was put live.
 
         Args:
@@ -959,7 +1000,7 @@ class TranslationAdmin(RowPagesMixin, admin.ModelAdmin):
             request.GET.get("version")
         ) is not None and request.GET.get("language") in dict(offered_languages())
 
-    def version_from(self, version_id):
+    def version_from(self, version_id: Any) -> Version | None:
         """Return the pending or published version a query string names.
 
         The value comes straight off the query string, so it can be anything.
@@ -991,7 +1032,7 @@ class TranslationAdmin(RowPagesMixin, admin.ModelAdmin):
             initial["summary"] = current.summary
         return initial
 
-    def current_wording(self, request):
+    def current_wording(self, request: HttpRequest) -> Translation | None:
         """Return the wording in force for the version and language the address names.
 
         Args:
@@ -1043,7 +1084,7 @@ class TranslationAdmin(RowPagesMixin, admin.ModelAdmin):
         """Read the stored HTML of a wording that has been put live."""
         return translation.is_frozen
 
-    def publish_view(self, request, object_id):
+    def publish_view(self, request: HttpRequest, object_id: str) -> HttpResponse:
         """Confirm on GET and put the wording live on POST, behind its own permission.
 
         Args:

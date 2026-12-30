@@ -81,12 +81,12 @@ class PersonalDataSection:
     Attributes:
         key: The kind's key: its anchor in the copy and its folder for files.
         heading: What the section is called.
+        columns: ``(name, label)`` for each field, in order.
+        rows: One tuple of values per record, in the order of ``columns``.
         description: A sentence saying what is in it.
         single: Whether a person has one record of the kind, not a list.
         template_name: The template that draws the section, or ``None`` for
             the standard table.
-        columns: ``(name, label)`` for each field, in order.
-        rows: One tuple of values per record, in the order of ``columns``.
         kind: The dotted path of the kind that produced it, set when a copy
             collects it and used to name the kind when it fails.
     """
@@ -109,6 +109,10 @@ class PersonalData:
     queryset.
 
     Attributes:
+        DELETE: The ``erasure`` that deletes the rows ``get_queryset`` returns
+            for the person.
+        WITH_ACCOUNT: The ``erasure`` for rows the account's own deletion
+            removes, so nothing more is done.
         heading: What the kind is called to the person.
         description: A sentence saying what the kind holds.
         model: The model the rows come from.
@@ -123,9 +127,7 @@ class PersonalData:
             override of ``erase``.
     """
 
-    #: Delete the rows ``get_queryset`` returns for the person.
     DELETE = "delete"
-    #: The account's own deletion removes the rows, so nothing more is done.
     WITH_ACCOUNT = "with-account"
 
     heading: str | Promise = ""
@@ -398,6 +400,13 @@ def deletion_offered() -> bool:
 class PersonalDataCopy:
     """A person's copy: a readable page, the same records as data, and their files.
 
+    Args:
+        user: The person the copy is for.
+        sections: What each kind holds about them, in the order they appear.
+        made_at: When the copy was made.
+        site_name: What the readable page calls the site.
+        theme: The theme the readable page is drawn in.
+
     Attributes:
         user: The person the copy is for.
         sections: What each kind holds about them, in the order they appear.
@@ -405,6 +414,12 @@ class PersonalDataCopy:
         site_name: What the readable page calls the site.
         theme: The theme the readable page is drawn in.
     """
+
+    user: AbstractBaseUser
+    sections: list[PersonalDataSection]
+    made_at: datetime
+    site_name: str
+    theme: str
 
     def __init__(
         self,
@@ -427,7 +442,8 @@ class PersonalDataCopy:
         """Read every kind's records about ``user``, before anything is written.
 
         A kind the person has no records of is left out, so the copy holds only
-        what is held about them.
+        what is held about them. A kind that cannot read its records fails as
+        ``PersonalDataError``, naming that kind.
 
         Args:
             user: The person whose records are wanted.
@@ -435,9 +451,6 @@ class PersonalDataCopy:
 
         Returns:
             One section per kind holding at least one record, in the same order.
-
-        Raises:
-            PersonalDataError: When a kind cannot read its records.
         """
         sections = []
         for kind in kinds:
@@ -509,10 +522,15 @@ class PersonalDataCopy:
     def get_json(self) -> str:
         """Return ``data.json``, each section encoded under its kind's guard.
 
-        A value a kind hands back that JSON cannot hold fails as that kind.
+        A value a kind hands back that JSON cannot hold fails as that kind, with
+        ``PersonalDataError``.
 
         Returns:
             The JSON text.
+
+        Raises:
+            Exception: The encoding failed and no single kind's section is the
+                cause; the original error is raised again.
         """
         data = self.get_data()
         try:
@@ -563,6 +581,9 @@ class PersonalDataCopy:
 
         Returns:
             The page's HTML.
+
+        Raises:
+            ImproperlyConfigured: django-mvp's stylesheet cannot be found.
         """
         path = finders.find("css/django-mvp.css")
         if not isinstance(path, str):

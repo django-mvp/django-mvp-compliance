@@ -34,6 +34,12 @@ class Comparison:
         longest: The most words an element may hold and still be compared word
             by word. A longer one is removed and added whole, because matching
             words costs more than linear time on text that repeats itself.
+        TOKEN: A tag, a run of whitespace, or a word with its punctuation. A
+            tag is matched quote-aware, so a ``>`` inside an attribute value
+            never ends it.
+        NAME: The name of an opening or closing tag.
+        VOID: The elements that have no closing tag.
+        LISTS: The list elements, whose items are compared one by one.
     """
 
     older: Version
@@ -43,8 +49,6 @@ class Comparison:
     window: ClassVar[int] = 8
     longest: ClassVar[int] = 2000
 
-    #: A tag, a run of whitespace, or a word with its punctuation. A tag is
-    #: matched quote-aware, so a ``>`` inside an attribute value never ends it.
     TOKEN: ClassVar[re.Pattern[str]] = re.compile(
         r"<(?:[^>\"']|\"[^\"]*\"|'[^']*')*>|\s+|[^\s<]+|<"
     )
@@ -198,6 +202,9 @@ class Comparison:
                 sequence, which ``pair`` builds once for each pairable newer
                 element, so its words are indexed once however many older
                 elements are tried against it.
+
+        Returns:
+            The share of words the two elements have in common, from 0 to 1.
         """
         if not self.pairable(old_words):
             return 0.0
