@@ -1262,7 +1262,11 @@ class TestDisclosureRefusals:
 
         assert has_records_response.status_code == 403
         assert no_records_response.status_code == 403
-        assert has_records_response.content == no_records_response.content
+        # The layout writes a fresh masked CSRF token into every page.
+        token = re.compile(rb'(<meta name="csrf-token" content=")[^"]*')
+        assert token.sub(rb"\1", has_records_response.content) == token.sub(
+            rb"\1", no_records_response.content
+        )
 
     def test_the_permission_is_held_by_nobody_on_installation(self) -> None:
         fresh_account = UserFactory()
