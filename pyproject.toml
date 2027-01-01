@@ -18,7 +18,7 @@ dependencies = [
     "django-flex-menus>=0.4.5,<0.5", # the account area's menu entry is built from its MenuItem
     "django-mvp>=0.51.0,<0.53",
     "markdown>=3.7", # turns an authored version's wording into HTML at publication
-    "nh3>=0.2", # sanitises that HTML against an explicit allow list before it is stored
+    "nh3>=0.2.14", # sanitises that HTML against an explicit allow list before it is stored
 ]
 keywords = ["django", "gdpr", "privacy", "consent", "terms", "cookies"]
 classifiers = [
