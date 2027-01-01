@@ -54,6 +54,8 @@ Some things stay out of this feature:
 
 ### User Story 1 - A reader reads a document in their own language (Priority: P1)
 
+Issue: https://github.com/django-mvp/django-mvp-compliance/issues/259
+
 A site offers English and German, and its privacy policy has a live German translation. A reader
 browsing the site in German opens the privacy policy. They see the German wording, with a notice
 saying it is a translation, that the English original is the text that governs, and a link to it.
@@ -101,6 +103,8 @@ served at the same address. Open the page in French and check the original is se
 
 ### User Story 2 - A person agrees while reading in their own language (Priority: P1)
 
+Issue: https://github.com/django-mvp/django-mvp-compliance/issues/260
+
 A new version of the terms is published with a German translation and a German summary. A
 signed-in person browsing in German is asked to agree. The page shows the summary of what changed
 in German, with the notice that the German is a translation, the English original governs, and how
@@ -146,6 +150,8 @@ unchanged.
 ---
 
 ### User Story 3 - Staff produce what a person was shown when they agreed (Priority: P2)
+
+Issue: https://github.com/django-mvp/django-mvp-compliance/issues/261
 
 A person who agreed in German disputes, a year later, what they agreed to. Staff produce everything
 held about them. For that acceptance the page shows the version agreed to, that it was given on a
