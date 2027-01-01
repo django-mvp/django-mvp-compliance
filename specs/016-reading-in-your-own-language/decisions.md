@@ -29,10 +29,12 @@ does (US-1 scenario 6).
 The edge case says what is recorded is what the submitted page showed, so the page submits the
 language it was drawn in and the translations it showed. The server works out the translations that
 are live in that language now and compares them with what was submitted. A difference is a change on
-the page (FR-013) and nothing is recorded for that document. A code that is not a language the site
-offers counts as a difference. The active language of the submitting request only decides the language
-of the page drawn again. **ADR:** none — a reading of FR-013 and the edge case, made in code and
-documented in the page's own guide.
+the page (FR-013) and nothing is recorded for that document. The main language, or no `reading` field
+at all (a project's own page that does not draw it), means the page showed the original: the expected
+translations are then none, and a match records no language and no notice (FR-012). Only a code that is
+neither the main language nor one the site offers counts as a difference. The active language of the
+submitting request only decides the language of the page drawn again. **ADR:** none — a reading of
+FR-013 and the edge case, made in code and documented in the page's own guide.
 
 ## D6 — The original is reached with `?original=1`
 
@@ -45,9 +47,12 @@ beside `?version=` where that is given. The link back to the translation is the 
 FR-010 is about the page, not the document: an acceptance given on a page showing translated text
 records the language and the notice. So every acceptance recorded from a submission of a page that
 showed any translated text carries them, including an acceptance of a document whose own text on that
-page was the original. A page that showed only the original records none (FR-012). The language is the
-translation language of the first translated text on the page, in the order the page lists documents.
-**ADR:** none — follows FR-010 and FR-012 as written.
+page was the original. A page that showed only the original records none (FR-012). **A page shows
+translated text** when any entry's version in force has a live translation in the reader's language
+(its link leads to it, so a person who never agreed before counts) or any listed change's summary is
+translated. The language recorded is that of the translation shown for the version itself; for a
+version whose own text was the original, it is the language of the first translated text on the page,
+in the order the page lists documents. **ADR:** none — follows FR-010 and FR-012 as written.
 
 ## D8 — Two plain columns on the acceptance, both or neither
 
@@ -59,10 +64,12 @@ recorded notice is text on the acceptance.
 
 ## D9 — The wording live at the moment is found from the history, never stored on the acceptance
 
-`TranslationQuerySet.live_at(moment)` finds, for a version and a language, the wording with the latest
-`published_at` at or before the moment. An acceptance names the language and is given at a known
-moment, so no column naming a translation is added: it could not be as exact as the history already
-is, and it would be a second source for the same fact (Article III). **ADR:** 0033.
+`produce()` reads the wordings that have been live (not drafts) of the versions and languages the
+acceptances hold, once, and takes for each acceptance the one with the latest `published_at` at or
+before `accepted_at`. An acceptance names the language and is given at a known moment, so no column
+naming a translation is added: it could not be as exact as the history already is, and it would be a
+second source for the same fact (Article III). No queryset method is added: one moment cannot serve one
+query for many acceptances. **ADR:** 0033.
 
 ## D10 — An original summary on a translated page is marked untranslated
 
@@ -79,12 +86,13 @@ agreement page says the same and points at each row's "Read the original" link. 
 words recorded cannot drift from the words shown. What is recorded is the agreement page's notice.
 **ADR:** 0033.
 
-## D12 — `record_agreed()` takes what was shown, and an override has to pass it on
+## D12 — `record_agreed(versions)` keeps its signature and reads what was shown from the view
 
-`record_agreed(versions, shown)` replaces `record_agreed(versions)`. The package is pre-1.0 and keeps
-no compatibility aliases (Article XV): an override written for the old signature fails loudly, and the
-CHANGELOG names the change, rather than recording acceptances with the language and notice dropped.
-**ADR:** none.
+`post()` sets `self.shown` (a `Shown`, or `None` when the page showed only the original) before it calls
+`record_agreed(agreed)`, and the base method passes `shown=self.shown` to `record_many()`. An override
+that calls `super()` keeps recording the language and notice with no change; one that does not has to
+read `self.shown`, and the documentation says so (FR-019). Changing the signature would break every
+existing override on a site that offers one language, against FR-017 and SC-005. **ADR:** none.
 
 ## D13 — A site that offers no other language pays nothing
 
@@ -93,3 +101,17 @@ agreement page and no column is shown on the staff page or in the person's copy 
 languages are offered, the document page makes one extra read whether or not a translation exists
 (SC-006), and the agreement page one, for every document on it together.
 **ADR:** none.
+
+## D14 — An optional-only page keeps today's behaviour
+
+A submission that leaves nothing required redirects on before the page is drawn again as changed, as
+it does now. So a translation changing under a page that lists only optional documents does not redraw
+it: what is recorded is still what the person submitted, checked against D5 for each document agreed to
+(a changed one is dropped from `agreed`). The changed-redraw tests use a required document.
+**ADR:** none.
+
+## D15 — The window between the comparison and the write is accepted
+
+The comparison of what was shown with what is live and the write are not locked together, as for a
+replaced version today. A translation corrected in that one request is recorded against what the person
+did see, and the history (D9) still identifies the wording they were shown by its moment. **ADR:** none.

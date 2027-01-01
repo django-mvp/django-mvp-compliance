@@ -37,7 +37,7 @@ There is no `planning-notes.md` for this feature. Nothing to answer.
 - **The agreement page reads in four queries** (`AgreementView.get_entries()`); each entry holds the
   `document`, the `version` in force, `optional`, `changes` (versions with a summary) and `since`.
   `record_agreed(versions)` is the one write and the documented override point; the demo overrides
-  it (`demo/views.py`) and a test project does too (`tests/urls_own_agree_page.py`).
+  it (`demo/views.py`) and the test suite patches it (`tests/test_views.py`); the test project's own agreement page is a function view with no override.
 - **The acceptance holds five fields** and is guarded by `Acceptance.save()`, the queryset's
   `update()`, `delete()` and `bulk_create()`. `record()` and `record_many()` both build the row
   through `Acceptance.objects.fields_of()`, so a new field is added in one place.
@@ -63,11 +63,10 @@ One line each: where the search stopped, and what it found.
 - **Reader's language** — step 3: Django's `get_language()`, `get_supported_language_variant` and
   `check_for_language`; the package's own `main_language()` and `offered_languages()`. New code is only
   the regional fallback (`de-at` → `de`) and the choice between two rows, in one small class.
-- **Live translations of a published version** — step 2: `Translation.objects.live()`. Used as is.
+- **Live translations of a published version** — step 2: `Translation.objects.live()`. One queryset method, `for_reader()`, narrows it to the reader's languages.
 - **The wording live at a moment** — step 2: `Translation.with_replaced_at()` gives when a wording was
-  replaced. The history is read in Python from `published_at` instead: one query for all acceptances,
-  where the annotation would repeat a subquery per row. New method, `TranslationQuerySet.live_at()`,
-  used by the staff page and the person's copy.
+  replaced. The history is read in Python from `published_at` in `produce()`: one query for all acceptances,
+  where the annotation would repeat a subquery per row. No new method.
 - **The notice** — step 2: `<c-alert>` (daisy-cotton) and the alert the replaced-version banner already
   uses. New code: the wording of the notice, which has to exist once as text so it can be shown and
   recorded in the same words (`TranslationNotice`), and one Cotton component to draw it.

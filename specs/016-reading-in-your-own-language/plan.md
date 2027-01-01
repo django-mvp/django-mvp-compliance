@@ -51,14 +51,14 @@ no outbound request (XIV); every string translatable and none claims compliance 
   not translated.
 - **IX Data model**: both fields have `verbose_name` and `help_text`; neither is indexed (D8).
 - **X Cohesion**: `ReaderLanguage` and `TranslationNotice` are classes; the lookups are queryset methods.
-- **XI Immutability**: the fields are written at creation only. `update()` and `save()` on a recorded
-  row still refuse; a test proves the new fields refuse too. An existing acceptance is returned untouched.
+- **XI Immutability**: the fields are written at creation only. `update()`, `save()` and `bulk_create(update_conflicts=True)` on a recorded
+  row already refuse and the existing tests cover them. An existing acceptance is returned untouched.
 - **XII Stored HTML**: the translation's `html` is served as stored.
 - **XIII No claim**: wording says what a translation is and what governs, never that anything complies.
 - **XIV Personal data**: the language and notice are declared in their `help_text` and named in the
   CHANGELOG entry.
-- **XV Compatibility**: `record_agreed()` changes signature (D12) and `record()`/`record_many()` gain an
-  optional argument. Recorded in the CHANGELOG. The migration adds two blank columns and touches no row.
+- **XV Compatibility**: `record()` and `record_many()` gain an optional argument and `AgreementView`
+  gains `self.shown` (D12). Recorded in the CHANGELOG. The migration adds two blank columns and touches no row.
 
 No violations. Complexity Tracking is empty.
 
@@ -73,16 +73,18 @@ class ReaderLanguage:
     @classmethod
     def active(cls) -> "ReaderLanguage": ...           # get_language()
     @classmethod
-    def submitted(cls, code: str) -> "ReaderLanguage | None": ...   # None for a code the site does not recognise
+    def submitted(cls, code: str) -> "ReaderLanguage | None": ...   # None for a code that is neither the main language nor offered
     @property
-    def candidates(self) -> tuple[str, ...]: ...       # offered, not main; exact code first, then general ("de-at", "de")
+    def candidates(self) -> tuple[str, ...]: ...       # offered; exact code first, then general ("de-at", "de"); the main language's own code is dropped
     def pick(self, translations: Iterable[Translation]) -> Translation | None: ...  # best candidate's row
 ```
 
-`candidates` is empty while `offered_languages()` is empty (single-language site, FR-017) and when the
-active language is the main language (or its variant). `ReaderLanguage.lookup(versions)` is the one
-read: `Translation.objects.live().filter(version__in=versions, language__in=candidates)`, returning
-`{version_pk: Translation}`. With no candidates it returns `{}` and does not query (D13).
+`candidates` is empty while `offered_languages()` is empty (single-language site, FR-017); a reader in
+the main language is left with no candidate because the main language is dropped, and an `en-gb` reader
+with no `en-gb` translation still gets the original. The one read is a queryset method,
+`TranslationQuerySet.for_reader(candidates)`, on `live()`, returning the rows for the versions asked
+about; `ReaderLanguage.lookup(versions)` calls it and returns `{version_pk: Translation}`. With no
+candidates it returns `{}` and does not query (D13).
 
 ```python
 @dataclass(frozen=True)
@@ -103,13 +105,12 @@ page's words (D5, D11).
 
 `Acceptance.language` (CharField(15), blank, default "", editable False) and
 `Acceptance.translation_notice` (TextField, blank, default "", editable False). Constraint
-`acceptance_language_with_its_notice`: both empty or both filled. `Shown(language, notice)` is a frozen
-dataclass beside `Acceptance`. `fields_of(...)` takes `shown` and adds both fields; `record()` and
-`record_many()` take `shown` (a `Shown`, and a `Shown` for all versions in `record_many`, which is one
-write). The existing acceptance of a version is returned untouched (Article XI).
+`acceptance_language_with_its_notice`: both empty or both filled. `Shown(languages, notice)` is a frozen
+dataclass beside `Acceptance`: the notice once, and the language for each version (D7). `fields_of(...)`
+takes `shown` and adds both fields for its version; `record()` and `record_many()` take `shown`
+(`record_many` is one write). The existing acceptance of a version is returned untouched (Article XI).
 
-`TranslationQuerySet.live_at(moment)` and a manager forwarder: the row of each (version, language)
-with the latest `published_at` at or before `moment`, not a draft (D9).
+`TranslationQuerySet.for_reader(candidates)` and its forwarder on `TranslationManager`.
 
 ### Document page (US-1)
 
@@ -123,7 +124,9 @@ untouched. The page takes one extra read on a multi-language site (SC-006).
 
 `AgreementView.get_entries(reader=None)` reads the translations for every document's version in force
 and every listed change in one query, attaches `shown_summary` and `summary_translated` to each change
-version, and gives each entry a `translation` and a `shown` signature. The component
+version, and gives each entry a `translation` and a `shown` signature: the translation pk, or none, for
+the version in force and for each listed change. A page shows translated text when any entry has a
+translation of its version in force or a translated summary (D7). The component
 `compliance/outstanding` gains a `reading` prop (default empty, so an override that does not pass it
 still draws the original) that prints the translated summaries, the untranslated mark (D10) and a
 "Read the original" link; `agreement.html` draws the notice once above the list and adds hidden
@@ -131,21 +134,23 @@ still draws the original) that prints the translated summaries, the untranslated
 
 `post()` reads the submitted `reading` and `shown`, recomputes the entries for that language, drops
 any entry whose `shown` signature differs from the submitted one from `agreed` and draws the page
-again as changed (FR-013, D5). A submission that agrees to at least one version on a page that showed
-translated text passes a `Shown` to `record_agreed(versions, shown)` (D7, D12).
+again as changed (FR-013, D5; the main language or no field means the original). It sets `self.shown`
+(a `Shown`, or `None` when the page showed only the original) and calls `record_agreed(agreed)` with its
+signature unchanged; the base method passes `self.shown` on (D7, D12).
 
 ### Staff page and the person's copy (US-3)
 
 `AcceptanceEntry` gains `language`, `notice`, `translated_wording` and `translated_summary`.
-`produce()` reads the wording with `live_at()` in one further query, and only when an acceptance holds
-a language. `personal_data.py`'s `agreements` section adds three columns (the language shown, the
-wording live then, the notice shown) only when some acceptance holds a language, the way it already
+`produce()` reads the wordings that have been live for the acceptances that hold a language in one
+further query, and takes each acceptance's by `published_at` at or before `accepted_at` in Python (D9).
+`personal_data.py`'s `agreements` section adds four columns (the language shown, the
+wording live then, the summary live then, the notice shown) only when some acceptance holds a language, the way it already
 adds the address (FR-017). `acceptances.html` shows them.
 
 ### Demo
 
 `LocaleMiddleware` after the session middleware, Django's `i18n` urls so django-mvp's switcher draws,
-and `DemoAgreementView.record_agreed(versions, shown)`. `seed_demo` gets a German summary on the
+and `DemoAgreementView` keeps its override unchanged. `seed_demo` gets a German summary on the
 version a seeded person is asked to agree to, and one acceptance recorded on a German page, so the
 staff page has something to produce. The demo's guide says how to see it.
 
@@ -154,7 +159,7 @@ staff page has something to produce. The demo's guide says how to see it.
 ```text
 mvp_compliance/
 ├── reading.py                                  # new: ReaderLanguage, TranslationNotice
-├── models.py                                   # Acceptance fields, Shown, live_at, record/record_many
+├── models.py                                   # Acceptance fields, Shown, for_reader, record/record_many
 ├── migrations/0005_acceptance_language_and_notice.py
 ├── views.py                                    # DocumentView, AgreementView
 ├── records.py, personal_data.py                # staff page and the copy
