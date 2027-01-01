@@ -130,14 +130,37 @@ The page is `mvp_compliance.views.PersonalDataView`, and `PersonalDataCopy` in
 package's own section is `AgreementsPersonalData`, a kind with the key `agreements` that the
 package adds after yours whenever the person has agreed to something. You never declare it.
 
-Nothing is stored. The copy is built for the request, sent, and gone. There is no limit on how
-often a person asks.
+Nothing is stored. The copy is built for the request, sent, and gone. The page and the
+download are marked `no-store`, so no browser or shared cache keeps either, and the page checks
+the CSRF token itself, so a request replayed after allauth's confirmation page is checked even
+in a project that does not run `CsrfViewMiddleware`.
+
+The package puts no limit on how often a person asks, and each request builds a full copy. A
+project that needs a limit can wrap `PersonalDataView` in its own URL configuration or add
+throttling middleware for its path.
+
+Each kind's rows are read once, and a foreign key a kind lists is fetched with the row unless
+your `get_queryset` already sets `select_related`, so a copy costs the same number of queries
+whatever the number of records.
 
 A copy that cannot be completed is never handed over in part. If any kind fails, whether its
 `collect` raises, a file cannot be opened or its own template fails to draw, the person gets
 the page again with an error alert and the status 500, and the log has an error naming the
 failing kind's dotted path, with the original exception attached. The error is a
-`PersonalDataError`, raised from the original, whose `kind` is that path.
+`PersonalDataError`, raised from the original, whose `kind` is that path. Everything a kind
+returns is checked inside that guard: a section of the wrong type, a row that is not as long as
+the columns, a value whose `str()` raises, a kind that cannot be created. Anything else that goes
+wrong while the copy is built, such as django-mvp's stylesheet being missing, ends in the same
+alert, the half-made file is closed and the log names "the copy". The alert says the site has
+been told and to contact the site if it keeps happening.
+
+A site with `USE_TZ = False` works: a naive datetime is shown as it is, and the file name takes
+the date it was made on.
+
+The page's lead says what it is: a copy of the records the site lists about the person, and the
+page names the files only on a site that declares a kind with a file field. The copy's own
+section for the documents a person agreed to adds a column, "Address you agreed from", when any
+of them holds an address, and says so in its description.
 
 ## What a value becomes
 
@@ -291,6 +314,17 @@ if kinds is not None:
     sections = [kind.collect(user) for kind in kinds]
 ```
 
+`personal_data_declared()` says whether the setting is present, an empty list included,
+without importing any kind. It is the condition under which the **Your data** page is mounted
+and its menu entry offered:
+
+```python
+from mvp_compliance.personal_data import personal_data_declared
+
+if personal_data_declared():
+    ...
+```
+
 ## The checks
 
 `manage.py check` reports a declaration that cannot work:
@@ -298,9 +332,13 @@ if kinds is not None:
 | Id | Reported when |
 |---|---|
 | `mvp_compliance.E005` | The setting is a string or anything that is not a list or tuple. |
-| `mvp_compliance.E006` | A path cannot be imported, does not name a `PersonalData` subclass, or gives a key an earlier kind already has, or `agreements`, the key of the package's own section. One error for each, naming the path. |
-| `mvp_compliance.E007` | A kind with a `model` lists a field in `fields` that the model does not have. |
+| `mvp_compliance.E006` | A path cannot be imported or its kind created without arguments, does not name a `PersonalData` subclass, or gives a key an earlier kind already has, or `agreements`, the key of the package's own section. One error for each, naming the path. |
+| `mvp_compliance.E007` | A kind with a `model` lists a field in `fields` that the model does not have, or one that is not a column of the model's own table: a many-to-many, a reverse relation or a generic relation has no single value to write, and every copy for a person who has a related row would fail. |
 | `mvp_compliance.E008` | `allauth.account` is not installed, or its `AccountMiddleware` is not in `MIDDLEWARE`. |
-| `mvp_compliance.E009` | One kind says how its records are deleted and another does not, or an `erasure` is neither constant. One error for each, naming the path. See [How to say how your project deletes what it holds about a person](delete-an-account.md). |
+| `mvp_compliance.E009` | One kind says how its records are deleted and another does not, or an `erasure` is neither constant. One error for each, naming the path. Also `erasure = PersonalData.DELETE` on a kind that does not override `get_queryset()`: it has no rows to delete and every deletion would be refused. See [How to say how your project deletes what it holds about a person](delete-an-account.md). |
+| `mvp_compliance.E012` | `allauth.account` is installed and its addresses are not mounted, so `account_reauthenticate` does not reverse and the page that asks a person to confirm who they are fails. Add `path("accounts/", include("allauth.urls"))` to the URLconf. |
+| `mvp_compliance.E013` | A kind that does not override `collect()` has not said whose rows are whose: it does not override `get_queryset()`, so every copy fails. |
+| `mvp_compliance.W003` | A kind with `erasure = PersonalData.WITH_ACCOUNT` has a `model` with no foreign key to the user model that cascades on delete. Its rows would stay after the account goes, though the delete page lists them as deleted. Delete them in `erase()` instead. |
+| `mvp_compliance.E014` | A kind's `key` is not a slug. It becomes a folder inside the zip and an HTML id, so a `/` or `..` in it is refused. |
 
 Nothing is reported while the setting is absent.

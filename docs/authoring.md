@@ -99,8 +99,20 @@ page offers a **Publish** link once it is a draft, to whoever holds it. There is
 
 The link leads to a confirmation page before anything happens. It names the document and
 version, shows the rendering about to go live and the summary when there is one, and says plainly that the wording cannot be
-changed afterwards and that a correction is published as another version. Publishing happens
+changed afterwards and that a correction is published as another version. It also says what
+publishing will do: which version it replaces, that on a site that has switched the agreement
+check on everyone signed in will be asked to agree to it before they can continue (when the
+document is enforced and is one people agree to, not a notice), and, for a version locked for
+translation, which languages go live with it. Publishing happens
 only when that page is posted. Following its **Back** link instead leaves the draft untouched.
+
+Locking, returning to a draft and putting a translation live have the same kind of page, built
+the same way. Each checks its own permission first, then that the caller may view the row, so
+somebody who holds only `publish_version` is refused (403) without learning which versions exist or
+what a draft says; the page is no way round the view permission. A page for something the
+version's standing no longer allows, such as returning a published version to a draft, is not
+offered: the caller is sent to the version's page with a message. The breadcrumbs read Home,
+the app, Versions, the version, then the action.
 
 Publishing records who did it: the account signed in when the confirmation is posted becomes the
 version's publisher. A published version's page shows **Published by** beside **Published at**,
@@ -117,8 +129,15 @@ empty once whitespace is stripped. Both refusals reach the person publishing as 
 the page they return to, not as a traceback.
 
 Once a version is published, its change page in the admin offers nothing to edit. Its wording,
-its summary and its publisher never change, and all three are readable in full. Django serves its own read-only
-page — not a form with disabled fields, and not one whose save is silently refused.
+its summary and its publisher never change, and all three are readable in full. The wording
+is shown as a reader is served it, rendered, under "Wording a reader is served", never as escaped
+source. Django serves its own read-only page — not a form with disabled fields, and not one whose
+save is silently refused.
+
+An editor who is typing while somebody else locks or publishes the draft is not met with a bare
+403. Their save is answered with a redirect to the version's read-only page and a message that the
+version was locked or published while they were editing, with what they wrote kept in the message
+so it can be copied out. Nothing they wrote is saved.
 
 ## Locking a version for translation
 
@@ -242,7 +261,7 @@ migration to a schema that later migrations change. The historical model carries
 refusals, so `update()`, `delete()` and a bulk upsert of a wording that has been live are refused
 there as everywhere. `save()` and `publish()` carry no rules in a migration: nothing checks that
 the version can be translated, and nothing renders a wording when it is put live. See
-[the decision record](adr/0004-migrations-are-the-one-route-immutability-cannot-close.md).
+[the decision record](https://github.com/django-mvp/django-mvp-compliance/blob/main/docs/adr/0004-migrations-are-the-one-route-immutability-cannot-close.md).
 
 ## Starting the next version from the one in force
 
@@ -326,6 +345,9 @@ that has never published anything — the ordinary state for a new document, nev
 version has been in force. And how many versions the document has published — current and
 superseded together, since both were once live, and a draft never counted, because a draft has no
 legal standing to be one of them.
+
+The list narrows by **Kind** and **Enforced**, and searches by name or slug. On a notice,
+**Enforced** is read-only, since it never applies to one.
 
 The list costs the same number of queries whether it shows one document or a hundred:
 `DocumentAdmin.get_queryset()` annotates the published count once and fetches every version in

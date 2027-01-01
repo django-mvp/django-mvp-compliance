@@ -21,7 +21,9 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "mvp",
+    "object_preferences",
     "daisy_cotton",
+    "mvp_layout",
     "easy_icons",
     "crispy_forms",
     "mvp_forms",
@@ -31,8 +33,14 @@ INSTALLED_APPS = [
     "allauth",
     "allauth.account",
     "mvp_compliance",
+    "tests.users",
     "tests",
 ]
+
+AUTH_USER_MODEL = "users.User"
+
+# Every factory user hashes a password; the fastest hasher keeps the suite short.
+PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -40,6 +48,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "mvp.middleware.PreferencesMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "allauth.account.middleware.AccountMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",

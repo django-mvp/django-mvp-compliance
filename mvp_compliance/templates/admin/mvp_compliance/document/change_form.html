@@ -3,14 +3,16 @@
 
 {% block object-tools-items %}
   {% if change %}
-    {% if original.current %}
+    {% with current=original.current %}
+    {% if current %}
     <li>
-      <a href="{% url 'admin:mvp_compliance_version_change' original.current.pk %}"
+      <a href="{% url 'admin:mvp_compliance_version_change' current.pk %}"
          class="button">
         {% translate "View current version" %}
       </a>
     </li>
     {% endif %}
+    {% endwith %}
     <li>
       <a href="{% url 'admin:mvp_compliance_version_changelist' %}?document__id__exact={{ original.pk }}"
          class="button">

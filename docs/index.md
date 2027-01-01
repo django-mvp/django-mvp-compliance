@@ -18,6 +18,7 @@ and the record of an agreement points at the exact version a person saw.
   documents themselves, in the admin and in code.
 - [Pages](pages.md) and [Enforcement](enforcement.md) cover what a visitor and a signed-in
   person see, and how the site asks a person to agree.
+- [Settings and system checks](reference/settings.md) lists every setting with its default and every check.
 - [Announcing a publication](announcing.md) and
   [Producing everything held about a person](disclosure.md) cover what the package tells your
   code, and what it can produce about one person.
@@ -40,6 +41,7 @@ how-to/use-the-demo
 authoring
 models
 announcing
+reference/settings
 ```
 
 ```{toctree}

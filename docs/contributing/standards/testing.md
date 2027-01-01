@@ -159,7 +159,19 @@ code to make a test pass.
 
 ## Project additions
 
-<!-- Rules that apply to this repository only. Leave empty when there are none. -->
+- **Scripts are tested by their hooks.** The package's two page scripts, `agreement.js` and
+  `delete_account.js`, enable a button once a form is ready. The repository has no JavaScript test
+  runner, so what is tested is what they depend on: the form's id, the `data-required` and
+  `data-expected` attributes and the submit button. A browser test is added only when a change
+  needs one for something else, and it then covers a script too.
+- **A signal's tests live with the signal when they are about what a receiver can rely on.**
+  `tests/test_signals.py` holds those: when a signal is sent, with which arguments, in which
+  order and whether a failing receiver changes anything. A test of the code that sends it that
+  happens to hear the signal stays with that code. This is a declared exception to the mirror rule,
+  since a signal is defined in `signals.py` and sent from several modules.
+- **The demo has its own run.** `tests_demo/` runs on the demo's settings, in a separate
+  invocation: `uv run pytest -c tests_demo/pytest.ini tests_demo`. It seeds the demo once for the
+  run and checks the states the demo guide promises. The package's own run never imports the demo.
 
 ---
 

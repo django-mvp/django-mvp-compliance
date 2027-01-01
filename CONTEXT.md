@@ -1,7 +1,7 @@
 # django-mvp-compliance
 
-Domain model for django-mvp-compliance — legal documents, consent records and cookie consent for
-projects built on django-mvp.
+Domain model for django-mvp-compliance — legal documents and consent records for
+projects built on django-mvp. Cookie consent is planned.
 
 The terms below are the ones to use in issues, commits, tests, model names and templates. Several
 exist to keep two things apart that ordinary English runs together: the document a person read, and
@@ -35,7 +35,8 @@ records are deleted by the project's own declaration, then the account itself, i
 that either completes or leaves everything in place. Acceptances are left to the setting that
 decides whether they outlive the account. It is the one thing the package deletes that the project
 did not name.
-_Avoid_: erasure, closing, deactivation.
+_Avoid_: closing, deactivation. Say *deletion* for the account. *Erasure* names one kind's own records
+being deleted: see *Erasure*.
 
 **Declared kind**:
 A kind of record the host project holds about a person, named by a dotted path in the setting
@@ -45,6 +46,20 @@ holds none of this data and never reads a model the project has not declared. A 
 its records are deleted: `erasure = PersonalData.DELETE`, `erasure = PersonalData.WITH_ACCOUNT`, or
 its own `erase(user)`. Deletion is offered only when every declared kind says how.
 _Avoid_: data source, collector, exporter, registered model.
+
+**Erasure**:
+One declared kind's records being deleted as part of an account deletion, as the kind says in
+`erasure = PersonalData.DELETE`, `erasure = PersonalData.WITH_ACCOUNT` or its own `erase(user)`.
+It never names deleting an account, and it never names removing a person's acceptances, which a
+request cannot do.
+_Avoid_: using it for the account, or for anything the package does with acceptances.
+
+**Comparison**:
+Two published versions of one document laid side by side as a single text, in which the words the
+newer version added are marked as added and the words it removed as removed
+(`mvp_compliance.comparison.Comparison`). It is computed from the stored HTML when a page asks for
+it and never stored, so it cannot disagree with what a reader was served.
+_Avoid_: diff, changelog, revision history.
 
 **Copy**:
 The single `.zip` file a signed-in person downloads from the account area's **Your data** page,
@@ -189,9 +204,10 @@ It never describes an outcome it cannot deliver. A feature makes something *reco
 **GDPR** (as a feature name): a regulation is not a feature, and naming one in code implies the
 code satisfies it. Name the mechanism instead.
 
-**Data subject access request / DSAR** (as something this package performs): it shows a person
-what this package holds and offers hooks. It does not gather or erase data held elsewhere in the
-host project, and no name here may suggest it does.
+**Data subject access request / DSAR** (as something this package performs): it gives a person a
+copy of what this package holds and of the kinds the project declares, and deletes an account with
+the kinds the project declares. It never finds or deletes data nobody declared, and no name here
+may suggest it does.
 
 **Policy**: ambiguous between a legal document and a rule the code enforces. Say *document*, or
 name the specific one.

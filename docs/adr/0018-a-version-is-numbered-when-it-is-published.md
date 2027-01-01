@@ -5,7 +5,8 @@
 ## Decision
 
 A draft has no number. `Version.publish()` gives a version its number, inside the same locked block
-that puts it in force: the year of publication in the site's time zone, a dot, and its place among
+that puts it in force: the year of publication in the site's time zone (`TIME_ZONE`, never the zone active for whoever is
+publishing), a dot, and its place among
 the document's versions published that year. A document's first three publications in 2026 are
 `2026.1`, `2026.2` and `2026.3`, and its first in 2027 is `2027.1`.
 

@@ -1,8 +1,9 @@
 """The forms this package's admin pages use."""
 
-from typing import cast
+from typing import Any, cast
 
 from django import forms
+from django.utils.translation import gettext as translate
 from django.utils.translation import gettext_lazy as _
 
 from mvp_compliance.models import Translation, Version, offered_languages
@@ -32,7 +33,7 @@ class TranslationForm(forms.ModelForm):
     where they are shown read-only. The languages are read when the form is
     built, so a change to the site's ``LANGUAGES`` takes effect on the next
     request. The summary is only asked for when the version has one to
-    translate.
+    translate. The add form offers only versions that are no longer drafts.
     """
 
     language = forms.ChoiceField(label=_("language"), widget=forms.HiddenInput)
@@ -46,16 +47,17 @@ class TranslationForm(forms.ModelForm):
         }
 
     def __init__(self, *args, **kwargs):
-        """Fill the language choices and drop what does not apply to the version."""
         super().__init__(*args, **kwargs)
         if self.instance.pk:
             self.fields.pop("language", None)
             self.fields.pop("version", None)
         else:
-            self.fields["language"].choices = offered_languages()
-            self.fields["version"].queryset = Version.objects.exclude(
-                status=Version.Status.DRAFT
-            )
+            cast(
+                forms.ChoiceField, self.fields["language"]
+            ).choices = offered_languages()
+            cast(
+                forms.ModelChoiceField, self.fields["version"]
+            ).queryset = Version.objects.exclude(status=Version.Status.DRAFT)
         version = self.version()
         if version is not None and not version.summary.strip():
             self.fields.pop("summary", None)
@@ -101,3 +103,66 @@ class DisclosureForm(forms.Form):
             "records still carry."
         ),
     )
+
+
+class DeleteAccountForm(forms.Form):
+    """The person typing their own email address to say they mean it.
+
+    Args:
+        *args: Passed on to ``forms.Form``.
+        expected: The text the person has to type: the email address of the
+            account, or its username when it has none.
+        asks_username: Whether ``expected`` is a username.
+        **kwargs: Passed on to ``forms.Form``.
+
+    Attributes:
+        confirmation: The text the person typed.
+    """
+
+    confirmation = forms.CharField(
+        strip=True,
+        widget=forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
+        error_messages={
+            "required": _("Type your email address to confirm."),
+        },
+    )
+
+    def __init__(
+        self, *args: Any, expected: str, asks_username: bool = False, **kwargs: Any
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        self.expected = expected
+        self.asks_username = asks_username
+        label = (
+            translate("To confirm, type your username, %(expected)s")
+            if asks_username
+            else translate("To confirm, type your email address, %(expected)s")
+        )
+        self.fields["confirmation"].label = label % {"expected": expected}
+        # Read by delete_account.js to enable the button once it matches.
+        self.fields["confirmation"].widget.attrs["data-expected"] = expected
+        if asks_username:
+            self.fields["confirmation"].error_messages["required"] = translate(
+                "Type your username to confirm."
+            )
+
+    def clean_confirmation(self) -> str:
+        """Refuse anything but the expected text, ignoring case.
+
+        Returns:
+            The text as typed.
+
+        Raises:
+            forms.ValidationError: With the code ``mismatch``.
+        """
+        value: str = self.cleaned_data["confirmation"]
+        if value.casefold() != self.expected.casefold():
+            message = (
+                translate("That is not your username. Type it exactly as shown.")
+                if self.asks_username
+                else translate(
+                    "That is not your email address. Type it exactly as shown."
+                )
+            )
+            raise forms.ValidationError(message, code="mismatch")
+        return value

@@ -1,4 +1,5 @@
-"""The signals sent for a version locked, returned or published and a translation put live or returned (FS-015)."""
+"""The signals sent for a version locked, returned or published and a translation
+put live or returned (FS-003 US-15)."""
 
 import pytest
 from django.contrib import admin
@@ -14,8 +15,7 @@ from mvp_compliance.signals import (
     version_published,
     version_returned_to_draft,
 )
-from tests.conftest import grant
-from tests.factories import TranslationFactory, UserFactory, VersionFactory
+from tests.factories import TranslationFactory, VersionFactory
 
 urlpatterns = [path("admin/", admin.site.urls)]
 
@@ -43,19 +43,6 @@ def listen():
 @pytest.fixture
 def pending(db):
     return VersionFactory(pending=True)
-
-
-@pytest.fixture
-def translation_publisher(db):
-    """Somebody who may put a translation live, and nothing on versions."""
-    return grant(
-        UserFactory(is_staff=True),
-        "add_translation",
-        "change_translation",
-        "view_translation",
-        "view_version",
-        "publish_translation",
-    )
 
 
 @pytest.mark.django_db
@@ -549,3 +536,36 @@ class TestAReceiverTranslatingFromCode:
         draft.publish()
 
         assert list(Translation.objects.live()) == [german]
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("site_languages")
+class TestOrderOfTheReturnSignals:
+    def test_each_translation_is_announced_before_the_version(
+        self, django_capture_on_commit_callbacks
+    ):
+        from mvp_compliance.signals import (
+            translation_returned_to_draft,
+            version_returned_to_draft,
+        )
+
+        version = VersionFactory(pending=True)
+        TranslationFactory(version=version, live=True)
+        order = []
+
+        def heard_translation(sender, **kwargs):
+            order.append("translation")
+
+        def heard_version(sender, **kwargs):
+            order.append("version")
+
+        translation_returned_to_draft.connect(heard_translation, weak=False)
+        version_returned_to_draft.connect(heard_version, weak=False)
+        try:
+            with django_capture_on_commit_callbacks(execute=True):
+                version.return_to_draft()
+        finally:
+            translation_returned_to_draft.disconnect(heard_translation)
+            version_returned_to_draft.disconnect(heard_version)
+
+        assert order == ["translation", "version"]

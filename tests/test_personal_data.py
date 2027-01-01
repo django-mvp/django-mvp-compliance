@@ -2,11 +2,15 @@
 
 import io
 import json
+import re
 import zipfile
 from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 from django.core.files.base import ContentFile
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.functional import Promise
@@ -37,7 +41,9 @@ from tests.kinds import (
     Erases,
     ErasesAgain,
     Notes,
+    Prefetching,
     StillSilent,
+    TitlesOnly,
     WithAccount,
 )
 from tests.models import Note
@@ -65,6 +71,36 @@ class TestCollect:
         section = Notes().collect(user)
 
         assert column(section, "title") == ["First", "Second"]
+
+    def test_a_relation_is_read_in_the_same_queries_whatever_the_number_of_rows(
+        self, user
+    ):
+        def queries_for(count):
+            Note.objects.filter(owner=user).delete()
+            for _ in range(count):
+                NoteFactory(owner=user, topic=TopicFactory())
+            with CaptureQueriesContext(connection) as captured:
+                Notes().collect(user)
+            return len(captured)
+
+        queries_for(1)
+
+        assert queries_for(3) == queries_for(1)
+
+    def test_a_queryset_that_prefetches_is_read_as_it_is(self, user):
+        NoteFactory(owner=user, title="Heron", topic=TopicFactory(name="Birds"))
+
+        section = Prefetching().collect(user)
+
+        assert column(section, "title") == ["Heron"]
+
+    def test_a_kind_listing_no_relation_joins_none(self, user):
+        NoteFactory(owner=user)
+
+        with CaptureQueriesContext(connection) as captured:
+            TitlesOnly().collect(user)
+
+        assert "JOIN" not in captured[0]["sql"]
 
     def test_the_section_carries_the_kinds_own_description_of_itself(self, user):
         kind = Notes()
@@ -582,3 +618,75 @@ class TestPersonalDataCopy:
         open_copy(user, "tests.kinds.Notes")
 
         assert (Note.objects.count(), Acceptance.objects.count()) == before
+
+
+def page_of(archive) -> str:
+    return archive.read("index.html").decode()
+
+
+@pytest.mark.django_db
+class TestHowKindsAreDrawnAndNamed:
+    def test_a_single_kind_is_drawn_as_pairs_and_a_list_kind_as_a_table(self, user):
+        NoteFactory(owner=user)
+        NoteFactory(owner=user)
+
+        single = page_of(open_copy(user, "tests.kinds.Single"))
+        several = page_of(open_copy(user, "tests.kinds.Notes"))
+
+        single_section = single[single.index('data-section="single"') :]
+        assert "<dl" in single_section.split("</section>")[0]
+        several_section = several[several.index('data-section="notes"') :]
+        assert "<table" in several_section.split("</section>")[0]
+
+    def test_an_empty_value_is_a_dash_a_screen_reader_can_name(self, user):
+        NoteFactory(owner=user, summary="")
+
+        page = page_of(open_copy(user, "tests.kinds.Notes"))
+        cell = re.search(r'data-field="summary">(.*?)</td>', page, re.S).group(1)
+
+        assert 'aria-hidden="true">—<' in cell
+        assert 'class="sr-only"' in cell
+
+    def test_a_kind_that_sets_its_own_key_uses_it_everywhere(self, user, stored_files):
+        note = NoteFactory(
+            owner=user, attachment=ContentFile(b"bytes", name="report.txt")
+        )
+
+        archive = open_copy(user, "tests.kinds.OwnKey")
+
+        assert 'id="own-key"' in page_of(archive)
+        assert 'href="#own-key"' in page_of(archive)
+        assert section_of(archive, "own-key")
+        assert f"files/own-key/{note.pk}/attachment/report.txt" in archive.namelist()
+
+    def test_a_converted_value_is_what_both_halves_of_the_copy_hold(self, user):
+        NoteFactory(owner=user, title="quiet title")
+
+        archive = open_copy(user, "tests.kinds.Converts")
+
+        assert section_of(archive, "converts")["records"] == [{"title": "QUIET TITLE"}]
+        assert "QUIET TITLE" in page_of(archive)
+
+    def test_the_readable_page_carries_the_stylesheet_and_asks_for_nothing_outside(
+        self, user
+    ):
+        from django.contrib.staticfiles import finders
+
+        page = page_of(open_copy(user, "tests.kinds.Notes"))
+        style = re.search(r"<style[^>]*>(.*?)</style>", page, re.S).group(1)
+
+        assert (
+            style.strip()
+            == Path(finders.find("css/django-mvp.css")).read_text().strip()
+        )
+        assert not re.findall(r'(?:src|href)="(?:https?:)?//?[^#"]', page)
+
+    def test_a_copy_that_holds_nothing_says_so_and_draws_no_contents(self, user):
+        from mvp_compliance.personal_data import PersonalDataCopy
+
+        copy = PersonalDataCopy(user, [], timezone.now(), "The site", "light")
+
+        page = copy.get_page()
+
+        assert "data-empty" in page
+        assert "contents-heading" not in page

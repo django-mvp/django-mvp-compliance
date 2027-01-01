@@ -1,7 +1,7 @@
 [project]
 name = "django-mvp-compliance"
-version = "0.5.2"
-description = "Legal documents, consent records and cookie consent for django-mvp projects, managed from the database rather than the repository"
+version = "0.6.9"
+description = "Legal documents and consent records for django-mvp projects, managed from the database rather than the repository"
 authors = [
     { name = "Samuel Jennings", email = "samuel.scott.jennings@gmail.com" },
 ]
@@ -15,8 +15,8 @@ requires-python = ">=3.12,<4.0"
 # package owns renders unstyled.
 dependencies = [
     "django>=5.2",
-    "django-flex-menus>=0.4.5", # the account area's menu entry is built from its MenuItem
-    "django-mvp>=0.34.0",
+    "django-flex-menus>=0.4.5,<0.5", # the account area's menu entry is built from its MenuItem
+    "django-mvp>=0.51.0,<0.53",
     "markdown>=3.7", # turns an authored version's wording into HTML at publication
     "nh3>=0.2", # sanitises that HTML against an explicit allow list before it is stored
 ]
@@ -70,16 +70,16 @@ dev = [
     "mvp-shared[dev,test]",
     "django-allauth>=65.19,<66",
     # Draws allauth's sign-in and account pages in the shell, for the demo only.
-    "django-mvp-accounts>=0.4.0",
+    "django-mvp-accounts>=0.6.2",
     # Serves docs/ as the demo's pages. Sphinx and myst-parser build them from
     # Markdown with `python manage.py build_docs`.
-    "django-mvp-sphinx>=0.4.0",
+    "django-mvp-sphinx>=0.13.3",
     "sphinx>=8.1",
     "myst-parser>=4.0",
 ]
 
 [tool.uv.sources]
-mvp-shared = { git = "https://github.com/django-mvp/shared.git", tag = "v0.6.0" }
+mvp-shared = { git = "https://github.com/django-mvp/shared.git", tag = "v0.8.0" }
 
 [build-system]
 requires = ["hatchling"]
@@ -126,11 +126,12 @@ extension = "html"
 [tool.ruff]
 extend = "ruff-base.toml"
 
-[tool.ruff.lint.per-file-ignores]
+[tool.ruff.lint.extend-per-file-ignores]
 "tests/*" = ["S101", "S105", "S106", "B017", "A001", "RUF059"]
 # The demo project is a demonstration target, never deployed: its settings carry
-# a literal SECRET_KEY on purpose.
-"demo/*" = ["S101", "S105", "S106"]
+# a literal SECRET_KEY on purpose, and it is not part of the documented API.
+"demo/*" = ["S101", "S105", "S106", "D"]
+"tests_demo/*" = ["S101", "D"]
 
 [tool.mypy]
 files = ["mvp_compliance"]
@@ -138,7 +139,7 @@ disallow_untyped_defs = "False"
 disallow_any_unimported = "False"
 ignore_missing_imports = "True"
 no_implicit_optional = "True"
-check_untyped_defs = "False"
+check_untyped_defs = "True"
 warn_return_any = "True"
 warn_unused_ignores = "True"
 show_error_codes = "True"
@@ -151,22 +152,23 @@ django_settings_module = "tests.settings"
 ignore_missing_model_attributes = "True"
 
 [tool.forge.conformance]
-# test_app.py has no source module to mirror and should not have one. Its
-# subject is the Django app registry and the on-disk layout of the installed
-# package, so conforming to the mirror rule would mean inventing
-# mvp_compliance/app.py purely to give the test file something to point at.
-#
-# test_migrations.py is the same shape one layer down: its subject is the set of
+# test_migrations.py has no source module to mirror: its subject is the set of
 # operations every migration in mvp_compliance/migrations/ performs, taken
-# together, and there is no mvp_compliance/migrations.py to mirror.
-non-mirror-paths = ["tests/test_app.py", "tests/test_migrations.py"]
+# together, and there is no mvp_compliance/migrations.py.
+non-mirror-paths = ["tests/test_migrations.py", "tests_demo/"]
 
 [tool.deptry]
 extend_exclude = ["tests/", "demo/", "docs/"]
 
-[tool.deptry.per_rule_ignores]
-# The views and the menu import from django-mvp, but most of what this package
-# takes from it is not an import: its pages render inside django-mvp's layout
-# and read their colours from the daisyUI theme it supplies. Dropping the
-# dependency would leave every page unthemed even if the imports still resolved.
-DEP002 = ["django-mvp"]
+[tool.scriv]
+format = "md"
+fragment_directory = "changelog.d"
+categories = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"]
+md_header_level = "2"
+md_html_anchors = false
+entry_title_template = "[v{{ version }}] - {{ date.strftime('%Y-%m-%d') }}"
+
+[tool.forge.docs]
+# The accessors in conf.py each read one setting, and the settings are documented
+# where they take effect.
+exempt-paths = ["mvp_compliance/conf.py"]

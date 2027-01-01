@@ -10,8 +10,10 @@ names `AppMenu` or `MobileFooterMenu`, the sidebar and the mobile dock a project
 package's pages appear in a project's navigation stays the project's decision.
 
 A page the package contributes to the account area answers "not found" when the project does not
-mount the area, and its menu entry carries no check of its own: an entry whose address does not
-resolve is dropped by the menu, so a project that does not mount the package's pages gets no entry.
+mount the area. An entry whose address does not resolve is dropped by the menu, so a project that
+does not mount the package's pages gets no entry. An entry for a page the package mounts only under
+a condition carries that same condition as its check, so the menu never tries to reach a page that
+is not there.
 
 ## Why
 

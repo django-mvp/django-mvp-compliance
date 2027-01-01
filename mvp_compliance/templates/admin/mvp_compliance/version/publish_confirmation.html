@@ -1,8 +1,18 @@
 {% extends "admin/base_site.html" %}
-{% load i18n %}
+{% load i18n admin_urls %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
+  &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+  &rsaquo; <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+  &rsaquo; <a href="{% url opts|admin_urlname:'change' original.pk|admin_urlquote %}">{{ original|truncatewords:"18" }}</a>
+  &rsaquo; {{ title }}
+</div>
+{% endblock %}
 
 {% block content_title %}
-<h1>{% translate "Publish this version?" %}</h1>
+<h1>{% block heading %}{% translate "Publish this version?" %}{% endblock %}</h1>
 {% endblock %}
 
 {% block content %}
@@ -12,10 +22,23 @@
   {% translate "This will make it the version in force. Once published, the wording cannot be changed — a correction is published as another version." %}
   {% endblock %}
 </p>
+{% block effects %}
+  {% if replaces %}
+    <p>{% blocktranslate with replaced=replaces %}It replaces {{ replaced }}, which stops being in force.{% endblocktranslate %}</p>
+  {% endif %}
+  {% if asks_everyone %}
+    <p>{% translate "On a site that has switched the agreement check on, everyone signed in will be asked to agree to it before they can continue. For this document's first version that is everyone." %}</p>
+  {% endif %}
+  {% if live_languages %}
+    <p>{% blocktranslate with languages=live_languages|join:", " %}These translations go live with it: {{ languages }}.{% endblocktranslate %}</p>
+  {% endif %}
+{% endblock %}
 {% if original.summary %}
 <p><strong>{% translate "Summary" %}:</strong> {{ original.summary|linebreaksbr }}</p>
 {% endif %}
+{% block preview %}
 <div id="mvp-compliance-publish-preview">{{ html|safe }}</div>
+{% endblock %}
 <form method="post">
   {% csrf_token %}
   <input type="submit" value="{% block submit_label %}{% translate 'Publish' %}{% endblock %}">

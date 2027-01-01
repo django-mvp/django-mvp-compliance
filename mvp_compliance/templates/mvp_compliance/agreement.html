@@ -30,7 +30,7 @@
     <c-mvp.page.title :title="page.title_args.title" :lead="page.title_args.lead" />
     <c-mvp.form method="post" id="agreement" class="flex flex-col gap-4">
       <input type="hidden" name="{{ redirect_field_name }}" value="{{ destination }}" />
-      <c-mvp.card tight>
+      <c-card only><c-card.body tight>
         <ul class="list">
           {% for entry in entries %}
             <c-compliance.outstanding :document="entry.document"
@@ -41,7 +41,7 @@
                                       :since="entry.since" />
           {% endfor %}
         </ul>
-      </c-mvp.card>
+      </c-card.body></c-card>
       <div>
         {% if required_count %}
           <c-button type="submit" variant="primary" text="{% translate "Agree and continue" %}" />

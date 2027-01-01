@@ -102,7 +102,9 @@ as `mvp_compliance.E009`.
 `deletion_offered()` in `mvp_compliance.personal_data` returns `True` only when the setting
 lists at least one kind and every kind says how it is deleted. It returns `False`, and never
 raises, when the setting is absent or empty, when a kind is silent, and when a kind cannot be
-imported. The system check reports an import failure.
+imported. The system check reports an import failure, and the failure is logged at ERROR with its
+traceback, once for each distinct message in a process, because the account menu asks on every
+request. `mvp_compliance.personal_data.logged_failures` is the set of messages already logged.
 
 ```python
 from mvp_compliance.personal_data import deletion_offered
@@ -125,8 +127,9 @@ once they have, so they do not type their address twice.
 
 The page lists the account and, in the order you declared them, each kind, as what will be
 deleted. If acceptances survive the removal of an account, which is the default, the documents the
-person agreed to are listed apart as what is kept: the record of each version, and when, stays as
-evidence and no longer names the account. With
+person agreed to are listed apart as what is kept: the document, the version, when they agreed and
+an identifier the site can use to find these records again stay as evidence, and so does the
+address they agreed from on a site that records it. With
 `MVP_COMPLIANCE_ACCEPTANCES_SURVIVE_ACCOUNT_REMOVAL = False` they are listed as deleted. Where the
 **Your data** page exists, the page links to it, so a person can keep a copy first.
 
@@ -139,7 +142,25 @@ A correct entry runs `mvp_compliance.deletion.delete_account(user, kinds)`: each
 the order declared, then the account itself, in one transaction. The browser is signed out, and
 so is every other browser signed in as the account, because the account no longer exists. The
 person is sent to `mvp_compliance:account-deleted`, a page served by
-`mvp_compliance.views.AccountDeletedView` that needs nobody signed in.
+`mvp_compliance.views.AccountDeletedView` that needs nobody signed in, and that stays public under
+`LoginRequiredMiddleware`. It is mounted with the delete page, so a site that offers no deletion
+has no such page. Its link back to the site goes to `LOGOUT_REDIRECT_URL`, `/` when unset, as
+`resolve_url()` reads it, so a site served under a prefix is sent to the right place.
+
+Two guarantees hold in setups that would break them. The view is not wrapped in `ATOMIC_REQUESTS`'s
+transaction (`transaction.non_atomic_requests`), because inside one a foreign key that refuses the
+deletion, such as a row pointing at the user with `DO_NOTHING`, would only surface at the commit,
+after the person had been signed out and sent on. The account's row is locked at the start, so two
+submissions that arrive together delete once: the second erases nothing, announces nothing and
+reaches the same page. Whether the deletion committed is asked of the user model's base manager,
+so a default manager that filters rows, by tenant or by a soft-delete flag, cannot make a
+rolled-back deletion look done. `delete_account()` returns `True` when it deleted the account and
+`False` when it was already gone.
+
+The page's lead says "Delete your account and the records listed below": it lists what the
+project declared and claims nothing beyond it. A failure shows the same alert wherever it came
+from, and says the site has been told and that the person should contact the site if it keeps
+happening.
 
 If any step fails, including a row of your own that refuses the deletion of the account, nothing
 in the database is deleted and `delete_account` raises `AccountDeletionError`, whose `kind`
@@ -174,6 +195,18 @@ it leaves behind carries, so `Acceptance.objects.for_subject(subject)` finds the
 key of each declared kind that was deleted, in order. A receiver that raises is logged, and the
 account stays deleted. Whatever your receiver keeps about the person is your project's own record,
 kept under your project's rules.
+
+The surviving acceptances can only be found again through a record your project keeps of whose
+key that was (ADR 0014). `account_deleted` carries both `user` and `subject`, so its receiver is
+the place to write that record:
+
+```python
+@receiver(account_deleted)
+def keep_the_link(sender, user, subject, **kwargs):
+    DeletedAccount.objects.create(subject=subject, email=user.email)
+```
+
+Whatever the receiver keeps is personal data under your project's rules, as above.
 
 Deleting an account removes the user's own row, which is a row of your project's user model. It
 is the one thing the package deletes outside what a kind names.

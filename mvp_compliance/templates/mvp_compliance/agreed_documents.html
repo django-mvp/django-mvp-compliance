@@ -1,19 +1,22 @@
 {% extends "mvp/account/base.html" %}
 {% load i18n %}
+{% block title %}
+  {{ page.title }}
+{% endblock title %}
 {% block account.content %}
   <c-mvp.page>
     <c-mvp.page.title :title="page.title_args.title" :lead="page.title_args.lead" />
     <div id="agreed-documents" class="flex flex-col gap-4 max-w-3xl">
       {% for entry in entries %}
-        <c-mvp.card title="{{ entry.document.name }}">
+        <c-card only><c-card.header title="{{ entry.document.name }}" /><c-card.body>
           {% if entry.newer %}
-            <c-alert variant="warning" icon="warning" soft>
+            <c-alert variant="warning" icon="warning" soft role="note">
               {# The actions sit on their own line under the text (round 2). #}
               <div class="flex flex-col gap-2">
               <span>{% blocktranslate with number=entry.newer.number date=entry.newer.published_at|date %}A newer version, v{{ number }}, has been in force since {{ date }}. You have not agreed to it.{% endblocktranslate %}</span>
               <div class="flex flex-wrap gap-2">
-                <a class="btn btn-sm" href="{% url 'mvp_compliance:comparison' entry.document.slug %}?from={{ entry.since.number }}&amp;to={{ entry.newer.number }}">{% translate "See what's changed" %}</a>
-                <a class="btn btn-sm" href="{% url 'mvp_compliance:document' entry.document.slug %}">{% blocktranslate with number=entry.newer.number %}Read v{{ number }}{% endblocktranslate %}</a>
+                <a class="btn btn-sm" href="{% url 'mvp_compliance:comparison' entry.document.slug %}?from={{ entry.since.number }}&amp;to={{ entry.newer.number }}">{% translate "See what's changed" %}<span class="sr-only">, {{ entry.document.name }}</span></a>
+                <a class="btn btn-sm" href="{% url 'mvp_compliance:document' entry.document.slug %}">{% blocktranslate with number=entry.newer.number %}Read v{{ number }}{% endblocktranslate %}<span class="sr-only">, {{ entry.document.name }}</span></a>
               </div>
               </div>
             </c-alert>
@@ -51,7 +54,7 @@
               </div>
             </details>
           {% endif %}
-        </c-mvp.card>
+        </c-card.body></c-card>
       {% empty %}
         <c-mvp.page.list.empty icon="document"
                                heading="{% translate "Nothing to show yet" %}"
