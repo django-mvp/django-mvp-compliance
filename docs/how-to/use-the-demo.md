@@ -84,6 +84,12 @@ French, English and any other language are served the original with no notice. T
 German translation is not served, because its version is not published yet, and neither is the
 impressum's Spanish one, because Spanish is not a language the demo offers.
 
+To read the page that asks in German, sign in as `returning.user@example.com`, switch to German and
+open `/legal/agree/`. The privacy policy's row shows the German summary of what changed, one notice
+above the list says the documents are shown in translation and that the original governs, and each
+row has a "Read the original" link. Agreeing records German and the words of the notice with the
+acceptance. In English or French the page shows the original summary, with no notice.
+
 ## Being asked to agree
 
 A signed-in person with something required outstanding is sent from any page to a list of it and
