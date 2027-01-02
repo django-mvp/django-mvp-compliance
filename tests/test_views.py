@@ -1311,7 +1311,10 @@ class TestPageStrings:
     @pytest.mark.parametrize("path", PAGE_TEMPLATES, ids=lambda path: path.name)
     def test_every_string_in_a_page_template_is_in_the_english_catalog(self, path):
         msgids = template_msgids(path)
-        catalog = {msgid for msgid, _msgstr in catalog_entries() if msgid}
+        # catalog_entries() reads the file as written, so a quote is still escaped.
+        catalog = {
+            msgid.replace('\\"', '"') for msgid, _msgstr in catalog_entries() if msgid
+        }
 
         assert msgids <= catalog
 
