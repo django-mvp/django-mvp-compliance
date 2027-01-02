@@ -314,20 +314,43 @@ class DocumentAdmin(admin.ModelAdmin):
         """
         if not hasattr(document, "slug_is_fixed"):
             document.slug_is_fixed = (
-                document.slug in declared_documents()
-                or document.versions.published().exists()
+                document.slug in declared_documents() or self.has_published(document)
             )
         return bool(document.slug_is_fixed)
 
-    def get_readonly_fields(self, request, obj=None):
-        """Show the slug read-only when it is fixed, and ``enforced`` on a notice.
+    def has_published(self, document: Any) -> bool:
+        """Say whether the document has a published version, once per request.
 
-        A notice is never enforced, so the field means nothing there.
+        Args:
+            document: The document the page shows.
+
+        Returns:
+            Whether any of its versions is published.
+        """
+        if not hasattr(document, "has_published_version"):
+            document.has_published_version = document.versions.published().exists()
+        return bool(document.has_published_version)
+
+    def get_readonly_fields(self, request, obj=None):
+        """Show read-only what this person may not change on this document.
+
+        The slug once it is fixed. ``enforced`` on a notice, which is never
+        enforced. Once the document has a published version, changing its kind
+        or switching its enforcement off decides who is asked to agree and who
+        is stopped, so without ``publish_version`` the kind is read-only, and so
+        is ``enforced`` while it is on (ADR 0033).
         """
         readonly = list(super().get_readonly_fields(request, obj))
-        if obj is not None and self.fixes_slug(obj):
+        if obj is None:
+            return readonly
+        if self.fixes_slug(obj):
             readonly.append("slug")
-        if obj is not None and obj.kind == Document.Kind.NOTICE:
+        may_publish = request.user.has_perm("mvp_compliance.publish_version")
+        if not may_publish and self.has_published(obj):
+            readonly.append("kind")
+            if obj.enforced:
+                readonly.append("enforced")
+        if obj.kind == Document.Kind.NOTICE and "enforced" not in readonly:
             readonly.append("enforced")
         return readonly
 

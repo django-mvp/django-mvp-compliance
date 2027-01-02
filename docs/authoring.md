@@ -400,6 +400,13 @@ the add form is refused regardless of `add_version`. The add form is reached fro
 **Start the next version** on the page of the version in force, or **Write a new version** on the
 page or the version history of a document with nothing in force.
 
+A document's own page needs `change_document`. Once the document has a published version,
+changing its kind or switching **Enforced** off also needs `publish_version`, because either
+decides who is asked to agree and who the agreement check stops: without it, the kind is shown
+read-only, and so is **Enforced** while it is on. Switching **Enforced** on, and both fields on a
+document with nothing published, need only `change_document`. See
+[the decision record](https://github.com/django-mvp/django-mvp-compliance/blob/main/docs/adr/0033-a-published-documents-kind-and-enforcement-need-the-publish-permission.md).
+
 Translations have their own permissions on `Translation`, the ones Django creates:
 `view_translation` and `change_translation` for reading and writing, and `add_translation` to
 start one. A translator also needs `view_version`: a version's page is where the links to add and

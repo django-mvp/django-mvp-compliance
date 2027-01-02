@@ -1147,14 +1147,14 @@ class TestDocumentEnforcement:
         assert not Document.objects.get(slug="cookie-policy").enforced
 
     def test_the_change_form_switches_enforcement_off_and_on_and_nothing_recorded_moves(
-        self, client, editor, document
+        self, client, publisher, document
     ) -> None:
         for wording in ("First wording", "Second wording"):
             version = VersionFactory(document=document, markdown=wording)
             version.publish()
             AcceptanceFactory(version=version)
         before = self.held_about(document)
-        client.force_login(editor)
+        client.force_login(publisher)
         url = reverse("admin:mvp_compliance_document_change", args=[document.pk])
         fields = {
             "name": document.name,
@@ -1247,7 +1247,7 @@ class TestDocumentKindInTheAdmin:
         assert Document.objects.get(slug="impressum").kind == Document.Kind.NOTICE
 
     def test_the_change_form_changes_the_kind_of_a_document_with_published_versions(
-        self, client, editor, document
+        self, client, publisher, document
     ) -> None:
         first = VersionFactory(document=document, markdown="First wording")
         first.publish()
@@ -1258,7 +1258,7 @@ class TestDocumentKindInTheAdmin:
                 "pk", "number", "status", "markdown", "html"
             )
         )
-        client.force_login(editor)
+        client.force_login(publisher)
         url = reverse("admin:mvp_compliance_document_change", args=[document.pk])
 
         response = client.post(
@@ -2976,6 +2976,69 @@ class TestVersionAndDocumentPages:
             return "enforced" in response.context["adminform"].form.fields
 
         assert (editable(notice), editable(agreed)) == (False, True)
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+class TestPublishedDocumentSettingsNeedThePublishPermission:
+    """FS-002 US-13, US-14: once a document has a published version, changing
+    its kind or switching its enforcement off needs ``publish_version``."""
+
+    @staticmethod
+    def editable(client, document) -> set[str]:
+        response = client.get(
+            reverse("admin:mvp_compliance_document_change", args=[document.pk])
+        )
+        return {"kind", "enforced"} & set(response.context["adminform"].form.fields)
+
+    def test_without_the_permission_a_published_documents_kind_and_enforcement_are_read_only(
+        self, client, editor, document
+    ) -> None:
+        VersionFactory(document=document, published=True)
+        client.force_login(editor)
+
+        assert self.editable(client, document) == set()
+
+    def test_without_the_permission_enforcement_can_still_be_switched_on(
+        self, client, editor
+    ) -> None:
+        document = DocumentFactory(enforced=False)
+        VersionFactory(document=document, published=True)
+        client.force_login(editor)
+
+        assert self.editable(client, document) == {"enforced"}
+
+    def test_without_the_permission_a_document_with_nothing_published_is_editable(
+        self, client, editor, document
+    ) -> None:
+        VersionFactory(document=document)
+        client.force_login(editor)
+
+        assert self.editable(client, document) == {"kind", "enforced"}
+
+    def test_with_the_permission_a_published_documents_settings_are_editable(
+        self, client, publisher, document
+    ) -> None:
+        VersionFactory(document=document, published=True)
+        client.force_login(publisher)
+
+        assert self.editable(client, document) == {"kind", "enforced"}
+
+    def test_a_post_without_the_permission_changes_neither(
+        self, client, editor, document
+    ) -> None:
+        VersionFactory(document=document, published=True)
+        client.force_login(editor)
+
+        response = client.post(
+            reverse("admin:mvp_compliance_document_change", args=[document.pk]),
+            {"name": document.name, "kind": Document.Kind.NOTICE},
+        )
+
+        assert response.status_code == 302
+        document.refresh_from_db()
+        assert document.kind == Document.Kind.AGREED
+        assert document.enforced
 
 
 @pytest.mark.django_db
