@@ -132,3 +132,31 @@ original's address and a link to a translation is not that. With no translation 
 translations are read whenever the reader has a candidate language, `?original=1` or not, so the link can be
 offered (D13). **Revisit if** a third page needs a link that is not to the original: give the component a
 generic address prop then. **ADR:** none.
+
+## D18 — What a submission records is worked out from the entries that were not changed
+
+When a submission carries a translation that no longer matches (D5), the entry is dropped from what is
+agreed and from what the page is taken to have shown. `AgreementView.get_shown()` is given only the
+entries that still match, so a change under one document never puts a language or notice on an acceptance of
+a document whose own text the person read unchanged, and never invents a language for a translation the
+person was not shown. The cost is that an acceptance of an original-only document, made in a submission
+where another document's translation was put live after the page was drawn, records neither field although
+the page carried a notice for the other document. That document is not recorded and the page is drawn
+again, so the person is asked about it with a notice. **Revisit if** the record must show a notice for
+every acceptance made from a page that carried one, stale entries included. **ADR:** none.
+
+## D19 — Every row links to its original once the page shows translated text
+
+The notice tells the reader to use "Read the original" beside a document. So the link is drawn on every row
+of a page that shows translated text somewhere (`shows_translation`), including a row whose own version has
+no translation, where it leads to the same wording the row's other link does. The component draws the link
+only when given `original`, so a project's own page that passes nothing draws none. The component's
+`translation` prop sets `hreflang` on the link to the document, the language of the page it leads to.
+**Revisit if** a row without a translation should not offer the link. **ADR:** none.
+
+## D20 — A write that fails draws the page again for the reader's current language
+
+`post()` reads the entries in the language the submitted page was drawn in, to compare and to record. The
+page drawn again after a failed write shows the person their own current language, with fresh `reading` and
+`shown` fields, so the entries are read again for it. The other paths already read them again after the
+write. **Revisit if** the failed path needs to avoid the extra reads. **ADR:** none.
