@@ -3901,9 +3901,9 @@ class TestTranslationForReader:
     def test_only_a_live_wording_of_a_published_version_in_a_candidate_language(
         self, published_version, pending_version
     ):
-        served = put_live(TranslationFactory(version=published_version))
-        put_live(TranslationFactory(version=published_version, language="fr"))
-        put_live(TranslationFactory(version=pending_version))
+        served = TranslationFactory(version=published_version, live=True)
+        TranslationFactory(version=published_version, language="fr", live=True)
+        TranslationFactory(version=pending_version, live=True)
         draft = TranslationFactory(version=VersionFactory(published=True))
 
         found = Translation.objects.for_reader(("de",))
@@ -3912,13 +3912,13 @@ class TestTranslationForReader:
         assert draft not in found
 
     def test_no_candidate_serves_nothing(self, published_version):
-        put_live(TranslationFactory(version=published_version))
+        TranslationFactory(version=published_version, live=True)
 
         assert not Translation.objects.for_reader(()).exists()
 
     def test_it_narrows_a_queryset_that_is_already_narrowed(self, published_version):
-        put_live(TranslationFactory(version=published_version))
-        other = put_live(TranslationFactory(version=VersionFactory(published=True)))
+        TranslationFactory(version=published_version, live=True)
+        other = TranslationFactory(version=VersionFactory(published=True), live=True)
 
         found = Translation.objects.live().filter(version=other.version)
 
