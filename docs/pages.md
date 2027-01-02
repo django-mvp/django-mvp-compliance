@@ -453,6 +453,46 @@ candidates, and every page is as it was.
 translation, that the original governs, and how to reach the original. It is built once in the
 reader's language, so the words a page prints are the words kept with an acceptance given on it.
 
+### What the document page serves
+
+When a translation is live for the version shown, in a language that fits the reader, the page
+serves the translation's stored HTML in place of the version's, in an element marked with the
+translation's own `lang`. Nothing is rendered from Markdown while the page is served. The version's
+own wording keeps the main language as its `lang`. This holds for the version in force and for
+every replaced version, and a replaced version still carries its "replaced" alert above the
+translation. A translation is served only when it is live, belongs to a published version, and is in
+a language the site offers besides its main language. When a wording has been corrected, the one
+live now is served. A notice is served like any other document.
+
+A reader with no translation in a language that fits is served the original with no notice, as
+before. So is every reader of a site that sets no `LANGUAGES` or offers only its main language,
+and that site's page makes no query it did not make before. A site that offers other languages
+makes one more read for a reader whose language it offers, whether or not a translation is found.
+
+### The notice and the way to the original
+
+A page that serves a translation draws a notice above the text. It says the text is a translation,
+names the language of the original, says the original is the text that governs, and links to it.
+The link is the page's own address with `?original=1`, beside `?version=` when the page was asked
+for a version:
+
+```python
+from django.urls import reverse
+
+address = reverse("mvp_compliance:document", args=["privacy-policy"])
+original = f"{address}?original=1"
+replaced_original = f"{address}?version=2&original=1"
+```
+
+`?original=1` serves the version's own stored HTML. When a translation exists for the reader, the
+page draws a notice saying this is the original, with a link back to the translation: the same
+address without `original`. Without a translation there is nothing to link to, and no notice is
+drawn.
+
+Both notices are built by `TranslationNotice`, in the reader's language, and drawn by the
+component `compliance/translation_notice`. Every string is translatable, and none states or implies
+that a site or a person is compliant.
+
 ## Comparing two versions
 
 The comparison page shows the wording of two published versions of one document as a single
@@ -557,7 +597,7 @@ package needs no other change, and you do not fork it.
 
 | Template path | Page | Receives |
 |---|---|---|
-| `mvp_compliance/document_detail.html` | `mvp_compliance:document` | `document`, `version`, the version shown, carrying `replaced_at`: the date the next version was published, or `None` for the version in force, and `versions`, every published version of the document newest first, and `documents`, every document that has a version in force in name order |
+| `mvp_compliance/document_detail.html` | `mvp_compliance:document` | `document`, `version`, the version shown, carrying `replaced_at`: the date the next version was published, or `None` for the version in force, and `versions`, every published version of the document newest first, and `documents`, every document that has a version in force in name order; `reading`, the translation served in place of the version, or `None`; `notice`, the `TranslationNotice` drawn above the text, or `None`; `original_url`, the address of the original when `reading` is set, otherwise empty; and `translation_url`, the address of the translation when the original was asked for and a translation exists, otherwise empty |
 | `mvp_compliance/agreement.html` | `mvp_compliance:agree` | `entries`, one per outstanding document, required first, each with `document`, `version`, `optional`, `field`, the attributes of its toggle, `changes`, the summaries of what changed, and `since`, the newest version the person accepted, for the link to the comparison, or `None`; `required_count`, the number of entries that are not optional; `destination`, the address to go on to; `redirect_field_name`, the name to send it under; `failed` after a submission whose acceptances could not be stored; `missing` after one that leaves something required; and `changed` after one made from a list in which a version was replaced or a document published |
 | `mvp_compliance/agreed_documents.html` | `mvp_compliance:agreed` | `entries`, one per document in name order. Each has `document`, `shown`, the person's acceptances drawn in the table, `earlier`, the acceptances folded under the count, `newer`, the version in force when the person has not accepted it, otherwise `None`, and `since`, the newest version they accepted, for the link to the comparison whenever `newer` is set. Each acceptance carries its `version` and `accepted_at` |
 | `mvp_compliance/personal_data.html` | `mvp_compliance:personal-data` | `failed` after a copy that could not be made, and `holds_files`, whether a declared kind has a file field. Extends `mvp/account/base.html` and fills `account.content`. The form posts to the page's own address with the CSRF field |
@@ -577,7 +617,11 @@ A project's own `mvp_compliance/document_detail.html`, for example:
 ```
 
 `version.html` is the sanitised HTML stored at publication, so write it out with `|safe`
-and render nothing else from Markdown. Put your template's directory in
+and render nothing else from Markdown. A template that does not use `reading` still renders, and
+shows the original to every reader. To serve translations in your own template, print
+`reading.html|safe` in an element with `lang="{{ reading.language }}"` when `reading` is set, and
+draw `notice` with a link to `original_url` above it, so the reader is told it is a translation
+and can reach the original. Put your template's directory in
 `TEMPLATES["DIRS"]`, or in an app listed before `mvp_compliance` in `INSTALLED_APPS`.
 Strings you add are yours to translate.
 

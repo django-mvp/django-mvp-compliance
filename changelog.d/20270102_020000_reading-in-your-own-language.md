@@ -1,0 +1,3 @@
+### Added
+
+- A document's page is served in the reader's own language when a translation of the version shown is live in it: the translation's stored HTML, marked with its own `lang`, under a notice that says it is a translation, that the original governs, and links to the original. A regional reader (`de-at`) is served the general translation (`de`). `?original=1`, beside `?version=` where one is given, serves the version's own wording at the same address, with a link back to the translation. A site that offers no language besides its main language is served as before, with no extra query. A project's own `document_detail.html` receives `reading`, `notice`, `original_url` and `translation_url`, and still renders the original when it ignores them.
