@@ -1282,6 +1282,7 @@ class TestPageStrings:
             "index.html",
             "outstanding.html",
             "personal_data.html",
+            "translation_notice.html",
         ]
 
     @pytest.mark.parametrize("path", PAGE_TEMPLATES, ids=lambda path: path.name)

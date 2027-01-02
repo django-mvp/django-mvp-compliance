@@ -1,6 +1,7 @@
 """Tests for mvp_compliance.reading."""
 
 import pytest
+from django.template.loader import render_to_string
 from django.test import override_settings
 from django.utils import translation
 
@@ -191,3 +192,30 @@ class TestTranslationNotice:
                 notice.text
                 == TranslationNotice.for_agreement(ReaderLanguage("de")).text
             )
+
+
+@pytest.mark.usefixtures("site_languages")
+class TestTranslationNoticeComponent:
+    """The component that draws the notice."""
+
+    def draw(self, **context):
+        return render_to_string(
+            "tests/translation_notice.html", {"original": "", **context}
+        )
+
+    def test_it_draws_an_info_alert_with_the_text_and_the_link(self):
+        notice = TranslationNotice.for_document(ReaderLanguage("de"))
+
+        drawn = self.draw(notice=notice, original="/legal/terms/?original=1")
+
+        assert notice.text in drawn
+        assert 'href="/legal/terms/?original=1"' in drawn
+        assert "alert-info" in drawn
+
+    def test_it_draws_no_link_without_an_address(self):
+        notice = TranslationNotice.for_document(ReaderLanguage("de"))
+
+        drawn = self.draw(notice=notice)
+
+        assert notice.text in drawn
+        assert "<a " not in drawn
