@@ -1156,7 +1156,19 @@ msgstr "Acceptances"
 msgid "Recorded from"
 msgstr "Recorded from"
 
-#: mvp_compliance/templates/admin/mvp_compliance/disclosure/acceptances.html:21
+#: mvp_compliance/templates/admin/mvp_compliance/disclosure/acceptances.html:22
+msgid "Shown in"
+msgstr "Shown in"
+
+#: mvp_compliance/templates/admin/mvp_compliance/disclosure/acceptances.html:28
+msgid "The translated wording shown"
+msgstr "The translated wording shown"
+
+#: mvp_compliance/templates/admin/mvp_compliance/disclosure/acceptances.html:32
+msgid "The notice shown"
+msgstr "The notice shown"
+
+#: mvp_compliance/templates/admin/mvp_compliance/disclosure/acceptances.html:37
 msgid "The wording accepted"
 msgstr "The wording accepted"
 
