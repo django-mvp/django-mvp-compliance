@@ -52,7 +52,9 @@ Some things stay out of this feature:
 
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 - A reader reads a document in their own language (Priority: P1)
+### User Story 1 - A reader reads a document in their own language (Priority: P1) — **delivered**
+
+Delivered in https://github.com/django-mvp/django-mvp-compliance/pull/165
 
 Issue: https://github.com/django-mvp/django-mvp-compliance/issues/259
 
@@ -101,7 +103,9 @@ served at the same address. Open the page in French and check the original is se
 
 ---
 
-### User Story 2 - A person agrees while reading in their own language (Priority: P1)
+### User Story 2 - A person agrees while reading in their own language (Priority: P1) — **delivered**
+
+Delivered in https://github.com/django-mvp/django-mvp-compliance/pull/165
 
 Issue: https://github.com/django-mvp/django-mvp-compliance/issues/260
 
@@ -149,7 +153,9 @@ unchanged.
 
 ---
 
-### User Story 3 - Staff produce what a person was shown when they agreed (Priority: P2)
+### User Story 3 - Staff produce what a person was shown when they agreed (Priority: P2) — **delivered**
+
+Delivered in https://github.com/django-mvp/django-mvp-compliance/pull/165
 
 Issue: https://github.com/django-mvp/django-mvp-compliance/issues/261
 
