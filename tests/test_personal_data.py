@@ -17,8 +17,8 @@ from django.utils import timezone, translation
 from django.utils.functional import Promise
 from django.utils.module_loading import import_string
 
-from mvp_compliance.models import Acceptance
 from mvp_compliance import personal_data
+from mvp_compliance.models import Acceptance
 from mvp_compliance.personal_data import (
     AgreementsPersonalData,
     CopiedFile,

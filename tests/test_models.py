@@ -3103,11 +3103,11 @@ class TestPendingVersion:
     @pytest.mark.usefixtures("site_languages")
     def test_returning_to_draft_returns_every_translation_with_its_wording(self, draft):
         lock(draft)
-        put_back = put_live(TranslationFactory(version=draft, language="de"))
-        replaced = put_live(
-            TranslationFactory(version=draft, language="fr", markdown="Erste")
+        put_back = TranslationFactory(version=draft, language="de", live=True)
+        replaced = TranslationFactory(
+            version=draft, language="fr", markdown="Erste", live=True
         )
-        put_live(TranslationFactory(version=draft, language="fr", markdown="Zweite"))
+        TranslationFactory(version=draft, language="fr", markdown="Zweite", live=True)
         already_draft = TranslationFactory(
             version=draft, language="de", markdown="Entwurf"
         )
@@ -3132,7 +3132,7 @@ class TestPendingVersion:
     @pytest.mark.usefixtures("site_languages")
     def test_returning_to_draft_forgets_who_put_a_translation_live(self, draft, user):
         lock(draft)
-        translation = put_live(TranslationFactory(version=draft), publisher=user)
+        translation = TranslationFactory(version=draft, live=True, live__publisher=user)
 
         draft.return_to_draft()
 
@@ -3142,7 +3142,7 @@ class TestPendingVersion:
 
     @pytest.mark.usefixtures("site_languages")
     def test_a_refused_return_leaves_the_translations_alone(self, published_version):
-        translation = put_live(TranslationFactory(version=published_version))
+        translation = TranslationFactory(version=published_version, live=True)
         before = Translation.objects.filter(pk=translation.pk).values().get()
 
         with pytest.raises(PublishError):
@@ -3329,12 +3329,6 @@ class TestLanguageName:
             assert language_name("de") == "German"
 
 
-def put_live(translation, publisher=None):
-    """Put a translation live, as the admin's page will."""
-    translation.publish(publisher=publisher)
-    return translation
-
-
 def snapshot_of_the_version_side(version):
     """Everything about a version and its acceptances, to compare later."""
     return (
@@ -3361,11 +3355,6 @@ FROZEN_CHANGES = {
     "publisher": lambda t: UserFactory(),
     "publisher_subject": lambda t: "9999",
 }
-
-
-@pytest.fixture
-def pending_version(db):
-    return lock(VersionFactory())
 
 
 @pytest.mark.django_db
@@ -3428,7 +3417,7 @@ class TestTranslation:
         notice = VersionFactory(document=DocumentFactory(kind=Document.Kind.NOTICE))
         notice.publish()
 
-        translation = put_live(TranslationFactory(version=notice))
+        translation = TranslationFactory(version=notice, live=True)
 
         assert translation.status == Translation.Status.CURRENT
 
@@ -3438,7 +3427,7 @@ class TestTranslation:
         first = TranslationFactory(version=pending_version, markdown="Erste")
         second = TranslationFactory(version=pending_version, markdown="Zweite")
 
-        put_live(second)
+        second.publish()
 
         assert Translation.objects.count() == 2
         first.refresh_from_db()
@@ -3449,7 +3438,7 @@ class TestTranslation:
     def test_the_database_refuses_two_current_wordings_for_one_language(
         self, pending_version
     ):
-        put_live(TranslationFactory(version=pending_version))
+        TranslationFactory(version=pending_version, live=True)
         other = TranslationFactory(version=pending_version, markdown="Anders")
 
         with pytest.raises(IntegrityError), transaction.atomic():
@@ -3492,7 +3481,7 @@ class TestPuttingATranslationLive:
             version=published_version, markdown="Hallo **Welt**<script>x()</script>"
         )
 
-        put_live(translation)
+        translation.publish()
 
         translation.refresh_from_db()
         assert translation.status == Translation.Status.CURRENT
@@ -3508,7 +3497,7 @@ class TestPuttingATranslationLive:
         with override_settings(
             MVP_COMPLIANCE_RENDERER="tests.test_models.UppercaseRenderer"
         ):
-            put_live(translation)
+            translation.publish()
 
         translation.refresh_from_db()
         assert translation.html == "<P>HALLO</P>"
@@ -3518,14 +3507,14 @@ class TestPuttingATranslationLive:
     ):
         translation = TranslationFactory(version=published_version)
 
-        put_live(translation, publisher=user)
+        translation.publish(publisher=user)
 
         translation.refresh_from_db()
         assert translation.publisher == user
         assert translation.publisher_subject == Acceptance.subject_of(user)
 
     def test_publishing_with_nobody_named_records_nobody(self, published_version):
-        translation = put_live(TranslationFactory(version=published_version))
+        translation = TranslationFactory(version=published_version, live=True)
 
         translation.refresh_from_db()
         assert translation.publisher is None
@@ -3557,7 +3546,7 @@ class TestPuttingATranslationLive:
         version.publish()
         translation = TranslationFactory(version=version, summary="Was sich änderte")
 
-        put_live(translation)
+        translation.publish()
 
         translation.refresh_from_db()
         assert translation.summary == "Was sich änderte"
@@ -3594,7 +3583,7 @@ class TestPuttingATranslationLive:
         assert translation.status == Translation.Status.DRAFT
 
     def test_putting_a_wording_live_twice_is_refused(self, published_version):
-        translation = put_live(TranslationFactory(version=published_version))
+        translation = TranslationFactory(version=published_version, live=True)
         before = Translation.objects.filter(pk=translation.pk).values().get()
 
         with pytest.raises(PublishError):
@@ -3605,7 +3594,7 @@ class TestPuttingATranslationLive:
     def test_the_stored_status_is_rechecked_before_publishing(self, published_version):
         translation = TranslationFactory(version=published_version)
         stale = Translation.objects.get(pk=translation.pk)
-        put_live(translation)
+        translation.publish()
 
         with pytest.raises(PublishError):
             stale.publish()
@@ -3615,14 +3604,13 @@ class TestPuttingATranslationLive:
     def test_a_second_wording_supersedes_the_first_which_keeps_every_field(
         self, published_version, user
     ):
-        first = put_live(
-            TranslationFactory(version=published_version, markdown="Erste"),
-            publisher=user,
+        first = TranslationFactory(
+            version=published_version, markdown="Erste", live=True, live__publisher=user
         )
         kept = Translation.objects.filter(pk=first.pk).values().get()
 
-        second = put_live(
-            TranslationFactory(version=published_version, markdown="Zweite")
+        second = TranslationFactory(
+            version=published_version, markdown="Zweite", live=True
         )
 
         first.refresh_from_db()
@@ -3642,16 +3630,16 @@ class TestPuttingATranslationLive:
         )
 
     def test_a_second_language_does_not_supersede_the_first(self, published_version):
-        german = put_live(TranslationFactory(version=published_version, language="de"))
-        french = put_live(TranslationFactory(version=published_version, language="fr"))
+        german = TranslationFactory(version=published_version, language="de", live=True)
+        french = TranslationFactory(version=published_version, language="fr", live=True)
 
         german.refresh_from_db()
         french.refresh_from_db()
         assert german.status == french.status == Translation.Status.CURRENT
 
     def test_a_wording_identical_to_the_current_one_is_refused(self, published_version):
-        put_live(
-            TranslationFactory(version=published_version, markdown="Hallo", summary="")
+        TranslationFactory(
+            version=published_version, markdown="Hallo", summary="", live=True
         )
         repeat = TranslationFactory(version=published_version, markdown="Hallo\r\n")
 
@@ -3664,14 +3652,14 @@ class TestPuttingATranslationLive:
     def test_a_correction_to_the_summary_alone_goes_live_and_supersedes(self):
         version = VersionFactory(summary="What changed")
         version.publish()
-        first = put_live(
-            TranslationFactory(version=version, markdown="Hallo", summary="Alt")
+        first = TranslationFactory(
+            version=version, markdown="Hallo", summary="Alt", live=True
         )
         correction = TranslationFactory(
             version=version, markdown="Hallo", summary="Neu"
         )
 
-        put_live(correction)
+        correction.publish()
 
         first.refresh_from_db()
         correction.refresh_from_db()
@@ -3681,14 +3669,13 @@ class TestPuttingATranslationLive:
     def test_a_wording_is_not_a_repeat_of_one_in_another_language(
         self, published_version
     ):
-        put_live(TranslationFactory(version=published_version, language="de"))
+        TranslationFactory(version=published_version, language="de", live=True)
 
-        french = put_live(
-            TranslationFactory(
-                version=published_version,
-                language="fr",
-                markdown=Translation.objects.get().markdown,
-            )
+        french = TranslationFactory(
+            version=published_version,
+            language="fr",
+            markdown=Translation.objects.get().markdown,
+            live=True,
         )
 
         assert french.status == Translation.Status.CURRENT
@@ -3700,8 +3687,8 @@ class TestPuttingATranslationLive:
         before = snapshot_of_the_version_side(published_version)
 
         translation = TranslationFactory(version=published_version)
-        put_live(translation, publisher=user)
-        put_live(TranslationFactory(version=published_version, markdown="Besser"))
+        translation.publish(publisher=user)
+        TranslationFactory(version=published_version, markdown="Besser", live=True)
 
         assert snapshot_of_the_version_side(published_version) == before
 
@@ -3710,7 +3697,7 @@ class TestPuttingATranslationLive:
     ):
         before = snapshot_of_the_version_side(pending_version)
 
-        put_live(TranslationFactory(version=pending_version))
+        TranslationFactory(version=pending_version, live=True)
 
         assert snapshot_of_the_version_side(pending_version) == before
 
@@ -3721,13 +3708,13 @@ class TestTranslationIsLive:
     """A translation is live once its version is published (FS-003 US-4, US-14)."""
 
     def test_a_current_wording_of_a_pending_version_is_not_live(self, pending_version):
-        translation = put_live(TranslationFactory(version=pending_version))
+        translation = TranslationFactory(version=pending_version, live=True)
 
         assert translation not in Translation.objects.live()
         assert translation.live_since is None
 
     def test_it_is_live_once_the_version_is_published(self, pending_version):
-        translation = put_live(TranslationFactory(version=pending_version))
+        translation = TranslationFactory(version=pending_version, live=True)
 
         pending_version.publish()
 
@@ -3738,7 +3725,7 @@ class TestTranslationIsLive:
     def test_a_wording_put_live_after_the_version_is_live_from_that_moment(
         self, published_version
     ):
-        translation = put_live(TranslationFactory(version=published_version))
+        translation = TranslationFactory(version=published_version, live=True)
 
         assert translation in Translation.objects.live()
         assert translation.live_since == translation.published_at
@@ -3752,9 +3739,9 @@ class TestTranslationIsLive:
     def test_a_wording_replaced_before_the_version_was_published_was_never_live(
         self, pending_version
     ):
-        first = put_live(TranslationFactory(version=pending_version, markdown="Erste"))
-        second = put_live(
-            TranslationFactory(version=pending_version, markdown="Zweite")
+        first = TranslationFactory(version=pending_version, markdown="Erste", live=True)
+        second = TranslationFactory(
+            version=pending_version, markdown="Zweite", live=True
         )
 
         pending_version.publish()
@@ -3768,16 +3755,16 @@ class TestTranslationIsLive:
     def test_a_wording_replaced_after_the_version_was_published_was_live(
         self, published_version
     ):
-        first = put_live(TranslationFactory(version=published_version, markdown="A"))
-        put_live(TranslationFactory(version=published_version, markdown="B"))
+        first = TranslationFactory(version=published_version, markdown="A", live=True)
+        TranslationFactory(version=published_version, markdown="B", live=True)
 
         first.refresh_from_db()
         assert first.live_since == first.published_at
         assert first not in Translation.objects.live()
 
     def test_a_superseded_wording_is_not_live(self, published_version):
-        first = put_live(TranslationFactory(version=published_version, markdown="A"))
-        put_live(TranslationFactory(version=published_version, markdown="B"))
+        first = TranslationFactory(version=published_version, markdown="A", live=True)
+        TranslationFactory(version=published_version, markdown="B", live=True)
 
         assert first not in Translation.objects.live()
 
@@ -3789,7 +3776,9 @@ class TestTranslationImmutability:
 
     @pytest.fixture
     def live(self, published_version, user):
-        return put_live(TranslationFactory(version=published_version), publisher=user)
+        return TranslationFactory(
+            version=published_version, live=True, live__publisher=user
+        )
 
     @pytest.mark.parametrize("field", list(FROZEN_CHANGES))
     def test_saving_a_changed_frozen_field_is_refused(self, live, field):
@@ -3814,7 +3803,7 @@ class TestTranslationImmutability:
         assert Translation.objects.filter(pk=live.pk).values().get() == before
 
     def test_a_superseded_wording_stays_frozen(self, published_version, live):
-        put_live(TranslationFactory(version=published_version, markdown="Besser"))
+        TranslationFactory(version=published_version, markdown="Besser", live=True)
         live.refresh_from_db()
         assert live.status == Translation.Status.SUPERSEDED
 
@@ -3868,7 +3857,7 @@ class TestTranslationImmutability:
         assert Translation.objects.filter(pk=live.pk).exists()
 
     def test_deleting_a_superseded_wording_is_refused(self, published_version, live):
-        put_live(TranslationFactory(version=published_version, markdown="Besser"))
+        TranslationFactory(version=published_version, markdown="Besser", live=True)
 
         with pytest.raises(PublishedTranslationError):
             Translation.objects.filter(pk=live.pk).delete()
@@ -3887,7 +3876,7 @@ class TestTranslationImmutability:
         assert Translation.objects.filter(pk=live.pk).exists()
 
     def test_a_wording_put_live_on_a_pending_version_is_frozen(self, pending_version):
-        translation = put_live(TranslationFactory(version=pending_version))
+        translation = TranslationFactory(version=pending_version, live=True)
 
         with pytest.raises(PublishedTranslationError):
             Translation.objects.filter(pk=translation.pk).update(
@@ -3899,7 +3888,7 @@ class TestTranslationImmutability:
     def test_discarding_a_pending_version_discards_its_translations(
         self, pending_version
     ):
-        put_live(TranslationFactory(version=pending_version, language="de"))
+        TranslationFactory(version=pending_version, language="de", live=True)
         TranslationFactory(version=pending_version, language="fr")
 
         pending_version.delete()
@@ -3909,7 +3898,7 @@ class TestTranslationImmutability:
     def test_a_wording_frozen_by_its_version_being_published_is_frozen_from_then(
         self, pending_version
     ):
-        translation = put_live(TranslationFactory(version=pending_version))
+        translation = TranslationFactory(version=pending_version, live=True)
         pending_version.publish()
 
         with pytest.raises(PublishedTranslationError):
@@ -3922,8 +3911,8 @@ class TestTranslationPublisher:
     def test_removing_the_publishers_account_keeps_who_it_was(
         self, published_version, user
     ):
-        translation = put_live(
-            TranslationFactory(version=published_version), publisher=user
+        translation = TranslationFactory(
+            version=published_version, live=True, live__publisher=user
         )
         subject = Acceptance.subject_of(user)
 
@@ -3935,8 +3924,8 @@ class TestTranslationPublisher:
         assert translation.publisher_display == "Account removed"
 
     def test_a_publisher_is_named(self, published_version, user):
-        translation = put_live(
-            TranslationFactory(version=published_version), publisher=user
+        translation = TranslationFactory(
+            version=published_version, live=True, live__publisher=user
         )
 
         assert translation.publisher_display == str(user)
@@ -3960,7 +3949,7 @@ class TestHistoricalTranslation:
 
     @pytest.fixture
     def live(self, published_version):
-        return put_live(TranslationFactory(version=published_version))
+        return TranslationFactory(version=published_version, live=True)
 
     def test_a_migration_cannot_change_a_live_wording(self, historical, live):
         with pytest.raises(PublishedTranslationError):
@@ -4006,12 +3995,12 @@ class TestMissingTranslation:
     def test_a_version_with_a_current_wording_in_the_language_is_not_listed(
         self, published_version
     ):
-        put_live(TranslationFactory(version=published_version, language="de"))
+        TranslationFactory(version=published_version, language="de", live=True)
 
         assert published_version not in Version.objects.missing_translation("de")
 
     def test_a_current_wording_of_a_pending_version_counts(self, pending_version):
-        put_live(TranslationFactory(version=pending_version, language="de"))
+        TranslationFactory(version=pending_version, language="de", live=True)
 
         assert pending_version not in Version.objects.missing_translation("de")
 
@@ -4021,7 +4010,7 @@ class TestMissingTranslation:
         assert published_version in Version.objects.missing_translation("de")
 
     def test_another_language_does_not_count(self, published_version):
-        put_live(TranslationFactory(version=published_version, language="fr"))
+        TranslationFactory(version=published_version, language="fr", live=True)
 
         assert published_version in Version.objects.missing_translation("de")
         assert published_version not in Version.objects.missing_translation("fr")
@@ -4033,9 +4022,9 @@ class TestMissingTranslation:
         only_german.publish()
         none = VersionFactory()
         none.publish()
-        put_live(TranslationFactory(version=both, language="de"))
-        put_live(TranslationFactory(version=both, language="fr"))
-        put_live(TranslationFactory(version=only_german, language="de"))
+        TranslationFactory(version=both, language="de", live=True)
+        TranslationFactory(version=both, language="fr", live=True)
+        TranslationFactory(version=only_german, language="de", live=True)
 
         missing = list(Version.objects.missing_translation())
 
@@ -4052,7 +4041,7 @@ class TestMissingTranslation:
         first.publish()
         second = VersionFactory(document=document, markdown="Second")
         second.publish()
-        put_live(TranslationFactory(version=second, language="de"))
+        TranslationFactory(version=second, language="de", live=True)
 
         assert list(document.versions.missing_translation("de")) == [first]
 
@@ -4263,7 +4252,7 @@ class TestPutLiveWordingOnAPendingVersionIsFrozen:
 
     @pytest.fixture
     def live(self, pending_version):
-        return put_live(TranslationFactory(version=pending_version, language="de"))
+        return TranslationFactory(version=pending_version, language="de", live=True)
 
     @pytest.mark.parametrize(
         ("field", "value"),

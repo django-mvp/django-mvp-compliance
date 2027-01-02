@@ -27,6 +27,7 @@ from django.utils import timezone
 from mvp_compliance import middleware
 from mvp_compliance.middleware import CLEAR_SINCE_KEY
 from mvp_compliance.models import Acceptance, Document
+from tests.conftest import agreement_address
 from tests.factories import DocumentFactory, UserFactory, VersionFactory
 
 MIDDLEWARE = "mvp_compliance.middleware.AgreementMiddleware"
@@ -101,10 +102,6 @@ def stopped(client, version):
     user = UserFactory()
     client.force_login(user)
     return user
-
-
-def agreement_address():
-    return reverse("mvp_compliance:agree")
 
 
 def sent_to_the_page_that_asks(response):

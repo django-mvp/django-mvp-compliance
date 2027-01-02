@@ -40,11 +40,6 @@ def listen():
         signal.disconnect(receiver)
 
 
-@pytest.fixture
-def pending(db):
-    return VersionFactory(pending=True)
-
-
 @pytest.mark.django_db
 class TestVersionPending:
     def test_locking_sends_once_after_commit_with_the_version_and_who_locked(
@@ -141,28 +136,28 @@ class TestVersionPending:
 @pytest.mark.django_db
 class TestVersionReturnedToDraft:
     def test_returning_sends_once_after_commit_with_the_version_and_who_returned(
-        self, listen, django_capture_on_commit_callbacks, pending, user
+        self, listen, django_capture_on_commit_callbacks, pending_version, user
     ):
         calls = listen(version_returned_to_draft)
 
         with django_capture_on_commit_callbacks(execute=False) as callbacks:
-            pending.return_to_draft(by=user)
+            pending_version.return_to_draft(by=user)
         assert calls == []
         for callback in callbacks:
             callback()
 
         assert len(calls) == 1
         assert calls[0]["sender"] is Version
-        assert calls[0]["version"] == pending
+        assert calls[0]["version"] == pending_version
         assert calls[0]["by"] == user
 
     def test_returning_with_nobody_named_passes_none(
-        self, listen, django_capture_on_commit_callbacks, pending
+        self, listen, django_capture_on_commit_callbacks, pending_version
     ):
         calls = listen(version_returned_to_draft)
 
         with django_capture_on_commit_callbacks(execute=True):
-            pending.return_to_draft()
+            pending_version.return_to_draft()
 
         assert calls[0]["by"] is None
 
@@ -180,7 +175,7 @@ class TestVersionReturnedToDraft:
         assert calls == []
 
     def test_a_return_inside_a_rolled_back_block_sends_nothing(
-        self, listen, django_capture_on_commit_callbacks, pending
+        self, listen, django_capture_on_commit_callbacks, pending_version
     ):
         calls = listen(version_returned_to_draft)
 
@@ -189,13 +184,13 @@ class TestVersionReturnedToDraft:
             pytest.raises(RuntimeError),
             transaction.atomic(),
         ):
-            pending.return_to_draft()
+            pending_version.return_to_draft()
             raise RuntimeError("roll back")
 
         assert calls == []
 
     def test_a_raising_receiver_leaves_the_return_and_the_next_receiver_runs(
-        self, listen, django_capture_on_commit_callbacks, pending
+        self, listen, django_capture_on_commit_callbacks, pending_version
     ):
         def fail(sender, **kwargs):
             raise RuntimeError("receiver failed")
@@ -204,12 +199,12 @@ class TestVersionReturnedToDraft:
         try:
             calls = listen(version_returned_to_draft)
             with django_capture_on_commit_callbacks(execute=True):
-                pending.return_to_draft()
+                pending_version.return_to_draft()
         finally:
             version_returned_to_draft.disconnect(fail)
 
-        pending.refresh_from_db()
-        assert pending.status == Version.Status.DRAFT
+        pending_version.refresh_from_db()
+        assert pending_version.status == Version.Status.DRAFT
         assert len(calls) == 1
 
 
@@ -217,9 +212,9 @@ class TestVersionReturnedToDraft:
 @pytest.mark.usefixtures("site_languages")
 class TestTranslationPublished:
     def test_putting_live_sends_once_after_commit_with_the_translation_and_publisher(
-        self, listen, django_capture_on_commit_callbacks, pending, user
+        self, listen, django_capture_on_commit_callbacks, pending_version, user
     ):
-        translation = TranslationFactory(version=pending)
+        translation = TranslationFactory(version=pending_version)
         calls = listen(translation_published)
 
         with django_capture_on_commit_callbacks(execute=False) as callbacks:
@@ -235,9 +230,9 @@ class TestTranslationPublished:
         assert calls[0]["replaced"] is None
 
     def test_putting_live_with_nobody_named_passes_none(
-        self, listen, django_capture_on_commit_callbacks, pending
+        self, listen, django_capture_on_commit_callbacks, pending_version
     ):
-        translation = TranslationFactory(version=pending)
+        translation = TranslationFactory(version=pending_version)
         calls = listen(translation_published)
 
         with django_capture_on_commit_callbacks(execute=True):
@@ -246,11 +241,13 @@ class TestTranslationPublished:
         assert calls[0]["publisher"] is None
 
     def test_a_correction_reports_the_wording_it_replaced_already_superseded(
-        self, listen, django_capture_on_commit_callbacks, pending
+        self, listen, django_capture_on_commit_callbacks, pending_version
     ):
-        first = TranslationFactory(version=pending, markdown="Erster Text")
+        first = TranslationFactory(version=pending_version, markdown="Erster Text")
         first.publish()
-        correction = TranslationFactory(version=pending, markdown="Besserer Text")
+        correction = TranslationFactory(
+            version=pending_version, markdown="Besserer Text"
+        )
         calls = listen(translation_published)
 
         with django_capture_on_commit_callbacks(execute=True):
@@ -265,9 +262,9 @@ class TestTranslationPublished:
         )
 
     def test_the_receiver_sees_the_translation_current(
-        self, django_capture_on_commit_callbacks, pending
+        self, django_capture_on_commit_callbacks, pending_version
     ):
-        translation = TranslationFactory(version=pending)
+        translation = TranslationFactory(version=pending_version)
         seen = []
 
         def look(sender, translation, **kwargs):
@@ -283,12 +280,16 @@ class TestTranslationPublished:
         assert seen == [Translation.Status.CURRENT]
 
     def test_a_refused_publication_sends_nothing(
-        self, listen, django_capture_on_commit_callbacks, pending
+        self, listen, django_capture_on_commit_callbacks, pending_version
     ):
-        live = TranslationFactory(version=pending)
+        live = TranslationFactory(version=pending_version)
         live.publish()
-        same_wording = TranslationFactory(version=pending, markdown=live.markdown)
-        empty = TranslationFactory(version=pending, language="fr", markdown="   ")
+        same_wording = TranslationFactory(
+            version=pending_version, markdown=live.markdown
+        )
+        empty = TranslationFactory(
+            version=pending_version, language="fr", markdown="   "
+        )
         calls = listen(translation_published)
 
         with django_capture_on_commit_callbacks(execute=True):
@@ -302,9 +303,9 @@ class TestTranslationPublished:
         assert calls == []
 
     def test_a_publication_inside_a_rolled_back_block_sends_nothing(
-        self, listen, django_capture_on_commit_callbacks, pending
+        self, listen, django_capture_on_commit_callbacks, pending_version
     ):
-        translation = TranslationFactory(version=pending)
+        translation = TranslationFactory(version=pending_version)
         calls = listen(translation_published)
 
         with (
@@ -318,9 +319,9 @@ class TestTranslationPublished:
         assert calls == []
 
     def test_a_raising_receiver_leaves_it_live_and_the_next_receiver_runs(
-        self, listen, django_capture_on_commit_callbacks, pending
+        self, listen, django_capture_on_commit_callbacks, pending_version
     ):
-        translation = TranslationFactory(version=pending)
+        translation = TranslationFactory(version=pending_version)
 
         def fail(sender, **kwargs):
             raise RuntimeError("receiver failed")
@@ -342,16 +343,16 @@ class TestTranslationPublished:
 @pytest.mark.usefixtures("site_languages")
 class TestTranslationReturnedToDraft:
     def test_returning_sends_once_for_each_translation_it_returns(
-        self, listen, django_capture_on_commit_callbacks, pending, user
+        self, listen, django_capture_on_commit_callbacks, pending_version, user
     ):
-        german = TranslationFactory(version=pending, language="de")
-        french = TranslationFactory(version=pending, language="fr")
+        german = TranslationFactory(version=pending_version, language="de")
+        french = TranslationFactory(version=pending_version, language="fr")
         german.publish()
         french.publish()
         calls = listen(translation_returned_to_draft)
 
         with django_capture_on_commit_callbacks(execute=False) as callbacks:
-            pending.return_to_draft(by=user)
+            pending_version.return_to_draft(by=user)
         assert calls == []
         for callback in callbacks:
             callback()
@@ -364,48 +365,48 @@ class TestTranslationReturnedToDraft:
             assert call["translation"].status == Translation.Status.DRAFT
 
     def test_a_translation_already_a_draft_is_not_announced(
-        self, listen, django_capture_on_commit_callbacks, pending
+        self, listen, django_capture_on_commit_callbacks, pending_version
     ):
-        live = TranslationFactory(version=pending, language="de")
+        live = TranslationFactory(version=pending_version, language="de")
         live.publish()
-        TranslationFactory(version=pending, language="fr")
+        TranslationFactory(version=pending_version, language="fr")
         calls = listen(translation_returned_to_draft)
 
         with django_capture_on_commit_callbacks(execute=True):
-            pending.return_to_draft()
+            pending_version.return_to_draft()
 
         assert [call["translation"] for call in calls] == [live]
         assert calls[0]["by"] is None
 
     def test_a_version_with_no_live_translation_announces_none(
-        self, listen, django_capture_on_commit_callbacks, pending
+        self, listen, django_capture_on_commit_callbacks, pending_version
     ):
         calls = listen(translation_returned_to_draft)
 
         with django_capture_on_commit_callbacks(execute=True):
-            pending.return_to_draft()
+            pending_version.return_to_draft()
 
         assert calls == []
 
     def test_a_refused_or_rolled_back_return_sends_nothing(
-        self, listen, django_capture_on_commit_callbacks, pending, draft
+        self, listen, django_capture_on_commit_callbacks, pending_version, draft
     ):
-        TranslationFactory(version=pending).publish()
+        TranslationFactory(version=pending_version).publish()
         calls = listen(translation_returned_to_draft)
 
         with django_capture_on_commit_callbacks(execute=True):
             with pytest.raises(PublishError):
                 draft.return_to_draft()
             with pytest.raises(RuntimeError), transaction.atomic():
-                pending.return_to_draft()
+                pending_version.return_to_draft()
                 raise RuntimeError("roll back")
 
         assert calls == []
 
     def test_a_raising_receiver_leaves_the_return_and_the_next_receiver_runs(
-        self, listen, django_capture_on_commit_callbacks, pending
+        self, listen, django_capture_on_commit_callbacks, pending_version
     ):
-        translation = TranslationFactory(version=pending)
+        translation = TranslationFactory(version=pending_version)
         translation.publish()
 
         def fail(sender, **kwargs):
@@ -415,7 +416,7 @@ class TestTranslationReturnedToDraft:
         try:
             calls = listen(translation_returned_to_draft)
             with django_capture_on_commit_callbacks(execute=True):
-                pending.return_to_draft()
+                pending_version.return_to_draft()
         finally:
             translation_returned_to_draft.disconnect(fail)
 
@@ -442,9 +443,14 @@ class TestSignalsFromTheAdmin:
         assert calls[0]["by"] == publisher
 
     def test_the_return_page_sends_both_signals_naming_the_caller(
-        self, client, listen, django_capture_on_commit_callbacks, publisher, pending
+        self,
+        client,
+        listen,
+        django_capture_on_commit_callbacks,
+        publisher,
+        pending_version,
     ):
-        translation = TranslationFactory(version=pending)
+        translation = TranslationFactory(version=pending_version)
         translation.publish()
         client.force_login(publisher)
         returned = listen(version_returned_to_draft)
@@ -453,7 +459,8 @@ class TestSignalsFromTheAdmin:
         with django_capture_on_commit_callbacks(execute=True):
             client.post(
                 reverse(
-                    "admin:mvp_compliance_version_return_to_draft", args=[pending.pk]
+                    "admin:mvp_compliance_version_return_to_draft",
+                    args=[pending_version.pk],
                 )
             )
 
@@ -462,14 +469,21 @@ class TestSignalsFromTheAdmin:
         assert translations[0]["by"] == publisher
 
     def test_the_publish_page_sends_version_published(
-        self, client, listen, django_capture_on_commit_callbacks, publisher, pending
+        self,
+        client,
+        listen,
+        django_capture_on_commit_callbacks,
+        publisher,
+        pending_version,
     ):
         client.force_login(publisher)
         calls = listen(version_published)
 
         with django_capture_on_commit_callbacks(execute=True):
             client.post(
-                reverse("admin:mvp_compliance_version_publish", args=[pending.pk])
+                reverse(
+                    "admin:mvp_compliance_version_publish", args=[pending_version.pk]
+                )
             )
 
         assert [call["publisher"] for call in calls] == [publisher]
@@ -480,9 +494,9 @@ class TestSignalsFromTheAdmin:
         listen,
         django_capture_on_commit_callbacks,
         translation_publisher,
-        pending,
+        pending_version,
     ):
-        translation = TranslationFactory(version=pending)
+        translation = TranslationFactory(version=pending_version)
         client.force_login(translation_publisher)
         calls = listen(translation_published)
 
@@ -498,13 +512,20 @@ class TestSignalsFromTheAdmin:
         assert calls[0]["publisher"] == translation_publisher
 
     def test_a_refused_change_from_the_admin_sends_nothing(
-        self, client, listen, django_capture_on_commit_callbacks, publisher, pending
+        self,
+        client,
+        listen,
+        django_capture_on_commit_callbacks,
+        publisher,
+        pending_version,
     ):
         client.force_login(publisher)
         calls = listen(version_pending)
 
         with django_capture_on_commit_callbacks(execute=True):
-            client.post(reverse("admin:mvp_compliance_version_lock", args=[pending.pk]))
+            client.post(
+                reverse("admin:mvp_compliance_version_lock", args=[pending_version.pk])
+            )
 
         assert calls == []
 

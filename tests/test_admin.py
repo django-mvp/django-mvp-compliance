@@ -2166,7 +2166,7 @@ class TestTranslationAdmin:
     ) -> None:
         # FS-003 US-16, scenario 3.
         client.force_login(translator)
-        german = put_live(locked(), "de")
+        german = TranslationFactory(version=locked(), language="de", live=True)
 
         with override_settings(**changed):
             response = client.get(
@@ -2515,13 +2515,6 @@ def href(url: str) -> bytes:
     return f'href="{escape(url)}"'.encode()
 
 
-def put_live(version, language):
-    """Write and put live a translation of a version, returning it."""
-    translation = TranslationFactory(version=version, language=language)
-    translation.publish()
-    return translation
-
-
 def listed_row_text(content: bytes, language: str) -> str:
     """The whole row a page gives one language, tags included."""
     match = re.search(
@@ -2560,7 +2553,7 @@ class TestVersionTranslations:
     ) -> None:
         client.force_login(editor)
         version = locked()
-        german = put_live(version, "de")
+        german = TranslationFactory(version=version, language="de", live=True)
         if state == "published":
             version.publish()
 
@@ -2648,12 +2641,12 @@ class TestVersionTranslations:
     ) -> None:
         client.force_login(editor)
         both = locked()
-        put_live(both, "de")
-        put_live(both, "fr")
+        TranslationFactory(version=both, language="de", live=True)
+        TranslationFactory(version=both, language="fr", live=True)
         german_only = locked()
-        put_live(german_only, "de")
+        TranslationFactory(version=german_only, language="de", live=True)
         french_only = locked()
-        put_live(french_only, "fr")
+        TranslationFactory(version=french_only, language="fr", live=True)
         neither = locked()
         published_neither = VersionFactory()
         published_neither.publish()
@@ -2680,7 +2673,7 @@ class TestVersionTranslations:
     ) -> None:
         client.force_login(editor)
         version = locked()
-        german = put_live(version, "de")
+        german = TranslationFactory(version=version, language="de", live=True)
 
         with override_settings(LANGUAGES=[("en", "English")]):
             response = client.get(
@@ -2701,7 +2694,7 @@ class TestVersionTranslations:
     ) -> None:
         client.force_login(editor)
         version = locked()
-        put_live(version, "de")
+        TranslationFactory(version=version, language="de", live=True)
 
         with override_settings(LANGUAGE_CODE="de"):
             response = client.get(
@@ -2718,7 +2711,7 @@ class TestVersionTranslations:
         # FS-003 US-16, scenario 1.
         client.force_login(editor)
         version = locked()
-        put_live(version, "de")
+        TranslationFactory(version=version, language="de", live=True)
 
         with override_settings(LANGUAGES=[("en", "English")]):
             response = client.get(
@@ -2736,7 +2729,7 @@ class TestVersionTranslations:
         # FS-003 US-16, scenario 2.
         client.force_login(editor)
         version = locked()
-        put_live(version, "de")
+        TranslationFactory(version=version, language="de", live=True)
 
         with override_settings(LANGUAGE_CODE="de"):
             response = client.get(
@@ -2751,7 +2744,7 @@ class TestVersionTranslations:
     def test_an_offered_language_carries_no_note(self, client, editor) -> None:
         client.force_login(editor)
         version = locked()
-        put_live(version, "de")
+        TranslationFactory(version=version, language="de", live=True)
 
         response = client.get(
             reverse("admin:mvp_compliance_version_change", args=[version.pk])
@@ -2765,7 +2758,7 @@ class TestVersionTranslations:
     def test_an_offered_language_is_not_flagged_as_kept(self, client, editor) -> None:
         client.force_login(editor)
         version = locked()
-        put_live(version, "de")
+        TranslationFactory(version=version, language="de", live=True)
 
         response = client.get(
             reverse("admin:mvp_compliance_version_change", args=[version.pk])
@@ -2791,7 +2784,7 @@ class TestTranslationChangelistCost:
             for _ in range(count):
                 version = VersionFactory()
                 version.publish()
-                put_live(version, "de")
+                TranslationFactory(version=version, language="de", live=True)
 
         add_put_live(1)
         with CaptureQueriesContext(connection) as at_one:

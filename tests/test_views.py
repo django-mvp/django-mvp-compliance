@@ -40,6 +40,7 @@ from mvp_compliance.personal_data import PersonalData
 from mvp_compliance.rendering import MarkdownRenderer
 from mvp_compliance.signals import account_deleted, personal_data_copied
 from mvp_compliance.views import AgreementView
+from tests.conftest import agreement_address
 from tests.factories import (
     AcceptanceFactory,
     DocumentFactory,
@@ -1888,14 +1889,6 @@ class TestWithoutTheAccountArea:
         assert response.status_code == 404
 
 
-def agreement_address(destination=None):
-    """The page that asks, carrying ``destination`` as the address to go on to."""
-    address = reverse("mvp_compliance:agree")
-    if destination is None:
-        return address
-    return f"{address}?{urlencode({'next': destination})}"
-
-
 class FormControls(HTMLParser):
     """Collects the attributes of every ``<input>`` and ``<form>`` in a page."""
 
@@ -2148,9 +2141,7 @@ class TestAgreement:
         assert shown.context["destination"] == "/"
         assert sent["Location"] == "/"
 
-    def test_a_required_toggle_is_marked_required_and_not_yet_invalid(
-        self, signed_in
-    ):
+    def test_a_required_toggle_is_marked_required_and_not_yet_invalid(self, signed_in):
         published(DocumentFactory())
         published(DocumentFactory())
 
@@ -4355,13 +4346,6 @@ class TestPageLead:
         self.assert_lead_drawn(client.get(delete_address()))
 
 
-def pending(document, markdown="Pending wording"):
-    """Lock a new version of ``document`` for translation and return it."""
-    version = VersionFactory(document=document, markdown=markdown)
-    version.lock_for_translation()
-    return version
-
-
 @pytest.mark.django_db
 class TestPendingIsNotPublishedToReaders:
     """A pending version is invisible to readers, as a draft is (FS-003 US-5)."""
@@ -4370,7 +4354,7 @@ class TestPendingIsNotPublishedToReaders:
         self, client, django_user_model
     ):
         document = DocumentFactory()
-        pending(document)
+        VersionFactory(document=document, markdown="Pending wording", pending=True)
         signed_in = django_user_model.objects.create_user("reader", password="pw")
         staff = django_user_model.objects.create_user(
             "editor", password="pw", is_staff=True, is_superuser=True
@@ -4387,7 +4371,7 @@ class TestPendingIsNotPublishedToReaders:
     ):
         document = DocumentFactory()
         first = published(document, "Published wording")
-        pending(document)
+        VersionFactory(document=document, markdown="Pending wording", pending=True)
 
         response = client.get(version_address(document, first.number))
 
@@ -4401,7 +4385,7 @@ class TestPendingIsNotPublishedToReaders:
     def test_a_pending_version_is_not_listed_in_the_switcher(self, client):
         document = DocumentFactory()
         published(document)
-        pending(document)
+        VersionFactory(document=document, markdown="Pending wording", pending=True)
 
         content = client.get(document_address(document)).content.decode()
 
@@ -4411,7 +4395,7 @@ class TestPendingIsNotPublishedToReaders:
     def test_a_pending_version_is_not_offered_for_comparison(self, client):
         document = DocumentFactory()
         published(document, "First wording")
-        pending(document)
+        VersionFactory(document=document, markdown="Pending wording", pending=True)
 
         content = client.get(document_address(document)).content.decode()
 
@@ -4422,7 +4406,7 @@ class TestPendingIsNotPublishedToReaders:
     ):
         document = DocumentFactory()
         current = published(document, "In force wording")
-        pending(document, "Pending wording")
+        VersionFactory(document=document, markdown="Pending wording", pending=True)
 
         response = client.get(document_address(document))
 
@@ -4432,7 +4416,11 @@ class TestPendingIsNotPublishedToReaders:
     def test_a_pending_only_document_is_absent_from_the_side_list(self, client):
         shown = DocumentFactory(name="Privacy policy")
         published(shown)
-        pending(DocumentFactory(name="Pending only"))
+        VersionFactory(
+            document=DocumentFactory(name="Pending only"),
+            markdown="Pending wording",
+            pending=True,
+        )
 
         response = client.get(document_address(shown))
 
@@ -4441,7 +4429,7 @@ class TestPendingIsNotPublishedToReaders:
 
     def test_a_notice_with_only_a_pending_version_is_not_found(self, client):
         notice = DocumentFactory(name="Impressum", kind=Document.Kind.NOTICE)
-        pending(notice)
+        VersionFactory(document=notice, markdown="Pending wording", pending=True)
 
         assert client.get(document_address(notice)).status_code == 404
 
@@ -4453,7 +4441,9 @@ class TestPendingIsNotAgreedTo:
     def test_a_document_with_only_a_pending_version_is_not_listed_to_agree_to(
         self, signed_in
     ):
-        pending(DocumentFactory())
+        VersionFactory(
+            document=DocumentFactory(), markdown="Pending wording", pending=True
+        )
         outstanding = DocumentFactory()
         published(outstanding)
 
@@ -4466,7 +4456,9 @@ class TestPendingIsNotAgreedTo:
         self, signed_in, user
     ):
         listed = published(DocumentFactory())
-        locked = pending(DocumentFactory())
+        locked = VersionFactory(
+            document=DocumentFactory(), markdown="Pending wording", pending=True
+        )
 
         response = signed_in.post(
             agreement_address(), {"agree": [locked.pk], "listed": [listed.pk]}
