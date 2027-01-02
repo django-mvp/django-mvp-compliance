@@ -7,15 +7,18 @@ from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.management import call_command
 from django.urls import reverse
+from django.utils import timezone
 
 from mvp_compliance.models import (
     Acceptance,
     Document,
     Translation,
     Version,
+    language_name,
     main_language,
     offered_languages,
 )
+from mvp_compliance.personal_data import AgreementsPersonalData, PersonalDataCopy
 from tests_demo.conftest import person
 
 pytestmark = pytest.mark.django_db
@@ -241,9 +244,62 @@ def test_every_account_the_seed_makes_is_in_the_guide():
         *seed_demo.ACCOUNTS,
         *seed_demo.ACCEPTORS,
         *seed_demo.ASKED,
+        *seed_demo.ACCEPTED_IN_GERMAN,
         seed_demo.LEAVING,
         seed_demo.LEAVING_NAMELESS,
         seed_demo.UNDELETED,
     }
 
     assert sorted(email for email in emails if email not in guide) == []
+
+
+def test_every_acceptance_given_on_a_translated_page_produces_what_was_shown(
+    signed_in,
+):
+    given = list(
+        Acceptance.objects.exclude(language="").select_related("version", "user")
+    )
+    staff = signed_in("disclosure.user")
+    url = reverse("admin:mvp_compliance_disclosure_changelist")
+
+    assert given
+    for acceptance in given:
+        live_then = (
+            Translation.objects.frozen()
+            .filter(
+                version=acceptance.version,
+                language=acceptance.language,
+                published_at__lte=acceptance.accepted_at,
+            )
+            .order_by("-published_at")
+            .first()
+        )
+        current = Translation.objects.live().get(
+            version=acceptance.version, language=acceptance.language
+        )
+        user = acceptance.user
+        kind = AgreementsPersonalData()
+        copy = PersonalDataCopy(
+            user,
+            PersonalDataCopy.collect(user, [kind]),
+            timezone.now(),
+            "The demo",
+            "light",
+        )
+        pages = {
+            "the staff page": staff.get(
+                url, {"subject": user.username}
+            ).content.decode(),
+            "the person's copy": copy.get_page(),
+        }
+
+        assert live_then is not None
+        assert live_then != current
+        for name, page in pages.items():
+            assert language_name(acceptance.language) in page, name
+            assert live_then.html in page, name
+            assert current.html not in page, name
+            assert acceptance.translation_notice in page, name
+        assert {
+            record["language"] for record in copy.get_data()["sections"][0]["records"]
+        } >= {acceptance.language}

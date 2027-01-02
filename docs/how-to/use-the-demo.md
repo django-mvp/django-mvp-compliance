@@ -33,7 +33,7 @@ The password for every account is `password`.
 | `regular.user@example.com` | Not staff. Cannot reach the admin at all. Has agreed to nothing. |
 | `veteran.user@example.com` | On the site since it opened: 49 acceptances, forty of them of one document. |
 | `acceptor.user@example.com` | Agreed to the privacy policy twice and the terms once. All of it is in force. |
-| `newcomer.user@example.com` | Agreed to one version of one document. |
+| `newcomer.user@example.com` | Agreed to the terms of use, and to the privacy policy on a page shown in German. |
 | `returning.user@example.com` | Agreed to the privacy policy before it was reworded, and not since. |
 | `longstanding.user@example.com` | A long history across four documents, and one more that has since become a notice. |
 | `monitoring.user@example.com` | Has agreed to nothing and is never stopped, because the demo's settings name it. Agreeing to a document records one like anybody else. |
@@ -89,6 +89,14 @@ open `/legal/agree/`. The privacy policy's row shows the German summary of what 
 above the list says the documents are shown in translation and that the original governs, and each
 row has a "Read the original" link. Agreeing records German and the words of the notice with the
 acceptance. In English or French the page shows the original summary, with no notice.
+
+To see what a person was shown when they agreed on a translated page, sign in as
+`disclosure.user@example.com`, open **Everything held about a person** in the admin and ask
+about `newcomer.user`. Its privacy policy acceptance reads German, with the German summary and
+wording that were live on the day it was given, folded away, and the notice it was shown. The
+wording is the one before the German translation was corrected on 14 July 2026, not the
+corrected one. The same acceptance appears in that person's own copy of their data: sign in as
+`newcomer.user@example.com`, open **Your data** and download the copy.
 
 ## Being asked to agree
 

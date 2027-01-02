@@ -21,7 +21,8 @@ from django.test import override_settings
 from demo.models import Upload
 from demo.personal_data import Uploads
 from mvp_compliance.deletion import delete_account
-from mvp_compliance.models import Acceptance, Document, Translation, Version
+from mvp_compliance.models import Acceptance, Document, Shown, Translation, Version
+from mvp_compliance.reading import ReaderLanguage, TranslationNotice
 
 PASSWORD = "password"
 
@@ -142,6 +143,15 @@ ACCEPTORS = {
         ("Terms of use", "2025.1", (2025, 3, 11)),
         ("House rules", "2025.1", (2025, 9, 3)),
     ],
+}
+
+#: Acceptances given on a page shown in German, recorded once the German wording
+#: is live. Each line is a document, the number of the version accepted and the
+#: day. The privacy policy's German wording went live on 20 June 2026 and was
+#: corrected on 14 July, so an acceptance between the two was given on the
+#: wording before the correction.
+ACCEPTED_IN_GERMAN = {
+    "newcomer.user@example.com": [("Privacy policy", "2026.1", (2026, 7, 1))],
 }
 
 #: The people the page that asks is looked at with, beside the ones above.
@@ -677,6 +687,7 @@ class Command(BaseCommand):
 
         self.make_translations()
         self.make_acceptances()
+        self.make_german_acceptances()
         self.make_asked()
         self.make_uploads()
         self.make_leaving()
@@ -817,6 +828,24 @@ class Command(BaseCommand):
         self.stdout.write(
             f"  {DEPARTED}: account removed, records kept — ask for subject {subject}"
         )
+
+    def make_german_acceptances(self):
+        """Record the acceptances given on a page shown in German.
+
+        Each keeps the language and the words of the notice the agreement page
+        draws in German. Recorded on every run, which is safe: accepting the
+        same version twice leaves one record.
+        """
+        notice = TranslationNotice.for_agreement(ReaderLanguage("de")).text
+        for email, accepted in ACCEPTED_IN_GERMAN.items():
+            person = get_user_model().objects.get(email=email)
+            for name, number, day in accepted:
+                version = Version.objects.get(document__name=name, number=number)
+                with on(*day):
+                    Acceptance.objects.record(
+                        person, version, shown=Shown(notice, "de")
+                    )
+            self.stdout.write(f"  {email}: {len(accepted)} given in German")
 
     def make_asked(self):
         """Leave each account in ``ASKED`` with the documents it is asked about."""
