@@ -322,7 +322,13 @@ class DocumentQuerySet(models.QuerySet):
 
 
 class DocumentManager(models.Manager["Document"]):
-    """Forwards ``DocumentQuerySet``'s methods, the same shape as ``VersionManager``."""
+    """Forwards ``DocumentQuerySet``'s methods, the same shape as ``VersionManager``.
+
+    A historical model in a migration gets the same slug rules
+    (docs/adr/0004-migrations-are-the-one-route-immutability-cannot-close.md).
+    """
+
+    use_in_migrations = True
 
     def get_queryset(self) -> DocumentQuerySet:
         """Return a ``DocumentQuerySet``."""
