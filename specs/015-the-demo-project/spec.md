@@ -138,7 +138,7 @@ It can be run again: an account is created or updated; a document that already h
 
 ### The email
 
-`demo.apps.DemoConfig.ready()` connects `demo.receivers.tell_the_users` to `version_published`. It sends `render_new_version_email()`'s subject, text and HTML (FS-006) in one message, `bcc` to `recipients_for(version)`, every account with an email address that agreed to an earlier version of the document, and sends nothing when there is nobody. `EMAIL_BACKEND` is Django's console backend unless the environment names another, with `EMAIL_HOST` and `EMAIL_PORT` read from the environment too, and `DEFAULT_FROM_EMAIL` is `legal@example.com`.
+`demo.apps.DemoConfig.ready()` connects `demo.receivers.tell_the_users` to `version_published`. It sends `VersionEmails.new_version()`'s subject, text and HTML (FS-006) in one message, `bcc` to `recipients_for(version)`, every account with an email address that agreed to an earlier version of the document, and sends nothing when there is nobody. `EMAIL_BACKEND` is Django's console backend unless the environment names another, with `EMAIL_HOST` and `EMAIL_PORT` read from the environment too, and `DEFAULT_FROM_EMAIL` is `legal@example.com`.
 
 ### Never translated
 

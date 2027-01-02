@@ -13,6 +13,7 @@ from django.conf import settings
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.views import RedirectURLMixin
 from django.db import DatabaseError, models, transaction
 from django.http import (
     FileResponse,
@@ -23,15 +24,12 @@ from django.http import (
 from django.http.response import HttpResponseBase
 from django.shortcuts import resolve_url
 from django.urls import NoReverseMatch, reverse
-from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.utils.formats import date_format
-from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
-from mvp.config import MVP_CONFIG
 from mvp.views.detail import MVPDetailView
 from mvp.views.extra import MVPTemplateView
 
@@ -489,7 +487,7 @@ class AgreedDocumentsView(AccountAreaMixin, MVPTemplateView):
 
 
 @method_decorator(csrf_protect, name="dispatch")
-class AgreementView(LoginRequiredMixin, MVPTemplateView):
+class AgreementView(LoginRequiredMixin, RedirectURLMixin, MVPTemplateView):
     """The page that asks a signed-in person to agree to what is outstanding.
 
     Lists every document outstanding for them, each with a link to its version
@@ -769,18 +767,13 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
 
         Returns:
             The ``next`` value of the submission or the query string when it
-            stays on this site and is not this page, otherwise the address
-            named by ``MVP_COMPLIANCE_AGREEMENT_REDIRECT_URL``, ``/`` when the
-            project sets none.
+            stays on this site, or on a host in ``success_url_allowed_hosts``,
+            and is not this page. Otherwise the address named by
+            ``MVP_COMPLIANCE_AGREEMENT_REDIRECT_URL``, ``/`` when the project
+            sets none.
         """
-        destination: str = self.request.POST.get(
-            self.redirect_field_name, self.request.GET.get(self.redirect_field_name, "")
-        )
-        if url_has_allowed_host_and_scheme(
-            destination,
-            allowed_hosts={self.request.get_host()},
-            require_https=self.request.is_secure(),
-        ) and not self.is_own_address(destination):
+        destination = self.get_redirect_url()
+        if destination and not self.is_own_address(destination):
             return destination
         return resolve_url(agreement_redirect_url())
 
@@ -1007,28 +1000,21 @@ class PersonalDataView(AccountAreaMixin, MVPTemplateView):
         Nothing is stored: the copy is built in a temporary file that the
         response closes once it has been sent.
         """
-        made_at = timezone.now()
         file = tempfile.SpooledTemporaryFile(max_size=self.spool_bytes)  # noqa: SIM115
         try:
-            copy = PersonalDataCopy(
-                request.user,
-                PersonalDataCopy.collect(request.user, self.get_kinds()),
-                made_at,
-                MVP_CONFIG["layout"]["sidebar"].get("title") or request.get_host(),
-                MVP_CONFIG["theme"]["default"],
+            copy, file_name = PersonalDataCopy.make(
+                request.user, self.get_kinds(), file, request.get_host()
             )
-            copy.write(file)
         except PersonalDataError as error:
             return self.copy_failed(file, error.kind)
         except Exception:
             # Whatever else fails, the person gets the same alert and no half-made file.
             return self.copy_failed(file, "the copy")
         file.seek(0)
-        made_on = site_local_time(made_at).date()
         response = FileResponse(
             file,
             as_attachment=True,
-            filename=f"copy-of-your-data-{made_on:%Y-%m-%d}.zip",
+            filename=file_name,
             content_type="application/zip",
         )
         # A receiver that fails is the project's own fault and never costs the

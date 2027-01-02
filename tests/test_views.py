@@ -37,9 +37,9 @@ from mvp_compliance.models import (
     Disclosure,
     Document,
     RecordError,
+    SiteLanguages,
     TranslationShown,
     Version,
-    main_language,
 )
 from mvp_compliance.personal_data import PersonalData
 from mvp_compliance.reading import ReaderLanguage, TranslationNotice
@@ -3708,7 +3708,7 @@ class TestOutstandingRow:
 
         drawn = self.draw(changes=[change])
 
-        assert wrapped_in(drawn, main_language(), "Own summary")
+        assert wrapped_in(drawn, SiteLanguages.main(), "Own summary")
 
     def test_the_link_to_the_original_is_drawn_only_when_an_address_is_given(self):
         assert "/original/" not in self.draw()
@@ -3750,6 +3750,17 @@ class TestAgreementDestination:
             field for field in controls(response).inputs if field.get("name") == "next"
         ]
         return field["value"]
+
+    def test_a_host_the_project_allows_is_a_destination(self, rf, user):
+        class WithPartner(AgreementView):
+            success_url_allowed_hosts = {"partner.example"}
+
+        request = rf.get("/agree/", {"next": "https://partner.example/checkout/"})
+        request.user = user
+        view = WithPartner()
+        view.setup(request)
+
+        assert view.get_destination() == "https://partner.example/checkout/"
 
     def test_agreeing_to_everything_goes_on_to_a_destination_on_the_site(
         self, signed_in

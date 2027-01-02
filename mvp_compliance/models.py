@@ -68,53 +68,63 @@ PENDING_FROZEN_FIELDS = (
 )
 
 
-def main_language() -> str:
-    """Return the code of the language a version's own wording is in.
+class SiteLanguages:
+    """The site's languages: the one a version is written in and those it is offered in.
 
-    Returns:
-        ``LANGUAGE_CODE`` resolved against the site's ``LANGUAGES``, so ``en-us``
-        stands for ``en``. ``LANGUAGE_CODE`` as written when none matches.
+    Each is read from the settings when called, never when imported, so a change
+    to ``LANGUAGE_CODE`` or ``LANGUAGES`` takes effect on the next call.
     """
-    try:
-        return get_supported_language_variant(settings.LANGUAGE_CODE)
-    except LookupError:
-        return settings.LANGUAGE_CODE
 
+    @staticmethod
+    def main() -> str:
+        """Return the code of the language a version's own wording is in.
 
-def language_name(code: str) -> str:
-    """Name a language for a person.
+        Returns:
+            ``LANGUAGE_CODE`` resolved against the site's ``LANGUAGES``, so
+            ``en-us`` stands for ``en``. ``LANGUAGE_CODE`` as written when none
+            matches.
+        """
+        try:
+            return get_supported_language_variant(settings.LANGUAGE_CODE)
+        except LookupError:
+            return settings.LANGUAGE_CODE
 
-    Args:
-        code: A language code.
+    @staticmethod
+    def name(code: str) -> str:
+        """Name a language for a person.
 
-    Returns:
-        The label the site gave it in ``LANGUAGES``, else Django's name for it,
-        else the code itself.
-    """
-    sites_own = dict(settings.LANGUAGES)
-    if code in sites_own:
-        return str(sites_own[code])
-    try:
-        return str(get_language_info(code)["name"])
-    except KeyError:
-        return code
+        Args:
+            code: A language code.
 
+        Returns:
+            The label the site gave it in ``LANGUAGES``, else Django's name for
+            it, else the code itself.
+        """
+        sites_own = dict(settings.LANGUAGES)
+        if code in sites_own:
+            return str(sites_own[code])
+        try:
+            return str(get_language_info(code)["name"])
+        except KeyError:
+            return code
 
-def offered_languages() -> list[tuple[str, str]]:
-    """Return the languages a version can be translated into.
+    @classmethod
+    def offered(cls) -> list[tuple[str, str]]:
+        """Return the languages a version can be translated into.
 
-    Read when called, never when imported. Django's default ``LANGUAGES`` lists
-    every language it ships, so none is offered until the site sets its own.
+        Django's default ``LANGUAGES`` lists every language it ships, so none is
+        offered until the site sets its own.
 
-    Returns:
-        A ``(code, name)`` pair for each language in the site's ``LANGUAGES``
-        except the main language. Empty while ``LANGUAGES`` is not overridden.
-    """
-    # The type stubs leave out ``LazySettings.is_overridden``.
-    if not cast(Any, settings).is_overridden("LANGUAGES"):
-        return []
-    main = main_language()
-    return [(code, str(name)) for code, name in settings.LANGUAGES if code != main]
+        Returns:
+            A ``(code, name)`` pair for each language in the site's
+            ``LANGUAGES`` except the main language. Empty while ``LANGUAGES`` is
+            not overridden.
+        """
+        # The type stubs leave out ``LazySettings.is_overridden``.
+        if not cast(Any, settings).is_overridden("LANGUAGES"):
+            return []
+        main = cls.main()
+        return [(code, str(name)) for code, name in settings.LANGUAGES if code != main]
 
 
 def same_wording(one: str, other: str) -> bool:
@@ -836,7 +846,7 @@ class VersionQuerySet(HeldRowsQuerySet):
             ``language``, or in some offered language. Empty when ``None`` is
             given and the site offers none.
         """
-        languages = [language] if language else [c for c, _n in offered_languages()]
+        languages = [language] if language else [c for c, _n in SiteLanguages.offered()]
         lacks = [
             ~models.Exists(
                 Translation.objects.filter(
@@ -1850,12 +1860,12 @@ class Translation(FrozenRow):
     @property
     def language_name(self) -> str:
         """Name this translation's language for a person."""
-        return language_name(self.language)
+        return SiteLanguages.name(self.language)
 
     @property
     def is_offered(self) -> bool:
         """Whether the site still offers this translation's language."""
-        return self.language in {code for code, _name in offered_languages()}
+        return self.language in {code for code, _name in SiteLanguages.offered()}
 
     @property
     def is_frozen(self) -> bool:
@@ -2036,11 +2046,11 @@ class Translation(FrozenRow):
                     "A draft version cannot be translated. Lock it for translation first."
                 )
             )
-        if self.language == main_language():
+        if self.language == SiteLanguages.main():
             raise TranslationError(
                 _("The version's own wording is in the main language.")
             )
-        if self.language not in {code for code, _name in offered_languages()}:
+        if self.language not in {code for code, _name in SiteLanguages.offered()}:
             raise TranslationError(_("The site does not offer this language."))
 
     def delete(self, *args, **kwargs):
@@ -2547,8 +2557,8 @@ class Acceptance(models.Model):
         ]
 
     def __str__(self) -> str:
-        """Return who accepted which version."""
-        return f"{self.subject} accepted {self.version}"
+        """Return who accepted which version, by its key, reading nothing more."""
+        return f"{self.subject} accepted version id {self.version_id}"
 
     @staticmethod
     def subject_of(user: "AbstractBaseUser") -> str:

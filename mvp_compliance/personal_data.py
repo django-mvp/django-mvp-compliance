@@ -10,7 +10,7 @@ import logging
 import os
 import shutil
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import date, datetime
@@ -24,11 +24,13 @@ from django.core.signals import setting_changed
 from django.db import models
 from django.db.models.fields.files import FieldFile
 from django.template.loader import render_to_string
+from django.utils import timezone
 from django.utils.formats import date_format
 from django.utils.functional import Promise
 from django.utils.module_loading import import_string
 from django.utils.text import get_valid_filename
 from django.utils.translation import gettext_lazy as _
+from mvp.config import MVP_CONFIG
 
 from mvp_compliance import records
 from mvp_compliance.conf import personal_data_paths, site_local_time
@@ -134,7 +136,7 @@ class PersonalData:
     heading: str | Promise = ""
     description: str | Promise = ""
     model: type[models.Model] | None = None
-    fields: list[str] = []
+    fields: Sequence[str] = ()
     single: bool = False
     template_name: str | None = None
     erasure: str | None = None
@@ -545,6 +547,43 @@ class PersonalDataCopy:
         self.made_at = made_at
         self.site_name = site_name
         self.theme = theme
+
+    @classmethod
+    def make(
+        cls,
+        user: AbstractBaseUser,
+        kinds: list[PersonalData],
+        file: IO[bytes],
+        site_name: str,
+    ) -> tuple["PersonalDataCopy", str]:
+        """Make ``user``'s copy now and write it to ``file``. Needs no request.
+
+        The readable page calls the site by the title of django-mvp's sidebar,
+        and by ``site_name`` when the project gives none. It is drawn in
+        django-mvp's default theme.
+
+        Args:
+            user: The person the copy is for.
+            kinds: The kinds the copy holds, in the order they appear.
+            file: A seekable binary file to write the archive to.
+            site_name: What the readable page calls the site when django-mvp
+                names no title.
+
+        Returns:
+            The copy and the file name to hand it over as, which carries the
+            day it was made on the site's clock.
+        """
+        made_at = timezone.now()
+        copy = cls(
+            user,
+            cls.collect(user, kinds),
+            made_at,
+            MVP_CONFIG["layout"]["sidebar"].get("title") or site_name,
+            MVP_CONFIG["theme"]["default"],
+        )
+        copy.write(file)
+        made_on = site_local_time(made_at).date()
+        return copy, f"copy-of-your-data-{made_on:%Y-%m-%d}.zip"
 
     @staticmethod
     def collect(

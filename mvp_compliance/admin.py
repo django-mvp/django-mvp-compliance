@@ -21,12 +21,10 @@ from mvp_compliance.forms import DisclosureForm, TranslationForm, VersionForm
 from mvp_compliance.models import (
     Disclosure,
     Document,
+    SiteLanguages,
     Translation,
     TranslationQuerySet,
     Version,
-    language_name,
-    main_language,
-    offered_languages,
 )
 from mvp_compliance.records import produce, resolve_subject
 from mvp_compliance.rendering import render_markdown
@@ -42,7 +40,7 @@ def kept_language_note(code: str) -> str:
         That the language became the site's main one, or that the site no
         longer offers it.
     """
-    if code == main_language():
+    if code == SiteLanguages.main():
         return str(_("This is now the site's main language."))
     return str(_("The site no longer offers this language."))
 
@@ -67,7 +65,7 @@ class MissingTranslationFilter(admin.SimpleListFilter):
         Returns:
             The choices, empty (hiding the filter) when no language is offered.
         """
-        languages = offered_languages()
+        languages = SiteLanguages.offered()
         if not languages:
             return []
         return [("any", _("Any language")), *languages]
@@ -85,7 +83,7 @@ class MissingTranslationFilter(admin.SimpleListFilter):
         choice = self.value()
         if choice == "any":
             return queryset.missing_translation()
-        if choice in dict(offered_languages()):
+        if choice in dict(SiteLanguages.offered()):
             return queryset.missing_translation(choice)
         return queryset
 
@@ -515,7 +513,7 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
         shown = (
             obj is not None
             and not obj.is_draft
-            and (offered_languages() or obj.translations.exists())
+            and (SiteLanguages.offered() or obj.translations.exists())
         )
         if not shown and "translation_list" in fields:
             fields.remove("translation_list")
@@ -556,14 +554,14 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
                 or held.status != Translation.Status.CURRENT
             ):
                 wordings[translation.language] = translation
-        offered = dict(offered_languages())
+        offered = dict(SiteLanguages.offered())
         kept = [code for code in wordings if code not in offered]
         rows = [
             self.translation_row(version, code, name, wordings.get(code), False)
             for code, name in offered.items()
         ] + [
             self.translation_row(
-                version, code, language_name(code), wordings[code], True
+                version, code, SiteLanguages.name(code), wordings[code], True
             )
             for code in kept
         ]
@@ -866,7 +864,7 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
             "replaces": replaces,
             "asks_everyone": document.enforced
             and document.kind == Document.Kind.AGREED,
-            "live_languages": [language_name(code) for code in live],
+            "live_languages": [SiteLanguages.name(code) for code in live],
         }
 
     def publish_view(self, request: HttpRequest, object_id: str) -> HttpResponse:
@@ -1096,7 +1094,7 @@ class TranslationAdmin(RowPagesMixin, admin.ModelAdmin):
             return False
         return self.version_from(
             request.GET.get("version")
-        ) is not None and request.GET.get("language") in dict(offered_languages())
+        ) is not None and request.GET.get("language") in dict(SiteLanguages.offered())
 
     def version_from(self, version_id: Any) -> Version | None:
         """Return the pending or published version a query string names.

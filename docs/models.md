@@ -598,17 +598,17 @@ LANGUAGES = [("en", "English"), ("de", "German")]
 ```
 
 ```python
-from mvp_compliance.models import language_name, main_language, offered_languages
+from mvp_compliance.models import SiteLanguages
 
-main_language()       # "en"
-offered_languages()   # [("de", "German")]
-language_name("de")   # "German"
+SiteLanguages.main()        # "en"
+SiteLanguages.offered()     # [("de", "German")]
+SiteLanguages.name("de")    # "German"
 ```
 
-`main_language()` resolves `LANGUAGE_CODE` against `LANGUAGES`, so `en-us` stands for `en`.
-`offered_languages()` returns a `(code, name)` pair for each language the site offers, read when
-called, so a change to the setting takes effect on the next request. `language_name(code)` is the
-label the site gave the language, else Django's name for it, else the code. A translation says the
+`SiteLanguages.main()` resolves `LANGUAGE_CODE` against `LANGUAGES`, so `en-us` stands for `en`.
+`SiteLanguages.offered()` returns a `(code, name)` pair for each language the site offers, read
+when called, so a change to the setting takes effect on the next request. `SiteLanguages.name(code)`
+is the label the site gave the language, else Django's name for it, else the code. A translation says the
 same through `translation.language_name`, and `translation.is_offered` says whether its language is
 still offered. A translation in a language the site stops offering is kept, shown as such in the
 admin, and cannot be put live.
@@ -920,6 +920,8 @@ from django.db import models
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 
+from mvp_compliance.conf import acceptances_survive_account_removal
+
 
 class ClosedAccount(models.Model):
     """What this project keeps so a surviving acceptance can still be found."""
@@ -935,7 +937,10 @@ class ClosedAccount(models.Model):
 
 @receiver(pre_delete, sender=settings.AUTH_USER_MODEL)
 def remember_closed_account(sender, instance, **kwargs):
-    ClosedAccount.objects.create(email=instance.email, subject=str(instance.pk))
+    if not acceptances_survive_account_removal():
+        return  # The acceptances go with the account, so there is nothing to find.
+    email = getattr(instance, instance.get_email_field_name(), "")
+    ClosedAccount.objects.create(email=email, subject=str(instance.pk))
 ```
 
 Then a lookup starts from whatever the letter contains and ends at this package:

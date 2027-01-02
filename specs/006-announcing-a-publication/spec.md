@@ -40,7 +40,7 @@ Delivered before this spec was written; described from the code in https://githu
 
 **Acceptance scenarios**
 
-1. **Given** a publication, **When** `render_publication_email(version, replaced, site_url)` is called with the values the signal carries, **Then** a subject and a plain-text body are returned and nothing is sent.
+1. **Given** a publication, **When** `VersionEmails.publication(version, replaced, site_url)` is called with the values the signal carries, **Then** a subject and a plain-text body are returned and nothing is sent.
 2. **Given** that email, **When** it is read, **Then** it names the document, the version's number, who published it, when, and which version it replaced.
 3. **Given** a document's first publication, **When** the email is rendered, **Then** it says this is the document's first version in force instead of naming a replaced one.
 4. **Given** a version with no publisher recorded, **When** the email is rendered, **Then** it says so rather than leaving a blank, and a version whose publisher's account was removed says that.
@@ -55,7 +55,7 @@ Delivered before this spec was written; described from the code in https://githu
 
 **Acceptance scenarios**
 
-1. **Given** a publication, **When** `render_new_version_email(version, replaced, request=None)` is called, **Then** a subject, a plain-text body and an HTML body are returned and nothing is sent.
+1. **Given** a publication, **When** `VersionEmails.new_version(version, replaced, request=None)` is called, **Then** a subject, a plain-text body and an HTML body are returned and nothing is sent.
 2. **Given** a version with a summary, **When** the email is rendered, **Then** both bodies carry it, with its line breaks kept.
 3. **Given** a version with no summary, **When** the email is rendered, **Then** neither body has a part about what changed.
 4. **Given** a version that replaced another, **When** the email is rendered, **Then** both bodies say which document changed and the date the new version applies from, and link, as full addresses, to the document's page and to the comparison of the replaced version with this one.
@@ -83,11 +83,11 @@ The package connects no receiver, sends no email, makes no request and acts on n
 
 ### The email for the people running the site
 
-`render_publication_email(version, replaced, site_url)` renders `mvp_compliance/email/version_published_subject.txt` and `version_published_body.txt` with `version`, `replaced` and `admin_url`, which is `site_url` joined to `admin:mvp_compliance_version_change` for the version. The package cannot know the site's address, because a signal carries no request, so the project supplies it. The body names the document, the version's number, `version.publisher_display` (the account, "Account removed" or "Unknown publisher"), the moment of publication, and the number of the version replaced or that this is the document's first version in force. The subject is collapsed to a single line. Both templates are plain text inside `{% autoescape off %}`, so the body is sent as plain text, never as HTML.
+`VersionEmails.publication(version, replaced, site_url)` renders `mvp_compliance/email/version_published_subject.txt` and `version_published_body.txt` with `version`, `replaced` and `admin_url`, which is `site_url` joined to `admin:mvp_compliance_version_change` for the version. The package cannot know the site's address, because a signal carries no request, so the project supplies it. The body names the document, the version's number, `version.publisher_display` (the account, "Account removed" or "Unknown publisher"), the moment of publication, and the number of the version replaced or that this is the document's first version in force. The subject is collapsed to a single line. Both templates are plain text inside `{% autoescape off %}`, so the body is sent as plain text, never as HTML.
 
 ### The email for the people who use the site
 
-`render_new_version_email(version, replaced, request=None)` renders `mvp_compliance/email/new_version_subject.txt`, `new_version_message.txt` and `new_version_message.html` with `version`, `replaced`, `document_path` (the document's page, `mvp_compliance:document`) and `comparison_path` (`mvp_compliance:comparison` with `from` and `to` set to the two numbers, or `None` for a document's first version). The HTML body extends `mvp/email/base.html`, django-mvp's email layout, and both bodies turn the paths into full addresses with django-mvp's `email_url` tag: from the request when one is given, otherwise from the current `Site`, which then needs `django.contrib.sites` and `SITE_ID`. The email says the document has changed, or is published, and the date the version applies from (its publication date), gives the summary under "What changed" when there is one, offers "Read it" and, when a version was replaced, a link to compare it with that version. It never names the publisher. The subject is one line, the plain-text body is not escaped, and the HTML body escapes the document's name. The project's pages under `mvp_compliance.urls` must be mounted for the links to resolve.
+`VersionEmails.new_version(version, replaced, request=None)` renders `mvp_compliance/email/new_version_subject.txt`, `new_version_message.txt` and `new_version_message.html` with `version`, `replaced`, `document_path` (the document's page, `mvp_compliance:document`) and `comparison_path` (`mvp_compliance:comparison` with `from` and `to` set to the two numbers, or `None` for a document's first version). The HTML body extends `mvp/email/base.html`, django-mvp's email layout, and both bodies turn the paths into full addresses with django-mvp's `email_url` tag: from the request when one is given, otherwise from the current `Site`, which then needs `django.contrib.sites` and `SITE_ID`. The email says the document has changed, or is published, and the date the version applies from (its publication date), gives the summary under "What changed" when there is one, offers "Read it" and, when a version was replaced, a link to compare it with that version. It never names the publisher. The subject is one line, the plain-text body is not escaped, and the HTML body escapes the document's name. The project's pages under `mvp_compliance.urls` must be mounted for the links to resolve.
 
 ### Replacing the wording
 
@@ -118,7 +118,7 @@ Full reasoning, rejected alternatives and history: [decisions.md](decisions.md).
 
 - `mvp_compliance/signals.py` (`version_published`)
 - `mvp_compliance/models.py` (`Version.publish`, which registers the send; `Version.publisher_display`)
-- `mvp_compliance/emails.py` (`render_publication_email`, `SUBJECT_TEMPLATE`, `BODY_TEMPLATE`; `render_new_version_email`, `NEW_VERSION_SUBJECT_TEMPLATE`, `NEW_VERSION_TEXT_TEMPLATE`, `NEW_VERSION_HTML_TEMPLATE`)
+- `mvp_compliance/emails.py` (`VersionEmails.publication`, `SUBJECT_TEMPLATE`, `BODY_TEMPLATE`; `VersionEmails.new_version`, `NEW_VERSION_SUBJECT_TEMPLATE`, `NEW_VERSION_TEXT_TEMPLATE`, `NEW_VERSION_HTML_TEMPLATE`)
 - `mvp_compliance/admin.py` (`VersionAdmin.publish_view`)
 - Templates: `mvp_compliance/email/version_published_subject.txt`, `version_published_body.txt`, `new_version_subject.txt`, `new_version_message.txt`, `new_version_message.html`; django-mvp's `mvp/email/base.html` and `mvp_email` tag library (`email_url`)
 - URL names linked: `admin:mvp_compliance_version_change`, `mvp_compliance:document`, `mvp_compliance:comparison`

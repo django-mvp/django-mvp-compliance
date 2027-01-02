@@ -120,20 +120,20 @@ the test connected when it finishes.
 ## A ready-made email
 
 Most projects that listen for `version_published` send the same email to the people who run
-the site. `render_publication_email` writes its subject and body from the signal's values and
+the site. `VersionEmails.publication` writes its subject and body from the signal's values and
 returns them. It sends nothing, chooses no recipient and makes no request.
 
 ```python
 from django.core.mail import send_mail
 from django.dispatch import receiver
 
-from mvp_compliance.emails import render_publication_email
+from mvp_compliance.emails import VersionEmails
 from mvp_compliance.signals import version_published
 
 
 @receiver(version_published)
 def tell_the_site_owners(sender, version, replaced, **kwargs):
-    subject, body = render_publication_email(version, replaced, site_url="https://example.com")
+    subject, body = VersionEmails.publication(version, replaced, site_url="https://example.com")
     send_mail(subject, body, None, ["owners@example.com"])
 ```
 
@@ -164,7 +164,7 @@ package's own strings are in English; the language is the one active when the fu
 ## An email to the people who use the site
 
 When a document the site's users agreed to changes, they often want to read the new wording
-before they carry on. `render_new_version_email` writes that email: a subject, a plain-text body
+before they carry on. `VersionEmails.new_version` writes that email: a subject, a plain-text body
 and an HTML body. It sends nothing and chooses no recipient. Who hears about which document is
 your decision.
 
@@ -172,13 +172,13 @@ your decision.
 from django.core.mail import EmailMultiAlternatives
 from django.dispatch import receiver
 
-from mvp_compliance.emails import render_new_version_email
+from mvp_compliance.emails import VersionEmails
 from mvp_compliance.signals import version_published
 
 
 @receiver(version_published)
 def tell_the_users(sender, version, replaced, **kwargs):
-    subject, text, html = render_new_version_email(version, replaced)
+    subject, text, html = VersionEmails.new_version(version, replaced)
     message = EmailMultiAlternatives(subject, text, None, bcc=recipients_for(version))
     message.attach_alternative(html, "text/html")
     message.send()
@@ -206,7 +206,7 @@ name, logo and colours, and its links are full addresses. Both bodies take the a
 that layout does, described in
 [django-mvp's email documentation](https://github.com/django-mvp/django-mvp/blob/main/docs/developer/email.md#give-a-link-an-absolute-address):
 
-- **With a request**, passed as `render_new_version_email(version, replaced, request=request)`,
+- **With a request**, passed as `VersionEmails.new_version(version, replaced, request=request)`,
   the links use that request's scheme and host.
 - **Without one**, as in a signal receiver, they use the domain of the current `Site`. Install
   `django.contrib.sites`, set `SITE_ID` and give that `Site` your domain, or rendering raises

@@ -10,7 +10,7 @@ from django.test import RequestFactory, override_settings
 from django.urls import include, path
 from django.utils import translation
 
-from mvp_compliance.emails import render_new_version_email, render_publication_email
+from mvp_compliance.emails import VersionEmails
 from tests.factories import DocumentFactory, UserFactory, VersionFactory
 from tests.test_admin import PACKAGE_DIR, catalog_entries
 
@@ -63,7 +63,7 @@ class TestRenderPublicationEmail:
     def test_returns_a_subject_and_a_body_and_sends_nothing(self) -> None:
         replaced, version = publish_two(publisher=UserFactory())
 
-        result = render_publication_email(version, replaced, SITE_URL)
+        result = VersionEmails.publication(version, replaced, SITE_URL)
 
         subject, body = result
         assert isinstance(subject, str)
@@ -74,7 +74,7 @@ class TestRenderPublicationEmail:
         publisher = UserFactory(username="ada")
         replaced, version = publish_two(publisher=publisher)
 
-        subject, body = render_publication_email(version, replaced, SITE_URL)
+        subject, body = VersionEmails.publication(version, replaced, SITE_URL)
 
         assert "Terms of service" in subject
         assert "Terms of service" in body
@@ -86,8 +86,8 @@ class TestRenderPublicationEmail:
     def test_a_first_publication_names_no_replaced_version(self) -> None:
         replaced, version = publish_two()
 
-        _subject, first_body = render_publication_email(version, None, SITE_URL)
-        _subject, second_body = render_publication_email(version, replaced, SITE_URL)
+        _subject, first_body = VersionEmails.publication(version, None, SITE_URL)
+        _subject, second_body = VersionEmails.publication(version, replaced, SITE_URL)
 
         assert replaced.number not in first_body
         assert replaced.number in second_body
@@ -95,7 +95,7 @@ class TestRenderPublicationEmail:
     def test_a_version_with_no_publisher_says_none_was_recorded(self) -> None:
         replaced, version = publish_two(publisher=None)
 
-        _subject, body = render_publication_email(version, replaced, SITE_URL)
+        _subject, body = VersionEmails.publication(version, replaced, SITE_URL)
 
         assert version.publisher_display in body
 
@@ -104,7 +104,7 @@ class TestRenderPublicationEmail:
     ) -> None:
         replaced, version = publish_two()
 
-        _subject, body = render_publication_email(
+        _subject, body = VersionEmails.publication(
             version, replaced, "https://example.com/"
         )
 
@@ -119,7 +119,7 @@ class TestRenderPublicationEmail:
         name = 'Terms\r\nBcc: x@example.com <b>&"of" use</b>'
         replaced, version = publish_two(name=name)
 
-        subject, body = render_publication_email(version, replaced, SITE_URL)
+        subject, body = VersionEmails.publication(version, replaced, SITE_URL)
 
         assert "\n" not in subject
         assert "\r" not in subject
@@ -143,7 +143,7 @@ class TestRenderPublicationEmail:
         replaced, version = publish_two()
 
         with override_settings(TEMPLATES=templates):
-            subject, body = render_publication_email(version, replaced, SITE_URL)
+            subject, body = VersionEmails.publication(version, replaced, SITE_URL)
 
         assert subject == "Ours: Terms of service"
         assert body.startswith("Ours: Unknown publisher at https://example.com/")
@@ -151,11 +151,11 @@ class TestRenderPublicationEmail:
     def test_the_subject_and_body_render_in_the_active_language(self) -> None:
         replaced, version = publish_two(publisher=UserFactory(username="ada"))
 
-        english_subject, english_body = render_publication_email(
+        english_subject, english_body = VersionEmails.publication(
             version, replaced, SITE_URL
         )
         with translation.override("de"):
-            subject, body = render_publication_email(version, replaced, SITE_URL)
+            subject, body = VersionEmails.publication(version, replaced, SITE_URL)
 
         assert subject != english_subject
         assert body != english_body
@@ -177,7 +177,7 @@ class TestRenderNewVersionEmail:
     ) -> None:
         replaced, version = publish_two()
 
-        subject, text, html = render_new_version_email(
+        subject, text, html = VersionEmails.new_version(
             version, replaced, request=site_request()
         )
 
@@ -196,7 +196,7 @@ class TestRenderNewVersionEmail:
         )
         version.publish()
 
-        _subject, text, html = render_new_version_email(
+        _subject, text, html = VersionEmails.new_version(
             version, document.versions.get(number__lt=version.number), site_request()
         )
 
@@ -208,7 +208,7 @@ class TestRenderNewVersionEmail:
     ) -> None:
         replaced, version = publish_two()
 
-        _subject, text, html = render_new_version_email(
+        _subject, text, html = VersionEmails.new_version(
             version, replaced, site_request()
         )
 
@@ -224,7 +224,7 @@ class TestRenderNewVersionEmail:
             f"{document_url}compare/?from={replaced.number}&to={version.number}"
         )
 
-        _subject, text, html = render_new_version_email(
+        _subject, text, html = VersionEmails.new_version(
             version, replaced, site_request()
         )
 
@@ -239,7 +239,7 @@ class TestRenderNewVersionEmail:
         version = VersionFactory(document=DocumentFactory(slug="terms"))
         version.publish()
 
-        _subject, text, html = render_new_version_email(version, None, site_request())
+        _subject, text, html = VersionEmails.new_version(version, None, site_request())
 
         assert "http://testserver/legal/terms/" in text
         assert 'href="http://testserver/legal/terms/"' in html
@@ -248,7 +248,7 @@ class TestRenderNewVersionEmail:
     def test_the_html_body_is_drawn_in_the_django_mvp_email_layout(self) -> None:
         replaced, version = publish_two()
 
-        _subject, _text, html = render_new_version_email(
+        _subject, _text, html = VersionEmails.new_version(
             version, replaced, site_request()
         )
 
@@ -258,7 +258,7 @@ class TestRenderNewVersionEmail:
     def test_the_email_names_nobody_who_published_the_version(self) -> None:
         replaced, version = publish_two(publisher=UserFactory(username="ada"))
 
-        subject, text, html = render_new_version_email(
+        subject, text, html = VersionEmails.new_version(
             version, replaced, site_request()
         )
 
@@ -270,7 +270,7 @@ class TestRenderNewVersionEmail:
         name = 'Terms\r\nBcc: x@example.com <b>&"of" use</b>'
         replaced, version = publish_two(name=name)
 
-        subject, text, html = render_new_version_email(
+        subject, text, html = VersionEmails.new_version(
             version, replaced, site_request()
         )
 
@@ -296,7 +296,7 @@ class TestRenderNewVersionEmail:
         replaced, version = publish_two()
 
         with override_settings(TEMPLATES=templates):
-            subject, text, html = render_new_version_email(
+            subject, text, html = VersionEmails.new_version(
                 version, replaced, site_request()
             )
 
@@ -311,9 +311,9 @@ class TestRenderNewVersionEmail:
     def test_the_email_renders_in_the_active_language(self) -> None:
         replaced, version = publish_two()
 
-        english = render_new_version_email(version, replaced, site_request())
+        english = VersionEmails.new_version(version, replaced, site_request())
         with translation.override("de"):
-            german = render_new_version_email(version, replaced, site_request())
+            german = VersionEmails.new_version(version, replaced, site_request())
 
         for english_part, german_part in zip(english, german, strict=True):
             assert german_part != english_part
@@ -346,7 +346,7 @@ class TestEmailsWithoutARequestOrAPublisher:
         site = SimpleNamespace(domain="legal.example", name="Example", pk=1)
 
         with patch.object(EmailSite, "current", return_value=site):
-            html = render_new_version_email(version, replaced)[2]
+            html = VersionEmails.new_version(version, replaced)[2]
 
         links = re.findall(r'href="(https?://[^"]+)"', html)
         assert any(link.startswith("https://legal.example/") for link in links)
@@ -357,11 +357,11 @@ class TestEmailsWithoutARequestOrAPublisher:
     ) -> None:
         publisher = UserFactory(username="ada")
         replaced, version = publish_two(publisher=publisher)
-        with_account = render_publication_email(version, replaced, SITE_URL)[1]
+        with_account = VersionEmails.publication(version, replaced, SITE_URL)[1]
 
         publisher.delete()
         version.refresh_from_db()
-        removed = render_publication_email(version, replaced, SITE_URL)[1]
+        removed = VersionEmails.publication(version, replaced, SITE_URL)[1]
 
         assert "ada" in with_account
         assert "ada" not in removed

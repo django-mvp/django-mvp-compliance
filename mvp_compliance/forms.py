@@ -6,7 +6,7 @@ from django import forms
 from django.utils.translation import gettext as translate
 from django.utils.translation import gettext_lazy as _
 
-from mvp_compliance.models import Translation, Version, offered_languages
+from mvp_compliance.models import SiteLanguages, Translation, Version
 from mvp_compliance.widgets import MarkdownEditorWidget
 
 
@@ -66,7 +66,7 @@ class TranslationForm(forms.ModelForm):
         else:
             cast(
                 forms.ChoiceField, self.fields["language"]
-            ).choices = offered_languages()
+            ).choices = SiteLanguages.offered()
             cast(
                 forms.ModelChoiceField, self.fields["version"]
             ).queryset = Version.objects.exclude(status=Version.Status.DRAFT)

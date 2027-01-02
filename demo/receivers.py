@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.core.mail import EmailMultiAlternatives
 from django.dispatch import receiver
 
-from mvp_compliance.emails import render_new_version_email
+from mvp_compliance.emails import VersionEmails
 from mvp_compliance.models import Version
 from mvp_compliance.signals import version_published
 
@@ -30,7 +30,7 @@ def tell_the_users(sender, version, replaced, **kwargs):
     recipients = recipients_for(version)
     if not recipients:
         return
-    subject, text, html = render_new_version_email(version, replaced)
+    subject, text, html = VersionEmails.new_version(version, replaced)
     message = EmailMultiAlternatives(subject, text, None, bcc=recipients)
     message.attach_alternative(html, "text/html")
     message.send()

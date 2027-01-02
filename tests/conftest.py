@@ -19,6 +19,7 @@ from tests.factories import (
     UserFactory,
     VersionFactory,
 )
+from tests.kinds import Erases
 
 #: The routes that follow the personal-data setting, the package's first.
 URLCONF_MODULES = (
@@ -130,6 +131,12 @@ def acceptance(db):
 @pytest.fixture
 def document(db):
     return DocumentFactory()
+
+
+@pytest.fixture(autouse=True)
+def forget_erasures():
+    """Start each test with no erasure recorded by the test kind that records them."""
+    Erases.erased.clear()
 
 
 @pytest.fixture(autouse=True)

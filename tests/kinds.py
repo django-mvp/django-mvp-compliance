@@ -129,7 +129,7 @@ class WithAccount(Notes):
 class Erases(Notes):
     """A kind that does its own erasing and records that it did."""
 
-    erased: list = []
+    erased: list = []  # emptied before each test in conftest.py
 
     def erase(self, user):
         self.erased.append(user.pk)

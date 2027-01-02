@@ -8,11 +8,9 @@ from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 
 from mvp_compliance.models import (
+    SiteLanguages,
     Translation,
     Version,
-    language_name,
-    main_language,
-    offered_languages,
 )
 
 
@@ -33,7 +31,7 @@ class ReaderLanguage:
         Returns:
             The active language, or the main language while translation is off.
         """
-        return cls(get_language() or main_language())
+        return cls(get_language() or SiteLanguages.main())
 
     @classmethod
     def submitted(cls, code: str) -> "ReaderLanguage | None":
@@ -48,9 +46,9 @@ class ReaderLanguage:
             the language for a code the site offers, and ``None`` for any other
             code.
         """
-        if not code or code == main_language():
-            return cls(main_language())
-        if code in dict(offered_languages()):
+        if not code or code == SiteLanguages.main():
+            return cls(SiteLanguages.main())
+        if code in dict(SiteLanguages.offered()):
             return cls(code)
         return None
 
@@ -67,7 +65,7 @@ class ReaderLanguage:
             The codes, empty while the site offers no language besides the
             main language.
         """
-        offered = dict(offered_languages())
+        offered = dict(SiteLanguages.offered())
         general = self.code.split("-")[0]
         return tuple(dict.fromkeys(c for c in (self.code, general) if c in offered))
 
@@ -150,7 +148,7 @@ class TranslationNotice:
             governs.
         """
         with translation.override(reader.code):
-            language = language_name(main_language())
+            language = SiteLanguages.name(SiteLanguages.main())
             text = str(
                 _(
                     "This text is a translation. The original, written in "
@@ -174,7 +172,7 @@ class TranslationNotice:
             read instead.
         """
         with translation.override(reader.code):
-            original = language_name(main_language())
+            original = SiteLanguages.name(SiteLanguages.main())
             text = str(
                 _(
                     "This is the original, written in %(language)s. A translation "
@@ -184,7 +182,8 @@ class TranslationNotice:
             return cls(
                 original,
                 str(_("Read the translation")),
-                text % {"language": original, "translation": language_name(language)},
+                text
+                % {"language": original, "translation": SiteLanguages.name(language)},
             )
 
     @classmethod
@@ -199,7 +198,7 @@ class TranslationNotice:
             is agreed to is the original, and which link opens it.
         """
         with translation.override(reader.code):
-            language = language_name(main_language())
+            language = SiteLanguages.name(SiteLanguages.main())
             link_label = str(_("Read the original"))
             text = str(
                 _(

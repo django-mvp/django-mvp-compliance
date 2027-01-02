@@ -12,11 +12,9 @@ from django.utils import timezone
 from mvp_compliance.models import (
     Acceptance,
     Document,
+    SiteLanguages,
     Translation,
     Version,
-    language_name,
-    main_language,
-    offered_languages,
 )
 from mvp_compliance.personal_data import AgreementsPersonalData, PersonalDataCopy
 from mvp_compliance.reading import ReaderLanguage, TranslationNotice
@@ -161,7 +159,7 @@ def read_in(client, language, row):
 
 
 def test_every_live_translation_is_served_to_a_reader_in_its_language(client):
-    offered = {language[0] for language in offered_languages()}
+    offered = {language[0] for language in SiteLanguages.offered()}
     live = Translation.objects.live().select_related("version__document")
     served = [row for row in live if row.language in offered]
     failures = []
@@ -173,7 +171,7 @@ def test_every_live_translation_is_served_to_a_reader_in_its_language(client):
             failures.append(f"{row} is not served to a reader in {row.language}")
 
         translated = {t.language for t in live if t.version_id == row.version_id}
-        others = ({*offered, main_language()} - translated) or set()
+        others = ({*offered, SiteLanguages.main()} - translated) or set()
         for language in others:
             response = read_in(client, language, row)
             content = response.content.decode()
@@ -219,7 +217,7 @@ def test_a_person_asked_to_agree_in_english_is_shown_the_original_with_no_notice
 
 
 def test_a_translation_in_a_language_the_demo_does_not_offer_is_never_served(client):
-    offered = {language[0] for language in offered_languages()}
+    offered = {language[0] for language in SiteLanguages.offered()}
     unserved = [
         row for row in Translation.objects.live() if row.language not in offered
     ]
@@ -227,7 +225,7 @@ def test_a_translation_in_a_language_the_demo_does_not_offer_is_never_served(cli
     served_anyway = [
         row
         for row in unserved
-        for language in (row.language, *offered, main_language())
+        for language in (row.language, *offered, SiteLanguages.main())
         if row.html in read_in(client, language, row).content.decode()
     ]
 
@@ -299,7 +297,7 @@ def test_every_acceptance_given_on_a_translated_page_produces_what_was_shown(
         assert live_then is not None
         assert live_then != current
         for name, page in pages.items():
-            assert language_name(acceptance.language) in page, name
+            assert SiteLanguages.name(acceptance.language) in page, name
             assert live_then.html in page, name
             assert current.html not in page, name
             assert acceptance.translation_notice in page, name
