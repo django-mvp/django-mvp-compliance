@@ -2,7 +2,7 @@
 
 from django import template
 
-from mvp_compliance.models import main_language
+from mvp_compliance.models import SiteLanguages
 
 register = template.Library()
 
@@ -17,4 +17,4 @@ def wording_language() -> str:
     Returns:
         The site's main language code, to put in a ``lang`` attribute.
     """
-    return main_language()
+    return SiteLanguages.main()

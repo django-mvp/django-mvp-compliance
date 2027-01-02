@@ -4,7 +4,7 @@ import io
 import json
 import re
 import zipfile
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from unittest import mock
@@ -452,6 +452,20 @@ def section_of(archive, key):
 
 @pytest.mark.django_db
 class TestPersonalDataCopy:
+    def test_a_copy_is_made_without_a_request_and_named_for_its_day(self, user):
+        NoteFactory(owner=user)
+        made_at = datetime(2027, 1, 2, 12, tzinfo=UTC)
+        buffer = io.BytesIO()
+
+        with mock.patch.object(timezone, "now", return_value=made_at):
+            copy, file_name = PersonalDataCopy.make(
+                user, [Notes(), AgreementsPersonalData()], buffer, "example.com"
+            )
+
+        assert file_name == "copy-of-your-data-2027-01-02.zip"
+        assert [section.key for section in copy.sections] == ["notes"]
+        assert "index.html" in zipfile.ZipFile(buffer).namelist()
+
     def test_the_archive_holds_the_readable_page_the_data_and_each_file_at_its_path(
         self, user, stored_files
     ):

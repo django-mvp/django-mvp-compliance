@@ -8,7 +8,7 @@ from django.core.exceptions import FieldDoesNotExist
 from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 
-from mvp_compliance.models import Acceptance, Translation, language_name
+from mvp_compliance.models import Acceptance, SiteLanguages, Translation
 
 #: The key of the section that holds a person's acceptances.
 ACCEPTANCES = "acceptances"
@@ -57,7 +57,7 @@ class AcceptanceEntry:
             The language's name, or an empty string for an acceptance given on
             the original.
         """
-        return language_name(self.language) if self.language else ""
+        return SiteLanguages.name(self.language) if self.language else ""
 
 
 @dataclass(frozen=True)

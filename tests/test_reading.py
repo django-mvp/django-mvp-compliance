@@ -5,7 +5,7 @@ from django.template.loader import render_to_string
 from django.test import override_settings
 from django.utils import translation
 
-from mvp_compliance.models import language_name, main_language
+from mvp_compliance.models import SiteLanguages
 from mvp_compliance.reading import ReaderLanguage, TranslationNotice
 from tests.factories import TranslationFactory, VersionFactory
 
@@ -202,7 +202,7 @@ class TestTranslationNotice:
     def test_it_names_the_language_of_the_original(self, build):
         notice = getattr(TranslationNotice, build)(ReaderLanguage("de"))
 
-        assert notice.original_language == language_name(main_language())
+        assert notice.original_language == SiteLanguages.name(SiteLanguages.main())
         assert notice.original_language in notice.text
 
     def test_the_text_is_kept_as_written_when_the_active_language_changes(self):
@@ -229,9 +229,9 @@ class TestTranslationNoticeForTheOriginal:
     def test_it_names_the_language_of_the_original_and_of_the_translation(self):
         notice = TranslationNotice.for_original(ReaderLanguage("fr"), "de")
 
-        assert notice.original_language == language_name(main_language())
+        assert notice.original_language == SiteLanguages.name(SiteLanguages.main())
         assert notice.original_language in notice.text
-        assert language_name("de") in notice.text
+        assert SiteLanguages.name("de") in notice.text
 
     def test_it_is_not_the_notice_of_a_translation(self):
         reader = ReaderLanguage("de")

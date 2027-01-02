@@ -38,7 +38,7 @@ class TestTranslationForm:
         self, site_languages
     ) -> None:
         from mvp_compliance.forms import TranslationForm
-        from mvp_compliance.models import offered_languages
+        from mvp_compliance.models import SiteLanguages
         from tests.factories import VersionFactory
 
         version = VersionFactory(pending=True)
@@ -47,7 +47,7 @@ class TestTranslationForm:
         with override_settings(LANGUAGES=[("en", "English"), ("it", "Italian")]):
             with_italian = TranslationForm(initial={"version": version.pk})
 
-        assert list(with_three.fields["language"].choices) == offered_languages()
+        assert list(with_three.fields["language"].choices) == SiteLanguages.offered()
         assert [code for code, _name in with_three.fields["language"].choices] == [
             "de",
             "fr",

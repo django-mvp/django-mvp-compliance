@@ -31,14 +31,13 @@ from mvp_compliance.models import (
     AcceptanceManager,
     AcceptanceQuerySet,
     Document,
+    SiteLanguages,
     Translation,
     TranslationShown,
     Version,
     VersionManager,
     is_simultaneous_write,
     keep_or_remove_acceptances,
-    language_name,
-    offered_languages,
 )
 from mvp_compliance.records import produce
 from mvp_compliance.rendering import MarkdownRenderer
@@ -1362,6 +1361,15 @@ class TestAcceptance:
             "language",
             "translation_notice",
         }
+
+    def test_naming_an_acceptance_reads_nothing_more(
+        self, user, published_version, django_assert_num_queries
+    ):
+        recorded = Acceptance.objects.record(user, published_version)
+        acceptance = Acceptance.objects.get(pk=recorded.pk)
+
+        with django_assert_num_queries(0):
+            str(acceptance)
 
     def test_no_way_to_accept_a_document(self, user, document):
         field_names = {field.name for field in Acceptance._meta.get_fields()}
@@ -3397,7 +3405,7 @@ class TestOfferedLanguages:
 
     @staticmethod
     def codes():
-        return [code for code, _name in offered_languages()]
+        return [code for code, _name in SiteLanguages.offered()]
 
     def test_the_main_language_is_not_offered(self, site_languages):
         assert self.codes() == ["de", "fr"]
@@ -3424,7 +3432,7 @@ class TestOfferedLanguages:
         assert self.codes() == []
 
     def test_each_language_comes_with_the_name_the_site_gave_it(self, site_languages):
-        assert offered_languages() == [("de", "German"), ("fr", "French")]
+        assert SiteLanguages.offered() == [("de", "German"), ("fr", "French")]
 
     def test_the_languages_are_read_when_asked_not_when_imported(self):
         assert self.codes() == []
@@ -3438,19 +3446,19 @@ class TestLanguageName:
 
     def test_a_code_outside_djangos_list_is_named_by_the_sites_label(self):
         with override_settings(LANGUAGES=[("en", "English"), ("xx", "Klingon")]):
-            assert language_name("xx") == "Klingon"
+            assert SiteLanguages.name("xx") == "Klingon"
 
     def test_a_code_nobody_labelled_is_named_by_itself(self):
         with override_settings(LANGUAGES=[("en", "English")]):
-            assert language_name("xx") == "xx"
+            assert SiteLanguages.name("xx") == "xx"
 
     def test_the_sites_label_wins_over_djangos_name(self):
         with override_settings(LANGUAGES=[("en", "English"), ("de", "Deutsch (CH)")]):
-            assert language_name("de") == "Deutsch (CH)"
+            assert SiteLanguages.name("de") == "Deutsch (CH)"
 
     def test_a_language_the_site_no_longer_lists_is_named_by_django(self):
         with override_settings(LANGUAGES=[("en", "English")]):
-            assert language_name("de") == "German"
+            assert SiteLanguages.name("de") == "German"
 
 
 def snapshot_of_the_version_side(version):

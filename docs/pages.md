@@ -347,11 +347,13 @@ every response, so it is still there when the page is shown again after a failed
 the person agreed to part of the list, and the person finally lands on the address they were
 first given.
 
-**Which addresses are followed.** Only an address on the same site. These are replaced by the
-default destination below, and nothing is followed from them:
+**Which addresses are followed.** Only an address on the same site, or on a host a subclass
+of `AgreementView` lists in `success_url_allowed_hosts`, the hook Django's own `LoginView` and
+`LogoutView` offer. These are replaced by the default destination below, and nothing is
+followed from them:
 
-- an address on another host, a protocol-relative one, or one with a scheme other than `http`
-  or `https`;
+- an address on any other host, a protocol-relative one, or one with a scheme other than
+  `http` or `https`;
 - an address with `http` when the request came over HTTPS;
 - the page's own address, so that a person is never sent round the page again. That is the
   page with a query string, without its trailing slash, with a letter percent-encoded, and `.`
