@@ -10,8 +10,18 @@ it. So the documents live in the database. They are written in Markdown, publish
 pages on the site, and a published version never changes again. A correction is a new version,
 and the record of an agreement points at the exact version a person saw.
 
+## How it fits with django-mvp
+
+The package renders on django-mvp's app shell and expects it. Its document pages are ordinary
+django-mvp pages, built from django-cotton components with daisyUI classes, so they follow your
+theme. It adds a **Privacy** group to django-mvp's Account Center, where a signed-in person sees
+the documents they agreed to, takes a copy of their data and deletes their account. See
+[URLs, menu entries and components](reference/urls-and-components.md).
+
 ## Where to look
 
+- [How to install and set up the package](developer/install-and-set-up.md) takes a django-mvp
+  project to documents served as pages, and points to each optional part.
 - [How to use the demo](how-to/use-the-demo.md) is where to start in the demo project: who to
   sign in as, and what each account shows.
 - [Writing and publishing a document](authoring.md) and [Data model](models.md) cover the
@@ -22,6 +32,10 @@ and the record of an agreement points at the exact version a person saw.
 - [Announcing a publication](announcing.md) and
   [Producing everything held about a person](disclosure.md) cover what the package tells your
   code, and what it can produce about one person.
+- [How to offer a document in your readers' languages](developer/offer-a-document-in-your-readers-languages.md)
+  covers showing a translation to readers in their own language, with the original one step away.
+- [URLs, menu entries and components](reference/urls-and-components.md) lists every address the
+  package mounts, its Account Center entries, its components and its template tag.
 - The how-to guides cover a person's own data: declaring what the project holds about them, and
   letting them delete their account.
 - [Why translations are not built on a translation package](explanation/why-translations-are-not-built-on-a-translation-package.md)
@@ -31,6 +45,7 @@ and the record of an agreement points at the exact version a person saw.
 ```{toctree}
 :hidden:
 
+developer/install-and-set-up
 how-to/use-the-demo
 ```
 
@@ -41,7 +56,9 @@ how-to/use-the-demo
 authoring
 models
 announcing
+developer/offer-a-document-in-your-readers-languages
 reference/settings
+reference/urls-and-components
 ```
 
 ```{toctree}
