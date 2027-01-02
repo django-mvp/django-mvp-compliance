@@ -121,3 +121,14 @@ did see, and the history (D9) still identifies the wording they were shown by it
 `test_the_page_template_is_the_document_page` lists every file under `cotton/compliance`, so it names
 `translation_notice.html` now. The list is the behaviour the test pins (every page template is checked
 for translatable strings); a new component joins it. **ADR:** none.
+
+## D17 — The original leads back to the translation with a notice of its own
+
+FR-006 asks that the reader can return to the translation. When `?original=1` is given and a translation
+exists for the reader, the page draws an info alert built by `TranslationNotice.for_original`: it says this
+is the original and names the translation's language, with a link to the same address without `original`.
+The alert is drawn inline in `document_detail.html`, because the notice component's link prop is the
+original's address and a link to a translation is not that. With no translation nothing is drawn. The
+translations are read whenever the reader has a candidate language, `?original=1` or not, so the link can be
+offered (D13). **Revisit if** a third page needs a link that is not to the original: give the component a
+generic address prop then. **ADR:** none.
