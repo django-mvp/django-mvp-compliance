@@ -35,6 +35,7 @@ from mvp_compliance.models import (
     Disclosure,
     Document,
     RecordError,
+    Shown,
     Version,
 )
 from mvp_compliance.personal_data import PersonalData
@@ -3060,6 +3061,461 @@ class TestAgreementPageComparison:
 
         with django_assert_num_queries(len(small)):
             signed_in.get(agreement_address())
+
+
+def german_version(
+    document,
+    summary="",
+    german_summary="",
+    markdown="Original wording",
+    wording="Deutscher Text",
+):
+    """Publish a version of ``document`` with a live German wording.
+
+    Returns:
+        The version and its German wording, whose summary is ``german_summary``.
+    """
+    version = VersionFactory(
+        document=document, markdown=markdown, summary=summary, pending=True
+    )
+    row = TranslationFactory(
+        version=version,
+        language="de",
+        markdown=wording,
+        summary=german_summary,
+        live=True,
+    )
+    version.publish()
+    return version, row
+
+
+def summarised(document, summary, markdown="Changed wording"):
+    """Publish a version of ``document`` that has no translation and a summary."""
+    return VersionFactory(
+        document=document, summary=summary, markdown=markdown, published=True
+    )
+
+
+def drawn_as(client, response, language="de", **changes):
+    """Submit what a browser would from ``response``, in ``language``.
+
+    Every version listed is agreed to, and the page's own ``reading`` and
+    ``shown`` fields go back as they were drawn, unless ``changes`` replaces them.
+    """
+    ids = [entry["version"].pk for entry in response.context["entries"]]
+    data = {
+        "agree": ids,
+        "listed": ids,
+        "next": "/dashboard/",
+        "reading": response.context["reading_code"],
+        "shown": response.context["shown_signature"],
+    }
+    data.update(changes)
+    with translation.override(language):
+        return client.post(agreement_address(), data)
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("site_languages")
+class TestAgreementInTheReadersLanguage:
+    """FS-016 US-2: the page that asks shows each document in the reader's language,
+    says it is a translation, and the acceptance keeps the language and the notice."""
+
+    @staticmethod
+    def open_in(client, language="de"):
+        """The agreement page, drawn for a reader whose language is ``language``."""
+        return read_in(client, language, agreement_address())
+
+    @staticmethod
+    def notice(language="de"):
+        """The notice the page draws for a reader in ``language``."""
+        return TranslationNotice.for_agreement(ReaderLanguage(language))
+
+    @pytest.fixture
+    def optional(self, monkeypatch):
+        """Make ``is_optional`` answer true for the documents put in the set."""
+        chosen = set()
+        monkeypatch.setattr(
+            AgreementView, "is_optional", lambda view, document: document.pk in chosen
+        )
+        return chosen
+
+    def test_the_link_to_the_document_leads_to_its_page_in_that_language(
+        self, signed_in
+    ):
+        version, row = german_version(DocumentFactory())
+
+        response = self.open_in(signed_in)
+
+        address = version_address(version.document, version.number)
+        assert address in response.content.decode()
+        page = read_in(signed_in, "de", address)
+        assert page.context["reading"] == row
+
+    def test_a_person_who_never_agreed_before_is_shown_the_notice_for_a_translation(
+        self, signed_in
+    ):
+        version, row = german_version(DocumentFactory())
+
+        response = self.open_in(signed_in)
+
+        (entry,) = response.context["entries"]
+        assert entry["changes"] == []
+        assert entry["translation"] == row
+        assert response.context["shows_translation"]
+        assert response.context["notice"] == self.notice()
+
+    def test_a_page_showing_only_the_original_has_no_notice_and_no_link(
+        self, signed_in
+    ):
+        published(DocumentFactory())
+
+        response = self.open_in(signed_in)
+
+        assert response.context["notice"] is None
+        assert not response.context["shows_translation"]
+        (entry,) = response.context["entries"]
+        assert entry["translation"] is None
+        assert entry["original_url"] == ""
+        assert response.context["shown_signature"] == ""
+
+    def test_an_original_summary_on_a_translated_page_is_marked_as_untranslated(
+        self, signed_in, user
+    ):
+        german_version(DocumentFactory(name="A"))
+        plain = DocumentFactory(name="B")
+        Acceptance.objects.record(user, published(plain, "First"))
+        summarised(plain, "Original change")
+
+        response = self.open_in(signed_in)
+
+        (change,) = response.context["entries"][1]["changes"]
+        assert change.summary_untranslated
+        assert change.shown_summary == "Original change"
+        assert change.summary_language == ""
+        assert wrapped_in(response.content.decode(), "en", "Original change")
+
+    def test_a_translation_without_a_summary_leaves_the_original_summary_marked(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        Acceptance.objects.record(user, published(document, "First"))
+        german_version(document, "Original change", "")
+
+        response = self.open_in(signed_in)
+
+        (change,) = response.context["entries"][0]["changes"]
+        assert change.summary_untranslated
+        assert change.shown_summary == "Original change"
+
+    def test_an_original_summary_is_not_marked_on_a_page_showing_no_translation(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        Acceptance.objects.record(user, published(document, "First"))
+        summarised(document, "Original change")
+
+        response = self.open_in(signed_in)
+
+        (change,) = response.context["entries"][0]["changes"]
+        assert not change.summary_untranslated
+        assert change.shown_summary == "Original change"
+
+    def test_agreeing_records_the_language_and_the_notice_as_printed(
+        self, signed_in, user
+    ):
+        version, _row = german_version(DocumentFactory())
+        opened = self.open_in(signed_in)
+
+        response = drawn_as(signed_in, opened)
+
+        assert response.status_code == 302
+        acceptance = Acceptance.objects.get()
+        assert acceptance.version == version
+        assert acceptance.language == "de"
+        assert acceptance.translation_notice == opened.context["notice"].text
+
+    def test_an_acceptance_on_a_page_showing_the_original_records_neither(
+        self, signed_in
+    ):
+        published(DocumentFactory())
+        opened = self.open_in(signed_in)
+
+        drawn_as(signed_in, opened)
+
+        acceptance = Acceptance.objects.get()
+        assert acceptance.language == ""
+        assert acceptance.translation_notice == ""
+
+    def test_every_acceptance_from_a_translated_page_carries_the_notice(
+        self, signed_in
+    ):
+        translated_version, _row = german_version(DocumentFactory(name="A"))
+        original = published(DocumentFactory(name="B"))
+        opened = self.open_in(signed_in)
+
+        drawn_as(signed_in, opened)
+
+        acceptances = {a.version: a for a in Acceptance.objects.all()}
+        for version in (translated_version, original):
+            assert acceptances[version].language == "de"
+            assert acceptances[version].translation_notice == self.notice().text
+
+    def test_a_translated_summary_alone_makes_the_page_a_translated_one(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        Acceptance.objects.record(user, published(document, "First"))
+        german_version(document, "Change", "Änderung")
+        current = published(document, "Third")
+        opened = self.open_in(signed_in)
+
+        drawn_as(signed_in, opened)
+
+        acceptance = Acceptance.objects.get(version=current)
+        assert acceptance.language == "de"
+        assert acceptance.translation_notice == self.notice().text
+
+    def test_a_translation_corrected_before_submitting_records_nothing(self, signed_in):
+        version, _row = german_version(DocumentFactory())
+        opened = self.open_in(signed_in)
+        corrected = TranslationFactory(
+            version=version, language="de", markdown="Korrigiert", live=True
+        )
+
+        response = drawn_as(signed_in, opened)
+
+        assert response.status_code == 200
+        assert response.context["changed"]
+        assert not Acceptance.objects.exists()
+        (entry,) = response.context["entries"]
+        assert entry["translation"] == corrected
+        assert response.context["shown_signature"] == f"{version.pk}:{corrected.pk}"
+
+    def test_a_translation_put_live_before_submitting_records_nothing(self, signed_in):
+        version = published(DocumentFactory())
+        opened = self.open_in(signed_in)
+        TranslationFactory(version=version, language="de", live=True)
+
+        response = drawn_as(signed_in, opened)
+
+        assert response.status_code == 200
+        assert response.context["changed"]
+        assert not Acceptance.objects.exists()
+
+    def test_a_summary_translation_corrected_before_submitting_records_nothing(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        Acceptance.objects.record(user, published(document, "First"))
+        version, _row = german_version(document, "Change", "Änderung")
+        opened = self.open_in(signed_in)
+        TranslationFactory(
+            version=version, language="de", summary="Korrigiert", live=True
+        )
+
+        response = drawn_as(signed_in, opened)
+
+        assert response.status_code == 200
+        assert response.context["changed"]
+        assert Acceptance.objects.count() == 1  # the earlier one
+
+    def test_only_the_document_whose_translation_changed_is_left_unrecorded(
+        self, signed_in
+    ):
+        stale, _row = german_version(DocumentFactory(name="A"))
+        steady, _other = german_version(DocumentFactory(name="B"))
+        opened = self.open_in(signed_in)
+        TranslationFactory(version=stale, language="de", markdown="Neu", live=True)
+
+        response = drawn_as(signed_in, opened)
+
+        assert response.status_code == 200
+        assert [entry["version"] for entry in response.context["entries"]] == [stale]
+        assert Acceptance.objects.get().version == steady
+
+    def test_a_change_to_an_optional_document_alone_goes_on_as_it_does_today(
+        self, signed_in, optional
+    ):
+        version, _row = german_version(DocumentFactory())
+        optional.add(version.document.pk)
+        opened = self.open_in(signed_in)
+        TranslationFactory(version=version, language="de", markdown="Neu", live=True)
+
+        response = drawn_as(signed_in, opened)
+
+        assert response.status_code == 302
+        assert not Acceptance.objects.exists()
+
+    def test_the_language_submitted_decides_what_is_recorded(self, signed_in):
+        german_version(DocumentFactory())
+        opened = self.open_in(signed_in, "de")
+
+        drawn_as(signed_in, opened, language="fr")
+
+        acceptance = Acceptance.objects.get()
+        assert acceptance.language == "de"
+        assert acceptance.translation_notice == self.notice("de").text
+
+    def test_a_language_the_site_does_not_offer_counts_as_a_change(self, signed_in):
+        published(DocumentFactory())
+        opened = self.open_in(signed_in)
+
+        response = drawn_as(signed_in, opened, reading="it")
+
+        assert response.status_code == 200
+        assert response.context["changed"]
+        assert not Acceptance.objects.exists()
+
+    @pytest.mark.parametrize("shown", ["garbled", "1:", ":1", "1:2:3", "a:b"])
+    def test_a_signature_that_cannot_be_read_counts_as_a_change(self, signed_in, shown):
+        german_version(DocumentFactory())
+        opened = self.open_in(signed_in)
+
+        response = drawn_as(signed_in, opened, shown=shown)
+
+        assert response.status_code == 200
+        assert response.context["changed"]
+        assert not Acceptance.objects.exists()
+
+    def test_a_reader_in_the_main_language_is_served_and_recorded_as_the_original(
+        self, signed_in
+    ):
+        german_version(DocumentFactory())
+
+        opened = self.open_in(signed_in, "en")
+        drawn_as(signed_in, opened, language="en")
+
+        assert opened.context["notice"] is None
+        assert opened.context["reading_code"] == ""
+        assert "reading" not in {field.get("name") for field in controls(opened).inputs}
+        acceptance = Acceptance.objects.get()
+        assert acceptance.language == ""
+        assert acceptance.translation_notice == ""
+
+    def test_a_submission_without_the_fields_is_recorded_as_the_original(
+        self, signed_in
+    ):
+        version, _row = german_version(DocumentFactory())
+        ids = [version.pk]
+
+        with translation.override("de"):
+            response = signed_in.post(
+                agreement_address(), {"agree": ids, "listed": ids, "next": "/x/"}
+            )
+
+        assert response.status_code == 302
+        acceptance = Acceptance.objects.get()
+        assert acceptance.language == ""
+        assert acceptance.translation_notice == ""
+
+    def test_the_main_language_submitted_means_the_original_was_shown(self, signed_in):
+        german_version(DocumentFactory())
+        opened = self.open_in(signed_in, "en")
+
+        response = drawn_as(signed_in, opened, language="de", reading="en")
+
+        assert response.status_code == 302
+        assert Acceptance.objects.get().language == ""
+
+    def test_a_project_template_without_the_fields_is_treated_as_showing_the_original(
+        self, signed_in, project_templates
+    ):
+        german_version(DocumentFactory())
+        with translation.override("de"):
+            opened = signed_in.get(agreement_address("/dashboard/"))
+            data = TestAgreementInAProject.submission(opened)
+            response = signed_in.post(agreement_address(), data)
+
+        assert "reading" not in data
+        assert response.status_code == 302
+        assert Acceptance.objects.get().language == ""
+
+    def test_a_project_override_of_record_agreed_that_calls_super_keeps_both(
+        self, signed_in, monkeypatch
+    ):
+        german_version(DocumentFactory())
+        opened = self.open_in(signed_in)
+        seen = []
+
+        original = AgreementView.record_agreed
+
+        def wrapped(view, versions):
+            seen.append(view.shown)
+            original(view, versions)
+
+        monkeypatch.setattr(AgreementView, "record_agreed", wrapped)
+
+        drawn_as(signed_in, opened)
+
+        acceptance = Acceptance.objects.get()
+        assert acceptance.language == "de"
+        assert acceptance.translation_notice == self.notice().text
+        assert seen == [Shown(self.notice().text, "de", {acceptance.version_id: "de"})]
+
+    def test_the_view_has_no_shown_when_the_page_showed_the_original(
+        self, signed_in, monkeypatch
+    ):
+        published(DocumentFactory())
+        opened = self.open_in(signed_in)
+        seen = []
+        original = AgreementView.record_agreed
+
+        def wrapped(view, versions):
+            seen.append(view.shown)
+            original(view, versions)
+
+        monkeypatch.setattr(AgreementView, "record_agreed", wrapped)
+
+        drawn_as(signed_in, opened)
+
+        assert seen == [None]
+
+    def test_the_page_makes_one_more_query_however_many_documents(self, signed_in):
+        german_version(DocumentFactory())
+        self.open_in(signed_in)  # warm caches
+        with CaptureQueriesContext(connection) as small:
+            self.open_in(signed_in)
+        for _ in range(3):
+            german_version(DocumentFactory())
+        with CaptureQueriesContext(connection) as large:
+            self.open_in(signed_in)
+
+        assert len(large) == len(small)
+
+    def test_the_extra_query_is_the_one_read_of_translations(self, signed_in):
+        for _ in range(3):
+            german_version(DocumentFactory())
+        self.open_in(signed_in, "en")  # warm caches
+        with CaptureQueriesContext(connection) as original:
+            self.open_in(signed_in, "en")
+        with CaptureQueriesContext(connection) as german:
+            self.open_in(signed_in, "de")
+
+        assert len(german) == len(original) + 1
+
+
+@pytest.mark.django_db
+class TestAgreementOnASingleLanguageSite:
+    """FS-016 SC-005: a site offering one language sees the page as it was."""
+
+    def test_no_field_and_no_notice_are_drawn_and_nothing_extra_is_recorded(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        Acceptance.objects.record(user, published(document, "First"))
+        summarised(document, "Change")
+
+        opened = signed_in.get(agreement_address())
+
+        assert opened.context["notice"] is None
+        assert opened.context["reading_code"] == ""
+        assert not {"reading", "shown"} & {
+            field.get("name") for field in controls(opened).inputs
+        }
+        drawn_as(signed_in, opened, language="en")
+        assert Acceptance.objects.count() == 2
+        assert not Acceptance.objects.exclude(language="", translation_notice="")
 
 
 @pytest.mark.django_db
