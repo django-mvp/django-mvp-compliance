@@ -24,7 +24,6 @@ from django.http.response import HttpResponseBase
 from django.shortcuts import resolve_url
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
-from django.utils.cache import patch_cache_control
 from django.utils.decorators import method_decorator
 from django.utils.formats import date_format
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -207,10 +206,6 @@ class ComparisonView(ReadableDocumentView):
     """
 
     template_name = "mvp_compliance/comparison.html"
-    #: How long, in seconds, a cache may keep the page sent to an anonymous
-    #: visitor. Both versions are immutable, so only a newer publication, which
-    #: changes the pickers, makes a kept page out of date.
-    cache_max_age = 3600
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any):
         """Read the document's published versions once and compare the two named.
@@ -237,12 +232,7 @@ class ComparisonView(ReadableDocumentView):
         if len(self.versions) < 2:
             raise Http404(_("No version found"))
         self.comparison = Comparison.of(self.pick("from"), self.pick("to"))
-        response = self.render_to_response(self.get_context_data(object=self.object))
-        # The shell shows a signed-in person's own menu, so only the page an
-        # anonymous visitor is sent may be kept by a shared cache.
-        if not request.user.is_authenticated:
-            patch_cache_control(response, public=True, max_age=self.cache_max_age)
-        return response
+        return self.render_to_response(self.get_context_data(object=self.object))
 
     def pick(self, name: str) -> Version:
         """Return the published version a parameter names.

@@ -95,7 +95,7 @@ Delivered before this spec was written; described from the code in https://githu
 
 ### The page and its place in the account area
 
-`PersonalDataView` extends django-mvp's `mvp/account/base.html`, fills `account.content`, and is titled "Your data" with the lead "Download a copy of what this site holds about you, as a single file."; its trail is "Account Center", then the page. The page says the copy is a single `.zip` file holding a page any browser opens, the same records in a JSON file, and the uploaded files, and holds one form with a "Download a copy" button. It names no kind and reads nothing until the form is sent. Its menu entry, "Your data" (`personal-data`, icon `download`), sits in `AccountCenterMenu` under the "Privacy" heading after "Agreements" and before "Delete account"; the heading itself is FS-009's. The entry is offered under the same condition the page is mounted, `personal_data_declared()`, so the menu never tries to reach a page that is not there.
+`PersonalDataView` extends django-mvp's `mvp/account/base.html`, fills `account.content`, and is titled "Your data" with the lead "Download a copy of what this site holds about you, as a single file."; its trail is "Account Center", then the page. The page says the copy is a single `.zip` file holding a page any browser opens, the same records in a JSON file, and the uploaded files, and holds one form with a "Download a copy" button. It names no kind and reads nothing until the form is sent. Its menu entry, "Your data" (`personal-data`, icon `download`), sits in `AccountCenterMenu` under the "Privacy" heading after "Documents you agreed to" and before "Delete account"; the heading itself is FS-009's. The entry is offered under the same condition the page is mounted, `personal_data_declared()`, so the menu never tries to reach a page that is not there.
 
 ### Whether the page exists
 
@@ -145,7 +145,7 @@ Full reasoning, rejected alternatives and history: [decisions.md](decisions.md).
 ## Out of scope
 
 - Declaring the kinds, writing a `PersonalData` class, what each value becomes, the django-allauth requirement and the declaration's checks: FS-011.
-- The "Privacy" heading in the account area's menu, and the "Agreements" page beside this one: FS-009.
+- The "Privacy" heading in the account area's menu, and the "Documents you agreed to" page beside this one: FS-009.
 - Deleting an account, and the "Delete account" page that links to this one: FS-013.
 - The reserved slug `data`: FS-001.
 - The acceptance record the package's own section reads: FS-007; the staff page that produces what the package holds about a person, which keeps to consent only: FS-010.

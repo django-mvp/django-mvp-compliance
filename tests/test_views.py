@@ -652,28 +652,6 @@ class TestComparisonPage:
         assert f'href="{version_address(document, first.number)}"' in content
         assert f'href="{version_address(document, second.number)}"' in content
 
-    def test_an_anonymous_visitor_is_sent_a_page_any_cache_may_keep(self, client):
-        document = DocumentFactory()
-        first = published(document, "First wording")
-        second = published(document, "Second wording")
-
-        response = client.get(comparison_address(document, first, second))
-
-        assert "public" in response["Cache-Control"]
-        assert "max-age=" in response["Cache-Control"]
-
-    def test_a_signed_in_person_is_not_sent_a_page_a_shared_cache_may_keep(
-        self, client
-    ):
-        document = DocumentFactory()
-        first = published(document, "First wording")
-        second = published(document, "Second wording")
-        client.force_login(UserFactory())
-
-        response = client.get(comparison_address(document, first, second))
-
-        assert "public" not in response.get("Cache-Control", "")
-
     def test_the_reversed_order_gives_the_same_page(self, client):
         document = DocumentFactory()
         first = published(document, "First wording")

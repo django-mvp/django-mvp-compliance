@@ -11,7 +11,9 @@
     var to = cm.getCursor("to").line;
     for (var line = from; line <= to; line++) {
       var text = cm.getLine(line);
-      var match = /^(#*)\s*/.exec(text);
+      // A heading is hashes followed by a space or the end of the line, so
+      // "#1 reason" is plain text.
+      var match = /^(#{1,6})(\s+|$)/.exec(text) || ["", ""];
       var level = match[1].length;
       var next = level < 2 ? 2 : level < 4 ? level + 1 : 0;
       var prefix = next ? new Array(next + 1).join("#") + " " : "";

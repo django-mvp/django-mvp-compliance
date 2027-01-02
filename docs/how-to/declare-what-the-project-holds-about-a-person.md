@@ -328,6 +328,13 @@ if personal_data_declared():
     ...
 ```
 
+All of these read the setting through `DeclaredPersonalData`, whose class methods `kinds()`,
+`declared()`, `path()` and `deletion_offered()` they wrap. It imports the declared kinds the
+first time they are asked for and keeps the classes for the life of the process, so the account
+menu asking on every request imports nothing again. Each call still hands out new instances. It
+forgets them when the setting changes, `override_settings` in a test included. A kind that fails
+to import is not kept: `deletion_offered()` logs the failure once and answers `False`.
+
 ## The checks
 
 `manage.py check` reports a declaration that cannot work:

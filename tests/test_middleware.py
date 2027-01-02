@@ -323,6 +323,16 @@ class TestAgreementCheck:
         assert "no-store" in response["Cache-Control"]
         assert called == []
 
+    def test_an_htmx_request_is_answered_for_htmx_whatever_its_fetch_mode(
+        self, client, stopped
+    ):
+        response = client.get(
+            "/elsewhere/", headers={"HX-Request": "true", "Sec-Fetch-Mode": "cors"}
+        )
+
+        assert response.status_code == 200
+        assert response["HX-Redirect"] == agreement_address()
+
     def test_a_page_load_the_browser_marks_as_a_navigation_is_redirected(
         self, client, stopped
     ):

@@ -97,7 +97,9 @@ class Comparison:
         if marked is None:
             marked = self.compute()
             cache.set(key, marked)
-        return mark_safe(marked)  # noqa: S308 — built only from stored, sanitised HTML
+        # Built by compute() from stored, sanitised HTML, whether just now or
+        # earlier and kept in the cache.
+        return mark_safe(marked)  # noqa: S308
 
     def cache_key(self) -> str:
         """Name this comparison in the cache.

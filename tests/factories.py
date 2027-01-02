@@ -66,7 +66,7 @@ class VersionFactory(factory.django.DjangoModelFactory):
 
     @factory.post_generation
     def pending(self, create, extracted, **kwargs):
-        """Lock the version for translation through the model's own method when asked to."""
+        """Lock the version for translation through the model's method when asked."""
         if create and extracted:
             self.lock_for_translation()
 

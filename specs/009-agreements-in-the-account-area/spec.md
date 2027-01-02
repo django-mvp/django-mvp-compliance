@@ -101,7 +101,7 @@ The page needs a signed-in person (`LoginRequiredMixin`) and sends anyone else t
 
 ### In the account area
 
-The page extends django-mvp's `mvp/account/base.html` and fills `account.content`, titled "Documents you agreed to" with a lead under the title, and its trail is "Account Center", then the page. It is drawn as part of the account area because `AccountCenterMenu` marks its entry current: an entry declared with a `view_name` is selected by the request's resolved view name. `mvp_compliance/menus.py` appends to `AccountCenterMenu` one `MenuGroup` named `privacy`, labelled "Privacy", holding the "Agreements" entry (`agreed-documents`, view name `mvp_compliance:agreed`, icon `document`), then the "Your data" entry (FS-012) and the "Delete account" entry (FS-013). An entry whose address does not resolve is dropped when the menu is processed, and a heading left with nothing under it is not drawn. "Your data" and "Delete account" carry the same conditions their pages are mounted under as their checks, so the menu never tries to reach a page that is not there and logs nothing about it. The package names neither of the project's own menus, `AppMenu` and `MobileFooterMenu` (ADR 0020, FS-004).
+The page extends django-mvp's `mvp/account/base.html` and fills `account.content`, titled "Documents you agreed to" with a lead under the title, and its trail is "Account Center", then the page. It is drawn as part of the account area because `AccountCenterMenu` marks its entry current: an entry declared with a `view_name` is selected by the request's resolved view name. `mvp_compliance/menus.py` appends to `AccountCenterMenu` one `MenuGroup` named `privacy`, labelled "Privacy", holding the "Documents you agreed to" entry (`agreed-documents`, view name `mvp_compliance:agreed`, icon `document`), then the "Your data" entry (FS-012) and the "Delete account" entry (FS-013). An entry whose address does not resolve is dropped when the menu is processed, and a heading left with nothing under it is not drawn. "Your data" and "Delete account" carry the same conditions their pages are mounted under as their checks, so the menu never tries to reach a page that is not there and logs nothing about it. The package names neither of the project's own menus, `AppMenu` and `MobileFooterMenu` (ADR 0020, FS-004).
 
 ### What a project mounts
 
@@ -109,7 +109,7 @@ The page exists when a project mounts both the package's URLs, for the page, and
 
 ### Wording
 
-Every string the page and its menu entry show is translatable and is in the package's English catalog, and none states or implies that the site or the person is compliant. The entry's label, "Agreements", was approved on the prototype as a label a person reads; in the code and the vocabulary the record is an acceptance.
+Every string the page and its menu entry show is translatable and is in the package's English catalog, and none states or implies that the site or the person is compliant. The entry's label, "Documents you agreed to", is the page's own title, so the menu and the page use the same words; in the code and the vocabulary the record is an acceptance.
 
 ## Decisions
 

@@ -5,11 +5,9 @@
 ## Decision
 
 A comparison of two published versions of one document (`mvp_compliance.comparison.Comparison`) is
-computed from the HTML each version stored at publication, on each request, with the standard
-library's `difflib`. It is never stored as part of the record, and it is never computed from the Markdown. Once
+computed from the HTML each version stored at publication, with the standard library's `difflib`. It is never stored as part of the record, and it is never computed from the Markdown. Once
 computed, it is kept in Django's cache, keyed on a digest of the two stored texts, the active
-language and the package's version, and the page an anonymous visitor is sent may be kept by a
-shared cache. A cache entry is not storing the comparison in this sense: it is not evidence, it
+language and the package's version. A cache entry is not storing the comparison in this sense: it is not evidence, it
 can be thrown away at any time, and it cannot go stale because both texts are immutable. Only published
 versions of the same document are compared. Drafts never are.
 

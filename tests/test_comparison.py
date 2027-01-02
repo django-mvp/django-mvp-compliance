@@ -547,4 +547,3 @@ class TestCaching:
             Comparison.of(older, other).html()
 
         assert blocks.call_count == 2
-

@@ -867,7 +867,7 @@ class TestDocumentAdmin:
 
         assert add_url in response.content.decode()
 
-    def test_the_narrowed_history_of_a_document_with_nothing_in_force_offers_to_start_a_version(
+    def test_a_narrowed_history_with_nothing_in_force_offers_to_start_a_version(
         self, client, editor, document
     ) -> None:
         # FS-002 US-9, scenario 1: the narrowed version history.
@@ -2984,7 +2984,7 @@ class TestPublishedDocumentSettingsNeedThePublishPermission:
         )
         return {"kind", "enforced"} & set(response.context["adminform"].form.fields)
 
-    def test_without_the_permission_a_published_documents_kind_and_enforcement_are_read_only(
+    def test_without_the_permission_a_published_kind_and_enforcement_are_read_only(
         self, client, editor, document
     ) -> None:
         VersionFactory(document=document, published=True)

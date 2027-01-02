@@ -740,7 +740,9 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
             return False
         return self.document_from(request.GET.get("document")) is not None
 
-    def start_version_url(self, request, document: Document | None) -> str | None:
+    def start_version_url(
+        self, request: HttpRequest, document: Document | None
+    ) -> str | None:
         """Return the add form for a document with nothing in force (FS-002 US-9).
 
         A document with a version in force starts its next version from that
@@ -760,7 +762,7 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
         return f"{reverse('admin:mvp_compliance_version_add')}?document={document.pk}"
 
     def changelist_view(self, request, extra_context=None):
-        """Offer to start a version from a history narrowed to one document (FS-002 US-9)."""
+        """Offer to start a version from a narrowed history (FS-002 US-9)."""
         document = self.document_from(request.GET.get("document__id__exact"))
         extra_context = {
             **(extra_context or {}),

@@ -244,10 +244,13 @@ is how Django's session sign-in works. Django REST framework and similar API sta
 token inside the view, after every middleware has run, so when the check runs `request.user` is
 still anonymous and the request goes through. The check does not stop those requests.
 
-An API that should stop the same people asks the same question in its own permission check, with
+An API that should stop the same people asks the same questions in its own permission check: the
+accounts the check lets past (`MVP_COMPLIANCE_AGREEMENT_EXEMPT_USERS` and the
+`mvp_compliance.skip_agreement` permission), then
 `Document.objects.enforced_outstanding_for(user)`. With Django REST framework, in your project:
 
 ```python
+from django.conf import settings
 from rest_framework.permissions import BasePermission
 
 from mvp_compliance.models import Document
@@ -259,6 +262,11 @@ class HasAgreed(BasePermission):
     def has_permission(self, request, view):
         user = request.user
         if not user.is_authenticated:
+            return True
+        exempt = getattr(settings, "MVP_COMPLIANCE_AGREEMENT_EXEMPT_USERS", ())
+        if user.get_username() in exempt:
+            return True
+        if user.has_perm("mvp_compliance.skip_agreement"):
             return True
         return not Document.objects.enforced_outstanding_for(user).exists()
 ```

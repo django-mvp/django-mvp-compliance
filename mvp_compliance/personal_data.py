@@ -344,8 +344,8 @@ class DeclaredPersonalData:
     not kept, and is logged rather than swallowed.
     """
 
-    #: The paths the kept classes were imported from, and the classes.
-    loaded: tuple[tuple[str, ...], list[type]] | None = None
+    #: The declared kinds' classes, once imported.
+    loaded: list[type] | None = None
 
     @classmethod
     def clear(cls, *, setting: str = "", **kwargs: Any) -> None:
@@ -382,10 +382,9 @@ class DeclaredPersonalData:
         paths = personal_data_paths()
         if paths is None:
             return None
-        key = tuple(paths)
-        if cls.loaded is None or cls.loaded[0] != key:
-            cls.loaded = (key, [import_string(path) for path in paths])
-        return [kind() for kind in cls.loaded[1]]
+        if cls.loaded is None:
+            cls.loaded = [import_string(path) for path in paths]
+        return [kind() for kind in cls.loaded]
 
     @staticmethod
     def path(kind: PersonalData) -> str:

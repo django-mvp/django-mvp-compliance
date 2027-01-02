@@ -466,9 +466,9 @@ comparison after a newer version is published.
 Working out the marks for long documents costs real time, so each comparison is kept in Django's
 default cache once worked out, keyed on the two stored texts and the language, and served from
 there until the cache's own `TIMEOUT` expires. Configure `CACHES` with a shared backend, such as
-Redis or Memcached, so every worker can use what another computed. The page an anonymous visitor
-is sent carries `Cache-Control: public, max-age=3600` (`ComparisonView.cache_max_age`), so a CDN
-or proxy can keep it. A signed-in person's page shows their own menu and is not marked public.
+Redis or Memcached, so every worker can use what another computed. The page itself is not marked
+for shared caches: it is drawn inside your site's shell, which can carry a person's menu, a CSRF
+token or a message meant for them alone.
 
 The document's page offers it. When a document has more than one published version, a
 "See what's changed" dropdown beside the version switcher lists every other published version,
@@ -541,7 +541,9 @@ wording. The title comes from the page's own `page.title` block. A project templ
 the package's can override any one of those blocks and keep the rest. The list of documents is the
 Cotton component `cotton/compliance/documents.html`, taking `documents` and `current`, the document
 whose page it is, and the comparison page draws the same component, so a project template placed at
-that path changes the list on both pages. The list extends
+that path changes the list on both pages. Both pages' views extend
+`mvp_compliance.views.ReadableDocumentView`, which finds the document among those with a version
+in force, titles the page with its name and adds `documents` to the context. The list extends
 `mvp/account/base.html` and fills its `account.content` block, and draws its rows through the
 partial `mvp_compliance/_agreed_version_rows.html`. To restyle a page, place a template at the same
 path in your project. Django finds yours first, and the package's is never used for that page. The
