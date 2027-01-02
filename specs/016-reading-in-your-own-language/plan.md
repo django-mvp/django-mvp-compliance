@@ -105,7 +105,7 @@ page's words (D5, D11).
 
 `Acceptance.language` (CharField(15), blank, default "", editable False) and
 `Acceptance.translation_notice` (TextField, blank, default "", editable False). Constraint
-`acceptance_language_with_its_notice`: both empty or both filled. `Shown(languages, notice)` is a frozen
+`acceptance_language_with_its_notice`: both empty or both filled. `TranslationShown(languages, notice)` is a frozen
 dataclass beside `Acceptance`: the notice once, and the language for each version (D7). `fields_of(...)`
 takes `shown` and adds both fields for its version; `record()` and `record_many()` take `shown`
 (`record_many` is one write). The existing acceptance of a version is returned untouched (Article XI).
@@ -135,7 +135,7 @@ still draws the original) that prints the translated summaries, the untranslated
 `post()` reads the submitted `reading` and `shown`, recomputes the entries for that language, drops
 any entry whose `shown` signature differs from the submitted one from `agreed` and draws the page
 again as changed (FR-013, D5; the main language or no field means the original). It sets `self.shown`
-(a `Shown`, or `None` when the page showed only the original) and calls `record_agreed(agreed)` with its
+(a `TranslationShown`, or `None` when the page showed only the original) and calls `record_agreed(agreed)` with its
 signature unchanged; the base method passes `self.shown` on (D7, D12).
 
 ### Staff page and the person's copy (US-3)
@@ -159,7 +159,7 @@ staff page has something to produce. The demo's guide says how to see it.
 ```text
 mvp_compliance/
 ├── reading.py                                  # new: ReaderLanguage, TranslationNotice
-├── models.py                                   # Acceptance fields, Shown, for_reader, record/record_many
+├── models.py                                   # Acceptance fields, TranslationShown, for_reader, record/record_many
 ├── migrations/0005_acceptance_language_and_notice.py
 ├── views.py                                    # DocumentView, AgreementView
 ├── records.py, personal_data.py                # staff page and the copy

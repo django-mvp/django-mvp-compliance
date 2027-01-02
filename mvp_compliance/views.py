@@ -48,7 +48,7 @@ from mvp_compliance.models import (
     Acceptance,
     Document,
     RecordError,
-    Shown,
+    TranslationShown,
     Translation,
     Version,
 )
@@ -508,7 +508,7 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
     #: ``None`` while the page showed only the original. Set before
     #: ``record_agreed()`` is called, so an override that does not call ``super()``
     #: can pass it on to ``Acceptance.objects.record_many()`` itself.
-    shown: Shown | None = None
+    shown: TranslationShown | None = None
 
     def get_breadcrumbs(self):
         """Show the page's own title as the whole trail."""
@@ -722,7 +722,7 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
     @staticmethod
     def get_shown(
         entries: list[dict], reader: ReaderLanguage, drew_translation: bool = False
-    ) -> Shown | None:
+    ) -> TranslationShown | None:
         """Work out what a page listing ``entries`` showed in translation.
 
         Args:
@@ -753,7 +753,9 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
             first = reader.candidates[0]
         if not first:
             return None
-        return Shown(TranslationNotice.for_agreement(reader).text, first, languages)
+        return TranslationShown(
+            TranslationNotice.for_agreement(reader).text, first, languages
+        )
 
     def get_destination(self) -> str:
         """Return the address to send the person on to.

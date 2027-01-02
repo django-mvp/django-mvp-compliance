@@ -31,7 +31,7 @@ from mvp_compliance.models import (
     AcceptanceManager,
     AcceptanceQuerySet,
     Document,
-    Shown,
+    TranslationShown,
     Translation,
     Version,
     VersionManager,
@@ -1659,7 +1659,7 @@ class TestRecording:
 
 class TestShown:
     def test_a_version_has_its_own_language_else_the_pages_default(self):
-        shown = Shown("The original governs.", "de", {7: "fr"})
+        shown = TranslationShown("The original governs.", "de", {7: "fr"})
 
         assert shown.language_for(7) == "fr"
         assert shown.language_for(8) == "de"
@@ -1674,12 +1674,12 @@ class TestShown:
     )
     def test_an_empty_notice_or_language_is_refused(self, notice, language, languages):
         with pytest.raises(RecordError):
-            Shown(notice, language, languages)
+            TranslationShown(notice, language, languages)
 
 
 @pytest.mark.django_db
 class TestAcceptanceShown:
-    shown = Shown("This is a translation. The original governs.", "de")
+    shown = TranslationShown("This is a translation. The original governs.", "de")
 
     @staticmethod
     def published_versions(count):
@@ -1697,7 +1697,7 @@ class TestAcceptanceShown:
     def test_record_keeps_the_language_of_the_translation_shown_for_that_version(
         self, user, published_version
     ):
-        shown = Shown(self.shown.notice, "de", {published_version.pk: "fr"})
+        shown = TranslationShown(self.shown.notice, "de", {published_version.pk: "fr"})
 
         Acceptance.objects.record(user, published_version, shown=shown)
 
@@ -1715,7 +1715,7 @@ class TestAcceptanceShown:
         first = Acceptance.objects.record(user, published_version, shown=self.shown)
 
         again = Acceptance.objects.record(
-            user, published_version, shown=Shown("Another notice.", "fr")
+            user, published_version, shown=TranslationShown("Another notice.", "fr")
         )
 
         assert again.pk == first.pk
@@ -1729,7 +1729,7 @@ class TestAcceptanceShown:
         self, user
     ):
         first, second = self.published_versions(2)
-        shown = Shown(self.shown.notice, "de", {second.pk: "fr"})
+        shown = TranslationShown(self.shown.notice, "de", {second.pk: "fr"})
 
         Acceptance.objects.record_many(user, [first, second], shown=shown)
 
@@ -1752,7 +1752,7 @@ class TestAcceptanceShown:
         Acceptance.objects.record(user, accepted, shown=self.shown)
 
         Acceptance.objects.record_many(
-            user, [accepted, other], shown=Shown("Another notice.", "fr")
+            user, [accepted, other], shown=TranslationShown("Another notice.", "fr")
         )
 
         assert Acceptance.objects.get(version=accepted).language == "de"
@@ -1786,7 +1786,9 @@ class TestAcceptanceShown:
                 "This is the original, written in %(language)s. A translation in "
                 "%(translation)s is available."
             )
-        Acceptance.objects.record(user, published_version, shown=Shown(wording, "de"))
+        Acceptance.objects.record(
+            user, published_version, shown=TranslationShown(wording, "de")
+        )
         key = (
             "This is the original, written in %(language)s. A translation in "
             "%(translation)s is available."

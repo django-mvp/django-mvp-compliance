@@ -2087,7 +2087,7 @@ def keep_or_remove_acceptances(
 
 
 @dataclasses.dataclass(frozen=True)
-class Shown:
+class TranslationShown:
     """The translation notice and language a person was shown when they accepted.
 
     Passed to ``Acceptance.objects.record()`` and ``record_many()`` so the
@@ -2297,7 +2297,7 @@ class AcceptanceManager(models.Manager["Acceptance"]):
         user: "AbstractBaseUser",
         version: Version,
         request: "HttpRequest | None" = None,
-        shown: Shown | None = None,
+        shown: TranslationShown | None = None,
     ) -> "Acceptance":
         """Record ``user``'s acceptance of ``version``.
 
@@ -2346,7 +2346,7 @@ class AcceptanceManager(models.Manager["Acceptance"]):
         version: Version,
         accepted_at: datetime,
         ip_address: str | None,
-        shown: Shown | None = None,
+        shown: TranslationShown | None = None,
     ) -> dict:
         """Say what a new acceptance holds, the one place both routes read it from.
 
@@ -2377,7 +2377,7 @@ class AcceptanceManager(models.Manager["Acceptance"]):
         user: "AbstractBaseUser",
         versions: Sequence[Version],
         request: "HttpRequest | None" = None,
-        shown: Shown | None = None,
+        shown: TranslationShown | None = None,
     ) -> list["Acceptance"]:
         """Record ``user``'s acceptance of every version in ``versions``, in one write.
 
@@ -2396,7 +2396,7 @@ class AcceptanceManager(models.Manager["Acceptance"]):
                 ``REMOTE_ADDR``.
             shown: The translation notice and language the person was shown,
                 kept with each record being created, the language for each
-                version as ``Shown.language_for()`` gives it. ``None`` when
+                version as ``TranslationShown.language_for()`` gives it. ``None`` when
                 the page showed the original.
 
         Returns:

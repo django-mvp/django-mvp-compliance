@@ -106,7 +106,7 @@ words recorded cannot drift from the words shown. What is recorded is the agreem
 
 ## D12 — `record_agreed(versions)` keeps its signature and reads what was shown from the view
 
-`post()` sets `self.shown` (a `Shown`, or `None` when the page showed only the original) before it calls
+`post()` sets `self.shown` (a `TranslationShown`, or `None` when the page showed only the original) before it calls
 `record_agreed(agreed)`, and the base method passes `shown=self.shown` to `record_many()`. An override
 that calls `super()` keeps recording the language and notice with no change; one that does not has to
 read `self.shown`, and the documentation says so (FR-019). Changing the signature would break every

@@ -1468,9 +1468,7 @@ class TestDisclosurePageForAnAcceptanceOnATranslation:
             markdown="Korrigierte Fassung",
             summary="Korrigierte Zusammenfassung",
         )
-        self.someone = agreed_in_german(
-            self.version, self.now - timedelta(days=5)
-        ).user
+        self.someone = agreed_in_german(self.version, self.now - timedelta(days=5)).user
         client.force_login(disclosure_producer)
         self.client = client
         self.url = reverse("admin:mvp_compliance_disclosure_changelist")

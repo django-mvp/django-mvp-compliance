@@ -1008,12 +1008,12 @@ change to the wording of the notice changes nothing already recorded. The two ar
 together: a language without its notice, or a notice without its language, is refused by the
 database.
 
-`record()` and `record_many()` take them as `shown`, a `Shown`:
+`record()` and `record_many()` take them as `shown`, a `TranslationShown`:
 
 ```python
-from mvp_compliance.models import Acceptance, Shown
+from mvp_compliance.models import Acceptance, TranslationShown
 
-shown = Shown(
+shown = TranslationShown(
     notice="This text is a translation. The original, written in English, is the text "
     "you agree to.",
     language="de",
@@ -1022,7 +1022,7 @@ Acceptance.objects.record(user, version, shown=shown)
 Acceptance.objects.record_many(user, versions, shown=shown)
 ```
 
-`Shown(notice, language, languages={})` is a frozen dataclass. `notice` and `language` are
+`TranslationShown(notice, language, languages={})` is a frozen dataclass. `notice` and `language` are
 both required and an empty one raises `RecordError`. `languages` maps the primary key of a
 version to the language of the translation shown for that version's own text, for a page that
 showed one version in another language than the rest; `shown.language_for(version.pk)` gives
@@ -1030,7 +1030,7 @@ that language, or `language` for a version not in the mapping. With no `shown`, 
 are empty.
 
 An acceptance that already exists is returned untouched, so recording again with a different
-`Shown` never changes what the first recording kept. `records.produce()` uses the language and
+`TranslationShown` never changes what the first recording kept. `records.produce()` uses the language and
 the moment of the acceptance to find, in the translation's history, the wording that was live
 when it was given, as [Producing what is held](#producing-what-is-held) describes.
 

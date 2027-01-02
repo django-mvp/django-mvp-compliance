@@ -37,7 +37,7 @@ from mvp_compliance.models import (
     Disclosure,
     Document,
     RecordError,
-    Shown,
+    TranslationShown,
     Version,
     main_language,
 )
@@ -3544,7 +3544,9 @@ class TestAgreementInTheReadersLanguage:
         acceptance = Acceptance.objects.get()
         assert acceptance.language == "de"
         assert acceptance.translation_notice == self.notice().text
-        assert seen == [Shown(self.notice().text, "de", {acceptance.version_id: "de"})]
+        assert seen == [
+            TranslationShown(self.notice().text, "de", {acceptance.version_id: "de"})
+        ]
 
     def test_the_view_has_no_shown_when_the_page_showed_the_original(
         self, signed_in, monkeypatch

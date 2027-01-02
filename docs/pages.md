@@ -788,7 +788,7 @@ class ProjectAgreementView(AgreementView):
         AuditEntry.objects.create(user=self.request.user, versions=len(versions))
 ```
 
-The view sets `self.shown` before it calls `record_agreed()`: a `mvp_compliance.models.Shown`
+The view sets `self.shown` before it calls `record_agreed()`: a `mvp_compliance.models.TranslationShown`
 holding the notice and language the page showed, or `None` when it showed only the original. The
 package's `record_agreed()` passes it on, so an override that calls `super()` keeps recording the
 language and the notice. An override that writes the acceptances itself has to read `self.shown`

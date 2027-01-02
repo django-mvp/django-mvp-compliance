@@ -21,7 +21,13 @@ from django.test import override_settings
 from demo.models import Upload
 from demo.personal_data import Uploads
 from mvp_compliance.deletion import delete_account
-from mvp_compliance.models import Acceptance, Document, Shown, Translation, Version
+from mvp_compliance.models import (
+    Acceptance,
+    Document,
+    TranslationShown,
+    Translation,
+    Version,
+)
 from mvp_compliance.reading import ReaderLanguage, TranslationNotice
 
 PASSWORD = "password"
@@ -843,7 +849,7 @@ class Command(BaseCommand):
                 version = Version.objects.get(document__name=name, number=number)
                 with on(*day):
                     Acceptance.objects.record(
-                        person, version, shown=Shown(notice, "de")
+                        person, version, shown=TranslationShown(notice, "de")
                     )
             self.stdout.write(f"  {email}: {len(accepted)} given in German")
 
