@@ -26,13 +26,13 @@ with the story that adds the name.
 its stored HTML with the notice and a link to the original; the link serves the version's HTML at the
 same address; the page in French serves the original with no notice.
 
-### Group 1 — the document page
+### Group 2 — the document page
 
 - [ ] T005 [US1] Write failing view tests in `tests/test_views.py` for every acceptance scenario of US-1: a translation served in place of the version (stored HTML, no Markdown rendered), the notice and its link, `?original=1` serving the original with a link back, no translation or another language serving the original with no notice, a superseded version served translated with its replaced banner, a regional variant served the general translation, a translation on a pending version / in a language no longer offered / in the main language not served, a corrected wording served rather than the earlier one, the translated text marked with its `lang`, a notice document served like any, and a site offering one language or no `LANGUAGES` unchanged including its query count; plus the query count equal with and without a translation (SC-006).
 - [ ] T006 [US1] Extend `DocumentView` in `mvp_compliance/views.py` and `document_detail.html` to serve the translation, the notice and the links, and to mark its `lang`.
 - [ ] T007 [P] [US1] Document the reader's language, what is served and when, the notice and the `?original=1` address in `docs/pages.md` and add the `README.md` line; write the changelog fragment `changelog.d/<timestamp>_reading-in-your-own-language.md`.
 
-### Group 2 — the demo can switch language
+### Group 3 — the demo can switch language
 
 - [ ] T008 [US1] Add `LocaleMiddleware` to the demo's middleware after the session middleware and mount Django's `i18n` urls in `demo/urls.py`, so django-mvp's language switcher draws. Add one collected check to `tests_demo/test_demo.py` over `Translation.objects.live()` in the demo's offered languages: each is served with the notice to a reader in its language and the original without it to another, and the Spanish impressum (a language the demo does not offer) is not served, and a paragraph to `docs/how-to/use-the-demo.md`.
 
@@ -48,13 +48,13 @@ language and the notice.
 **Independent Test**: agree on a page in German; the acceptance points at the version, holds `de` and
 the notice as shown; changing the notice's catalogue entry afterwards changes nothing recorded.
 
-### Group 1 — the record
+### Group 4 — the record
 
 - [ ] T009 [US2] Write failing tests in `tests/test_models.py`, `tests/test_migrations.py` and `tests/test_factories.py` for the two new fields: `record()` and `record_many()` keep the language and notice given and none by default, an existing acceptance returned untouched, both-or-neither enforced by the constraint, a recorded notice unchanged when the catalogue changes (SC-003), and the migration leaving every existing acceptance identical (SC-004) and reading as the original.
 - [ ] T010 [US2] Add the `Shown` dataclass, `Acceptance.language` and `Acceptance.translation_notice` with their constraint, the per-version language and `shown` argument on `fields_of()`, `record()` and `record_many()`, and the migration `0005_acceptance_language_and_notice.py`. Update the model factory if it lists fields.
 - [ ] T011 [P] [US2] Document the two fields in `docs/models.md`, with what each is for, and write the changelog fragment naming the personal data added and the `record()` / `record_many()` change.
 
-### Group 2 — the agreement page
+### Group 5 — the agreement page
 
 - [ ] T012 [US2] Write failing tests in `tests/test_views.py` for every acceptance scenario of US-2: translated summaries and the link to the document's page in the reader's language, the notice shown once for any translated text, a person who never agreed before (no changes listed) with a live translation of the version in force seeing the notice and recording the language, an original summary on a translated page marked as untranslated, an acceptance of the version recording the language and the notice exactly as printed, an acceptance on an original-only page recording neither, every acceptance from a translated page carrying them (D7), a translation corrected or put live between drawing and submitting (on a required document; an optional-only page keeps today's behaviour, D14) recording nothing for that document and drawing the page again as changed, the submitted language deciding what is recorded, a code that is neither the main language nor offered counting as a change, a reader in the main language on a multi-language site recording neither field, a submission with no `reading` or `shown` field recording as the original, a single-language site drawing no hidden fields and recording as before, and a project override that calls `super().record_agreed(versions)` still recording the language and notice.
 - [ ] T013 [US2] Extend `AgreementView` in `mvp_compliance/views.py` (`get_entries(reader)`, `get_context_data`, `post`, `self.shown`, with `record_agreed(versions)` unchanged), `agreement.html` and the `compliance/outstanding` component as in the plan.
@@ -72,7 +72,7 @@ the notice as shown; changing the notice's catalogue entry afterwards changes no
 **Independent Test**: record an acceptance on a German page, correct the German translation, produce
 everything held about the person and download their copy: both show the wording live when it was given.
 
-### Group 1 — produce and copy
+### Group 6 — produce and copy
 
 - [ ] T016 [US3] Write failing tests in `tests/test_records.py`, `tests/test_personal_data.py` and `tests/test_admin.py` for every acceptance scenario of US-3: the language, the wording and summary live at that moment and the recorded notice on the staff page, in the person's readable copy and in its data; the wording found by history (the wording live then, the one it replaced before that, none before the first, a language no longer offered, a draft never) with `produce()`'s query count equal for one and for several translated acceptances; an acceptance given on the original unchanged, including the number of queries of `produce()`; a translation corrected after the acceptance not shown; a language no longer offered still producing what was shown; and a site with no acceptance that holds a language showing no new column (FR-017).
 - [ ] T017 [US3] Extend `AcceptanceEntry` and `records.produce()` (one more read only when an acceptance holds a language, the wording chosen in Python by `published_at` at or before `accepted_at`), the `agreements` section of `personal_data.py` (four columns: language, wording, summary, notice), and `admin/mvp_compliance/disclosure/acceptances.html`.
