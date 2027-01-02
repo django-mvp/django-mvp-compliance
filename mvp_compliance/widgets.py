@@ -15,8 +15,8 @@ class MarkdownEditorWidget(forms.Textarea):
     editor can produce exists outside this declaration.
     """
 
-    #: (name, label) pairs, in toolbar order. Names are EasyMDE's own built-in
-    #: action names, so ``markdown-editor.js`` hands each straight to the library.
+    #: (name, label) pairs, in toolbar order. ``markdown-editor.js`` maps each
+    #: name to its action: EasyMDE's own, or the package's heading control.
     TOOLBAR = [
         ("heading", _("Heading")),
         ("bold", _("Bold")),
