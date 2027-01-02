@@ -149,7 +149,7 @@ def test_the_documentation_is_mounted_and_its_menu_leads_to_a_legal_document(cli
 
 
 def read_in(client, language, row):
-    """Open the page showing ``row``'s version as a reader whose language is ``language``."""
+    """Open the page showing ``row``'s version as a reader in ``language``."""
     address = reverse("mvp_compliance:document", args=[row.version.document.slug])
     if row.version.status != Version.Status.CURRENT:
         address = f"{address}?version={row.version.number}"
