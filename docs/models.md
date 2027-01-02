@@ -1030,8 +1030,9 @@ that language, or `language` for a version not in the mapping. With no `shown`, 
 are empty.
 
 An acceptance that already exists is returned untouched, so recording again with a different
-`Shown` never changes what the first recording kept. Use the language and the moment of the
-acceptance to find, in a translation's history, the wording that was live when it was given.
+`Shown` never changes what the first recording kept. `records.produce()` uses the language and
+the moment of the acceptance to find, in the translation's history, the wording that was live
+when it was given, as [Producing what is held](#producing-what-is-held) describes.
 
 ### Optional evidence
 
@@ -1078,7 +1079,8 @@ turned off again.
 ### Producing what is held
 
 Everything the package holds about one person, assembled into one answer rather than a
-query per document:
+query per document, and one further query in all when any acceptance was given on a
+translated page:
 
 ```python
 from mvp_compliance.records import produce
@@ -1102,7 +1104,21 @@ entry.version         # "2026.1" — Version.number
 entry.accepted_at     # the moment this acceptance was recorded
 entry.ip_address      # the address the request came from, or None
 entry.wording         # the HTML stored on that version at publication, in full
+entry.language        # "de" when it was given on a German page, else ""
+entry.language_name   # "German", or "" for an acceptance given on the original
+entry.notice          # the words of the notice shown, as the person read them
+entry.translated_wording   # the stored HTML of the German wording live when it was given
+entry.translated_summary   # the German summary live when it was given, as plain text
 ```
+
+An acceptance given on a translated page carries the last four from the translation's own
+history: `translated_wording` and `translated_summary` are the wording that had been put live
+most recently at or before `accepted_at`, in the language the person was shown. A wording put
+live later, a correction made later and a draft are never chosen, so a later correction never
+shows as what the person read. A language the site has since stopped offering still gives its
+wording. An acceptance given on a translation that has no wording at that moment keeps its
+language and notice and has empty wording and summary. Every one of these is `""` for an
+acceptance given on the original.
 
 Each entry's `wording` is `Version.html` exactly as it was stored at publication — never
 rendered again here, and never the current wording of a document whose version has since
