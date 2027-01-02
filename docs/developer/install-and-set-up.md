@@ -54,6 +54,6 @@ What you have so far serves documents and records agreements. Each of these is a
 |---|---|
 | Stop a signed-in person who has not agreed | [Enforcement](../enforcement.md) |
 | Let readers read a document in their own language | [How to offer a document in your readers' languages](offer-a-document-in-your-readers-languages.md) |
-| Give a person a copy of their data | [Declare what the project holds about a person](declare-what-the-project-holds-about-a-person.md) |
-| Let a person delete their account | [Delete an account](delete-an-account.md) |
+| Give a person a copy of their data | [Declare what the project holds about a person](../how-to/declare-what-the-project-holds-about-a-person.md) |
+| Let a person delete their account | [Delete an account](../how-to/delete-an-account.md) |
 | Send an email when a version is published | [Announcing a publication](../announcing.md) |

@@ -20,7 +20,7 @@ the documents they agreed to, takes a copy of their data and deletes their accou
 
 ## Where to look
 
-- [How to install and set up the package](how-to/install-and-set-up.md) takes a django-mvp
+- [How to install and set up the package](developer/install-and-set-up.md) takes a django-mvp
   project to documents served as pages, and points to each optional part.
 - [How to use the demo](how-to/use-the-demo.md) is where to start in the demo project: who to
   sign in as, and what each account shows.
@@ -32,7 +32,7 @@ the documents they agreed to, takes a copy of their data and deletes their accou
 - [Announcing a publication](announcing.md) and
   [Producing everything held about a person](disclosure.md) cover what the package tells your
   code, and what it can produce about one person.
-- [How to offer a document in your readers' languages](how-to/offer-a-document-in-your-readers-languages.md)
+- [How to offer a document in your readers' languages](developer/offer-a-document-in-your-readers-languages.md)
   covers showing a translation to readers in their own language, with the original one step away.
 - [URLs, menu entries and components](reference/urls-and-components.md) lists every address the
   package mounts, its Account Center entries, its components and its template tag.
@@ -45,7 +45,7 @@ the documents they agreed to, takes a copy of their data and deletes their accou
 ```{toctree}
 :hidden:
 
-how-to/install-and-set-up
+developer/install-and-set-up
 how-to/use-the-demo
 ```
 
@@ -56,7 +56,7 @@ how-to/use-the-demo
 authoring
 models
 announcing
-how-to/offer-a-document-in-your-readers-languages
+developer/offer-a-document-in-your-readers-languages
 reference/settings
 reference/urls-and-components
 ```

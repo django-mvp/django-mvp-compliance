@@ -2,7 +2,7 @@
 
 The addresses `mvp_compliance.urls` mounts, the entries the package adds to django-mvp's Account
 Center, and the components its pages are built from. To mount the URLs, see
-[how to install and set up the package](../how-to/install-and-set-up.md).
+[how to install and set up the package](../developer/install-and-set-up.md).
 
 ## URLs
 
@@ -51,7 +51,7 @@ them, and a project page of its own can place them.
 `<c-compliance.translation_notice :notice="notice" :original="original" />`
 : The notice that a text is a translation, or that it is the original, with a link to the other
   when `original` is given. See
-  [how to offer a document in your readers' languages](../how-to/offer-a-document-in-your-readers-languages.md).
+  [how to offer a document in your readers' languages](../developer/offer-a-document-in-your-readers-languages.md).
 
 `<c-compliance.copy_value :value="value" />`
 : One value in a copy of a person's data: a link to its file, the text, or an em dash when there is
