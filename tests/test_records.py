@@ -1,17 +1,25 @@
 """Tests for mvp_compliance.records."""
 
 import dataclasses
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest import mock
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.test import override_settings
+from django.utils import timezone
 
-from mvp_compliance.records import PersonalRecord, produce, resolve_subject
+from mvp_compliance.models import Translation
+from mvp_compliance.records import (
+    AcceptanceEntry,
+    PersonalRecord,
+    produce,
+    resolve_subject,
+)
 from tests.factories import (
     AcceptanceFactory,
     DocumentFactory,
+    TranslationFactory,
     UserFactory,
     VersionFactory,
 )
@@ -330,3 +338,156 @@ class TestResolveSubjectWithoutAnEmailField:
 
         with mock.patch.object(user_model._meta, "get_field", without_email):
             assert resolve_subject("41") == "41"
+
+
+NOTICE = "Dies ist eine Übersetzung. Das Original gilt."
+
+
+def put_live_at(version, moment, language="de", **fields):
+    """Put a wording of ``version`` live in ``language`` as of ``moment``."""
+    translation = TranslationFactory(version=version, language=language, **fields)
+    translation.publish()
+    Translation._base_manager.filter(pk=translation.pk).update(published_at=moment)
+    translation.refresh_from_db()
+    return translation
+
+
+def agreed_in_german(version, moment, user=None):
+    """Record an acceptance given at ``moment`` on a page shown in German."""
+    return AcceptanceFactory(
+        user=user or UserFactory(),
+        version=version,
+        accepted_at=moment,
+        language="de",
+        translation_notice=NOTICE,
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("site_languages")
+class TestAnAcceptanceGivenOnATranslation:
+    """What was shown is found from the history of the wording (FR-014, FR-015)."""
+
+    @pytest.fixture(autouse=True)
+    def wordings(self, site_languages):
+        self.now = timezone.now()
+        self.version = VersionFactory(summary="What changed")
+        self.version.publish()
+        self.first = put_live_at(
+            self.version,
+            self.now - timedelta(days=10),
+            markdown="Erste Fassung",
+            summary="Erste Zusammenfassung",
+        )
+        self.second = put_live_at(
+            self.version,
+            self.now - timedelta(days=2),
+            markdown="Korrigierte Fassung",
+            summary="Korrigierte Zusammenfassung",
+        )
+
+    def produced_for(self, moment):
+        acceptance = agreed_in_german(self.version, moment)
+        (entry,) = produce(acceptance.subject).sections[0].entries
+        return entry
+
+    def test_it_carries_the_language_the_notice_and_the_wording_live_then(self):
+        entry = self.produced_for(self.now - timedelta(days=5))
+
+        assert entry.language == "de"
+        assert entry.notice == NOTICE
+        assert entry.translated_wording == self.first.html
+        assert entry.translated_summary == "Erste Zusammenfassung"
+
+    def test_a_correction_made_after_it_is_never_chosen(self):
+        entry = self.produced_for(self.now - timedelta(days=5))
+
+        assert entry.translated_wording != self.second.html
+
+    def test_a_wording_live_at_that_moment_is_chosen_over_the_one_it_replaced(self):
+        entry = self.produced_for(self.second.published_at)
+
+        assert entry.translated_wording == self.second.html
+        assert entry.translated_summary == "Korrigierte Zusammenfassung"
+
+    def test_a_wording_put_live_after_it_is_never_chosen_so_none_is_shown(self):
+        entry = self.produced_for(self.first.published_at - timedelta(seconds=1))
+
+        assert (entry.language, entry.notice) == ("de", NOTICE)
+        assert (entry.translated_wording, entry.translated_summary) == ("", "")
+
+    def test_a_draft_is_never_chosen(self):
+        draft = TranslationFactory(version=self.version, language="fr")
+        acceptance = AcceptanceFactory(
+            version=self.version,
+            language="fr",
+            translation_notice=NOTICE,
+            accepted_at=self.now,
+        )
+
+        (entry,) = produce(acceptance.subject).sections[0].entries
+
+        assert draft.published_at is None
+        assert entry.language == "fr"
+        assert entry.translated_wording == ""
+
+    def test_a_language_the_site_no_longer_offers_still_produces_what_was_shown(self):
+        acceptance = agreed_in_german(self.version, self.now - timedelta(days=5))
+
+        with override_settings(LANGUAGES=[("en", "English")]):
+            (entry,) = produce(acceptance.subject).sections[0].entries
+
+        assert entry.translated_wording == self.first.html
+
+    def test_it_names_the_language_for_the_reader_of_the_page(self):
+        entry = self.produced_for(self.now)
+
+        assert entry.language_name == "German"
+
+    def test_it_costs_two_queries_however_many_were_given_on_a_translation(
+        self, django_assert_num_queries
+    ):
+        someone = UserFactory()
+        agreed_in_german(self.version, self.now, user=someone)
+        with django_assert_num_queries(2):
+            produce(str(someone.pk))
+
+        for _ in range(3):
+            other = VersionFactory()
+            other.publish()
+            put_live_at(other, self.now - timedelta(days=1))
+            agreed_in_german(other, self.now, user=someone)
+
+        with django_assert_num_queries(2):
+            (section,) = produce(str(someone.pk)).sections
+
+        assert len(section.entries) == 4
+        assert all(entry.translated_wording for entry in section.entries)
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("site_languages")
+class TestAnAcceptanceGivenOnTheOriginal:
+    def test_it_carries_nothing_of_a_translation_at_the_cost_it_had(
+        self, django_assert_num_queries
+    ):
+        someone = UserFactory()
+        version = VersionFactory()
+        version.publish()
+        put_live_at(version, timezone.now() - timedelta(days=1))
+        AcceptanceFactory(user=someone, version=version)
+
+        with django_assert_num_queries(1):
+            (section,) = produce(str(someone.pk)).sections
+
+        (entry,) = section.entries
+        assert (entry.language, entry.notice) == ("", "")
+        assert (entry.translated_wording, entry.translated_summary) == ("", "")
+        assert entry.language_name == ""
+
+    def test_an_entry_built_without_the_new_fields_still_builds(self):
+        entry = AcceptanceEntry(
+            "Terms", "2026.1", 1, datetime(2026, 1, 1, tzinfo=UTC), None, "<p>x</p>"
+        )
+
+        assert entry.language == ""
