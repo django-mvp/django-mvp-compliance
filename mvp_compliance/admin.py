@@ -43,8 +43,8 @@ def kept_language_note(code: str) -> str:
         longer offers it.
     """
     if code == main_language():
-        return _("This is now the site's main language.")
-    return _("The site no longer offers this language.")
+        return str(_("This is now the site's main language."))
+    return str(_("The site no longer offers this language."))
 
 
 class MissingTranslationFilter(admin.SimpleListFilter):

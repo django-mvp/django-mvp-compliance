@@ -6,6 +6,7 @@ import re
 import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from django.core.files.base import ContentFile
@@ -17,6 +18,7 @@ from django.utils.functional import Promise
 from django.utils.module_loading import import_string
 
 from mvp_compliance.models import Acceptance
+from mvp_compliance import personal_data
 from mvp_compliance.personal_data import (
     AgreementsPersonalData,
     CopiedFile,
@@ -278,6 +280,50 @@ class TestErase:
         self, kind, says
     ):
         assert kind().says_how_erased is says
+
+
+class TestTheDeclarationIsReadOncePerProcess:
+    def test_repeated_questions_import_each_kind_once(self, settings):
+        settings.MVP_COMPLIANCE_PERSONAL_DATA = [
+            "tests.kinds.DeletesNotes",
+            "tests.kinds.WithAccount",
+        ]
+
+        with mock.patch.object(
+            personal_data, "import_string", wraps=import_string
+        ) as importing:
+            get_personal_data()
+            deletion_offered()
+            deletion_offered()
+
+        assert importing.call_count == 2
+
+    def test_a_changed_declaration_is_read_again(self, settings):
+        settings.MVP_COMPLIANCE_PERSONAL_DATA = ["tests.kinds.Notes"]
+        before = get_personal_data()
+        settings.MVP_COMPLIANCE_PERSONAL_DATA = ["tests.kinds.Custom"]
+
+        after = get_personal_data()
+
+        assert [type(kind) for kind in before] == [Notes]
+        assert [type(kind) for kind in after] == [Custom]
+
+    def test_each_read_hands_out_new_instances(self, settings):
+        settings.MVP_COMPLIANCE_PERSONAL_DATA = ["tests.kinds.Notes"]
+
+        (first,) = get_personal_data()
+        (second,) = get_personal_data()
+
+        assert first is not second
+
+    def test_a_kind_that_cannot_be_loaded_is_logged(self, settings, caplog):
+        personal_data.logged_failures.clear()
+        settings.MVP_COMPLIANCE_PERSONAL_DATA = ["tests.nowhere.Notes"]
+
+        offered = deletion_offered()
+
+        assert offered is False
+        assert "cannot be loaded" in caplog.text
 
 
 class TestKindPath:
