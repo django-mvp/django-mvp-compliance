@@ -195,7 +195,7 @@ about on every request, because the answer is not remembered, and that is what m
 permission away take effect on their next request. The cost is the queries Django makes to read
 that account's permissions.
 
-## A form submission, and a request for part of a page
+## A form submission, a request for part of a page, and a script
 
 Letting either through would leave a way to keep using the site without agreeing, so both are
 stopped.
