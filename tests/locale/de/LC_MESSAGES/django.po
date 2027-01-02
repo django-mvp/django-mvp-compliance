@@ -83,6 +83,17 @@ msgstr "Original lesen"
 
 #, python-format
 msgid ""
+"This is the original, written in %(language)s. A translation in "
+"%(translation)s is available."
+msgstr ""
+"Dies ist das Original in %(language)s. Eine Übersetzung in %(translation)s "
+"steht bereit."
+
+msgid "Read the translation"
+msgstr "Übersetzung lesen"
+
+#, python-format
+msgid ""
 "Some of the documents below are shown in translation. What you agree to is "
 "the original, written in %(language)s. Use “%(link)s” beside a document to "
 "read it."

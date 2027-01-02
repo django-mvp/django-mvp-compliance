@@ -6,6 +6,7 @@ import re
 import tempfile
 import time
 import zipfile
+from contextlib import nullcontext
 from datetime import timedelta
 from html.parser import HTMLParser
 from pathlib import Path
@@ -37,6 +38,7 @@ from mvp_compliance.models import (
     Version,
 )
 from mvp_compliance.personal_data import PersonalData
+from mvp_compliance.reading import ReaderLanguage, TranslationNotice
 from mvp_compliance.rendering import MarkdownRenderer
 from mvp_compliance.signals import account_deleted, personal_data_copied
 from mvp_compliance.views import AgreementView
@@ -44,6 +46,7 @@ from tests.factories import (
     AcceptanceFactory,
     DocumentFactory,
     NoteFactory,
+    TranslationFactory,
     UserFactory,
     VersionFactory,
     published,
@@ -520,6 +523,262 @@ class TestSupersededVersionAlert:
         content = client.get(version_address(document, current.number)).content.decode()
 
         assert 'role="note"' not in content
+
+
+def translated(document, markdown="Original wording", wording="Deutscher Text"):
+    """Publish a version of ``document`` with a German translation that is live."""
+    version = VersionFactory(document=document, markdown=markdown, pending=True)
+    row = TranslationFactory(
+        version=version, language="de", markdown=wording, live=True
+    )
+    version.publish()
+    return version, row
+
+
+def read_in(client, language, address):
+    """Open ``address`` as a reader whose language is ``language``."""
+    with translation.override(language):
+        return client.get(address)
+
+
+def wrapped_in(content, language, html):
+    """Whether ``html`` is the content of an element marked ``lang=language``."""
+    return bool(re.search(rf'lang="{language}"[^>]*>{re.escape(html)}', content))
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("site_languages")
+class TestDocumentInTheReadersLanguage:
+    """FS-016 US-1: a reader whose language has a live translation of the version
+    shown is served it, with the notice and the way to the original."""
+
+    def test_the_stored_translation_is_served_in_place_of_the_version(self, client):
+        version, row = translated(DocumentFactory())
+
+        with patch.object(
+            MarkdownRenderer, "render", side_effect=AssertionError("rendered")
+        ):
+            response = read_in(client, "de", document_address(version.document))
+
+        content = response.content.decode()
+        assert response.status_code == 200
+        assert row.html in content
+        assert version.html not in content
+        assert response.context["reading"] == row
+
+    def test_the_translated_text_is_marked_with_its_language(self, client):
+        version, row = translated(DocumentFactory())
+
+        content = read_in(
+            client, "de", document_address(version.document)
+        ).content.decode()
+
+        assert wrapped_in(content, "de", row.html)
+
+    def test_the_notice_is_drawn_with_a_link_to_the_original(self, client):
+        version, _row = translated(DocumentFactory())
+        address = document_address(version.document)
+        notice = TranslationNotice.for_document(ReaderLanguage("de"))
+
+        response = read_in(client, "de", address)
+
+        content = response.content.decode()
+        assert response.context["notice"] == notice
+        assert response.context["original_url"] == f"{address}?original=1"
+        assert notice.text in content
+        assert f'href="{address}?original=1">{notice.link_label}</a>' in content
+
+    def test_the_original_is_served_at_the_same_address_on_request(self, client):
+        version, row = translated(DocumentFactory())
+        address = document_address(version.document)
+
+        response = read_in(client, "de", f"{address}?original=1")
+
+        content = response.content.decode()
+        assert version.html in content
+        assert row.html not in content
+        assert wrapped_in(content, "en", version.html)
+        assert response.context["reading"] is None
+        assert response.context["original_url"] == ""
+
+    def test_the_original_leads_back_to_the_translation(self, client):
+        version, _row = translated(DocumentFactory())
+        address = document_address(version.document)
+        notice = TranslationNotice.for_original(ReaderLanguage("de"), "de")
+
+        response = read_in(client, "de", f"{address}?original=1")
+
+        content = response.content.decode()
+        assert response.context["notice"] == notice
+        assert response.context["translation_url"] == address
+        assert f'href="{address}">{notice.link_label}</a>' in content
+
+    def test_the_original_is_asked_for_beside_the_version(self, client):
+        document = DocumentFactory()
+        first, row = translated(document)
+        published(document, "Second wording")
+        address = version_address(document, first.number)
+
+        shown = read_in(client, "de", address)
+        original = read_in(client, "de", f"{address}&original=1")
+
+        assert shown.context["original_url"] == f"{address}&original=1"
+        assert original.context["translation_url"] == address
+        assert row.html in shown.content.decode()
+        assert first.html in original.content.decode()
+
+    @pytest.mark.parametrize("language", ["fr", "en"])
+    def test_a_reader_with_no_translation_is_served_the_original_alone(
+        self, client, language
+    ):
+        version, row = translated(DocumentFactory())
+        address = document_address(version.document)
+
+        for asked in (address, f"{address}?original=1"):
+            response = read_in(client, language, asked)
+
+            content = response.content.decode()
+            assert version.html in content
+            assert row.html not in content
+            assert wrapped_in(content, "en", version.html)
+            assert response.context["reading"] is None
+            assert response.context["notice"] is None
+            assert response.context["original_url"] == ""
+            assert response.context["translation_url"] == ""
+
+    def test_a_superseded_version_is_served_translated_and_still_replaced(self, client):
+        document = DocumentFactory()
+        first, row = translated(document)
+        published(document, "Second wording")
+
+        response = read_in(client, "de", version_address(document, first.number))
+
+        content = response.content.decode()
+        notice = response.context["notice"]
+        assert row.html in content
+        assert content.count('role="note"') == 1
+        assert (
+            content.index('role="note"')
+            < content.index(notice.text)
+            < content.index(row.html)
+        )
+
+    def test_a_version_is_served_its_own_translation_never_another(self, client):
+        document = DocumentFactory()
+        first, _row = translated(document, "First wording", "Erster Text")
+        published(document, "Second wording")
+
+        response = read_in(client, "de", document_address(document))
+
+        assert response.context["reading"] is None
+        assert response.context["notice"] is None
+        assert first.html not in response.content.decode()
+
+    def test_a_regional_reader_is_served_the_general_translation(self, client):
+        version, row = translated(DocumentFactory())
+
+        response = read_in(client, "de-at", document_address(version.document))
+
+        assert row.html in response.content.decode()
+
+    def test_a_translation_of_a_pending_version_is_not_served(self, client):
+        document = DocumentFactory()
+        current = published(document, "First wording")
+        pending = VersionFactory(document=document, pending=True)
+        row = TranslationFactory(version=pending, language="de", live=True)
+
+        response = read_in(client, "de", document_address(document))
+
+        assert current.html in response.content.decode()
+        assert row.html not in response.content.decode()
+        assert response.context["reading"] is None
+
+    def test_a_translation_in_a_language_no_longer_offered_is_not_served(self, client):
+        version, row = translated(DocumentFactory())
+
+        with override_settings(LANGUAGES=[("en", "English"), ("fr", "French")]):
+            response = read_in(client, "de", document_address(version.document))
+
+        assert version.html in response.content.decode()
+        assert row.html not in response.content.decode()
+        assert response.context["notice"] is None
+
+    def test_a_translation_in_the_main_language_is_not_served(self, client):
+        version, row = translated(DocumentFactory())
+
+        with override_settings(LANGUAGE_CODE="de"):
+            response = read_in(client, "de", document_address(version.document))
+
+        assert version.html in response.content.decode()
+        assert row.html not in response.content.decode()
+        assert response.context["notice"] is None
+
+    def test_a_corrected_wording_is_served_never_the_earlier_one(self, client):
+        version, earlier = translated(DocumentFactory())
+        corrected = TranslationFactory(
+            version=version, language="de", markdown="Korrigierter Text", live=True
+        )
+
+        content = read_in(
+            client, "de", document_address(version.document)
+        ).content.decode()
+
+        assert corrected.html in content
+        assert earlier.html not in content
+
+    def test_a_notice_is_served_like_any_document(self, client):
+        version, row = translated(DocumentFactory(kind=Document.Kind.NOTICE))
+
+        response = read_in(client, "de", document_address(version.document))
+
+        assert row.html in response.content.decode()
+        assert response.context["notice"] == TranslationNotice.for_document(
+            ReaderLanguage("de")
+        )
+
+    def test_the_query_count_is_the_same_whether_or_not_a_translation_is_served(
+        self, client, django_assert_num_queries
+    ):
+        plain = DocumentFactory()
+        published(plain)
+        version, _row = translated(DocumentFactory())
+        address = document_address(version.document)
+        read_in(client, "de", document_address(plain))  # warm caches
+
+        with CaptureQueriesContext(connection) as none_to_serve:
+            read_in(client, "de", document_address(plain))
+        with CaptureQueriesContext(connection) as main_language_reader:
+            read_in(client, "en", document_address(plain))
+        with django_assert_num_queries(len(none_to_serve)):
+            read_in(client, "de", address)
+        with django_assert_num_queries(len(none_to_serve)):
+            read_in(client, "de", f"{address}?original=1")
+
+        assert len(none_to_serve) == len(main_language_reader) + 1
+
+
+@pytest.mark.django_db
+class TestDocumentOnASiteOfOneLanguage:
+    """FS-016 US-1: a site that offers no other language is served as before."""
+
+    @pytest.mark.parametrize("languages", [None, [("en", "English")]])
+    def test_the_original_is_served_and_nothing_more_is_read(self, client, languages):
+        with override_settings(LANGUAGES=[("en", "English"), ("de", "German")]):
+            version, row = translated(DocumentFactory())
+        address = document_address(version.document)
+        site = override_settings(LANGUAGES=languages) if languages else nullcontext()
+
+        with site:
+            read_in(client, "en", address)  # warm caches
+            with CaptureQueriesContext(connection) as main_language_reader:
+                read_in(client, "en", address)
+            with CaptureQueriesContext(connection) as german_reader:
+                response = read_in(client, "de", address)
+
+        assert version.html in response.content.decode()
+        assert row.html not in response.content.decode()
+        assert response.context["notice"] is None
+        assert len(german_reader) == len(main_language_reader)
 
 
 @pytest.mark.django_db

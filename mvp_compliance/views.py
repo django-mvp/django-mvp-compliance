@@ -6,7 +6,7 @@ from collections.abc import Callable
 from datetime import datetime
 from functools import wraps
 from typing import IO, Any, cast
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import unquote, urlencode, urljoin, urlsplit
 
 from django.apps import apps
 from django.conf import settings
@@ -48,6 +48,7 @@ from mvp_compliance.models import (
     Acceptance,
     Document,
     RecordError,
+    Translation,
     Version,
 )
 from mvp_compliance.personal_data import (
@@ -56,6 +57,7 @@ from mvp_compliance.personal_data import (
     PersonalDataCopy,
     get_personal_data,
 )
+from mvp_compliance.reading import ReaderLanguage, TranslationNotice
 from mvp_compliance.signals import account_deleted, personal_data_copied
 
 
@@ -107,18 +109,92 @@ class DocumentView(MVPDetailView):
     model = Document
     template_name = "mvp_compliance/document_detail.html"
     version: Version | None = None
+    translation: Translation | None = None
+    translation_read = False
 
     def get_queryset(self):
         """Return the documents with a version in force."""
         return Document.objects.readable()
 
     def get_context_data(self, **kwargs):
-        """Add the version shown, the documents to list and the published versions."""
+        """Add the version shown, the documents to list and the published versions.
+
+        A reader whose language has a live translation of the version shown is
+        given it as ``reading``, with the ``notice`` that it is a translation and
+        ``original_url`` to the original. ``?original=1`` gives no ``reading``, and
+        a ``notice`` with ``translation_url`` back to the translation. Each is
+        empty when there is nothing to show.
+        """
         context = super().get_context_data(**kwargs)
         context["version"] = self.get_version()
         context["documents"] = Document.objects.readable().order_by("name")
         context["versions"] = self.object.versions.published().order_by("-published_at")
+        context.update(self.get_reading())
         return context
+
+    def get_reading(self) -> dict[str, Any]:
+        """Work out what the page offers a reader who has a translation.
+
+        Returns:
+            The context ``reading``, ``notice``, ``original_url`` and
+            ``translation_url``, all empty for a reader with no translation of
+            the version shown.
+        """
+        reading: dict[str, Any] = {
+            "reading": None,
+            "notice": None,
+            "original_url": "",
+            "translation_url": "",
+        }
+        translation = self.get_translation()
+        if translation is None:
+            return reading
+        reader = ReaderLanguage.active()
+        if self.request.GET.get("original") == "1":
+            reading["notice"] = TranslationNotice.for_original(
+                reader, translation.language
+            )
+            reading["translation_url"] = self.get_address()
+        else:
+            reading["reading"] = translation
+            reading["notice"] = TranslationNotice.for_document(reader)
+            reading["original_url"] = self.get_address(original=True)
+        return reading
+
+    def get_translation(self) -> Translation | None:
+        """Return the live translation that serves this reader, if there is one.
+
+        One query when the site offers a language the reader can be served in,
+        and none otherwise. Read once for a request, and read when the original
+        is asked for too, so the page can lead back to it.
+
+        Returns:
+            The wording of the version shown in the reader's language.
+        """
+        if not self.translation_read:
+            version = self.get_version()
+            found = ReaderLanguage.active().lookup([version])
+            self.translation = found.get(version.pk)
+            self.translation_read = True
+        return self.translation
+
+    def get_address(self, original: bool = False) -> str:
+        """Return this page's address for the version shown.
+
+        Args:
+            original: Whether to ask for the original rather than a translation.
+
+        Returns:
+            The document's address, with ``?version=`` when the request gave
+            one, and ``original=1`` beside it when the original is asked for.
+        """
+        query: dict[str, Any] = {}
+        if "version" in self.request.GET:
+            query["version"] = self.get_version().number
+        if original:
+            query["original"] = "1"
+        address = reverse("mvp_compliance:document", args=[self.object.slug])
+        return f"{address}?{urlencode(query)}" if query else address
 
     def get_version(self) -> Version:
         """Return the version shown: named by ``?version=``, or the one in force.

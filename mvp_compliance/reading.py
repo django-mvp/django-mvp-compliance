@@ -152,6 +152,32 @@ class TranslationNotice:
             )
 
     @classmethod
+    def for_original(cls, reader: ReaderLanguage, language: str) -> "TranslationNotice":
+        """Build the notice printed on an original that has a translation.
+
+        Args:
+            reader: The language to write it in.
+            language: The code of the language the translation is in.
+
+        Returns:
+            A notice saying this is the original and which translation can be
+            read instead.
+        """
+        with translation.override(reader.code):
+            original = language_name(main_language())
+            text = str(
+                _(
+                    "This is the original, written in %(language)s. A translation "
+                    "in %(translation)s is available."
+                )
+            )
+            return cls(
+                original,
+                str(_("Read the translation")),
+                text % {"language": original, "translation": language_name(language)},
+            )
+
+    @classmethod
     def for_agreement(cls, reader: ReaderLanguage) -> "TranslationNotice":
         """Build the notice printed on the page where documents are agreed to.
 

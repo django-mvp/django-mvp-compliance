@@ -194,6 +194,32 @@ class TestTranslationNotice:
             )
 
 
+class TestTranslationNoticeForTheOriginal:
+    """The words on the original that lead back to a translation."""
+
+    def test_it_is_built_in_the_language_of_the_reader(self):
+        german = TranslationNotice.for_original(ReaderLanguage("de"), "de")
+        english = TranslationNotice.for_original(ReaderLanguage("en"), "de")
+
+        assert german.text != english.text
+        assert german.link_label != english.link_label
+
+    def test_it_names_the_language_of_the_original_and_of_the_translation(self):
+        notice = TranslationNotice.for_original(ReaderLanguage("fr"), "de")
+
+        assert notice.original_language == language_name(main_language())
+        assert notice.original_language in notice.text
+        assert language_name("de") in notice.text
+
+    def test_it_is_not_the_notice_of_a_translation(self):
+        reader = ReaderLanguage("de")
+
+        assert (
+            TranslationNotice.for_original(reader, "de").text
+            != TranslationNotice.for_document(reader).text
+        )
+
+
 @pytest.mark.usefixtures("site_languages")
 class TestTranslationNoticeComponent:
     """The component that draws the notice."""
