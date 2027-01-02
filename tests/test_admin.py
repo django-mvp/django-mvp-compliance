@@ -1558,6 +1558,17 @@ class TestUserFacingStrings:
 
         assert not missing
 
+    def test_every_english_entry_translates_to_itself(self) -> None:
+        # Guards against a translation makemessages guessed when a string was
+        # reworded: the English catalog carries the original wording unchanged.
+        differing = [
+            (msgid, msgstr)
+            for msgid, msgstr in catalog_entries()
+            if msgid and msgstr != msgid
+        ]
+
+        assert differing == []
+
 
 @pytest.mark.django_db
 @pytest.mark.urls(__name__)

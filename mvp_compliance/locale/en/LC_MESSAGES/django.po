@@ -1022,7 +1022,7 @@ msgstr "Agreed on"
 
 #: mvp_compliance/personal_data.py:312
 msgid "Address you agreed from"
-msgstr "Documents you agreed to"
+msgstr "Address you agreed from"
 
 #: mvp_compliance/personal_data.py:313
 #: mvp_compliance/templates/mvp_compliance/copy/index.html:52
@@ -1157,7 +1157,7 @@ msgstr ""
 #: mvp_compliance/templates/admin/mvp_compliance/version/publish_confirmation.html:33
 #, python-format
 msgid "These translations go live with it: %(languages)s."
-msgstr "The site no longer offers this language."
+msgstr "These translations go live with it: %(languages)s."
 
 #: mvp_compliance/templates/admin/mvp_compliance/version/publish_confirmation.html:37
 msgid "Summary"
@@ -1310,7 +1310,7 @@ msgstr "Continue"
 #: mvp_compliance/templates/mvp_compliance/comparison.html:4
 #, python-format
 msgid "Changes from v%(older)s to v%(newer)s, %(name)s"
-msgstr "Changes from v%(older)s to v%(newer)s"
+msgstr "Changes from v%(older)s to v%(newer)s, %(name)s"
 
 #: mvp_compliance/templates/mvp_compliance/comparison.html:11
 #: mvp_compliance/templates/mvp_compliance/comparison.html:54
@@ -1500,11 +1500,11 @@ msgstr "Cancel"
 #: mvp_compliance/templates/mvp_compliance/document_detail.html:7
 #, python-format
 msgid "%(name)s, v%(number)s (replaced)"
-msgstr "%(document)s, v%(number)s"
+msgstr "%(name)s, v%(number)s (replaced)"
 
 #: mvp_compliance/templates/mvp_compliance/document_detail.html:26
 msgid "Version shown:"
-msgstr "Version history"
+msgstr "Version shown:"
 
 #: mvp_compliance/templates/mvp_compliance/document_detail.html:46
 #, python-format
@@ -1678,11 +1678,12 @@ msgstr "Agreeing is optional."
 #: mvp_compliance/views.py:643
 msgid ""
 "Download a copy of the records this site lists about you, as a single file."
-msgstr "Download a copy of what this site holds about you, as a single file."
+msgstr ""
+"Download a copy of the records this site lists about you, as a single file."
 
 #: mvp_compliance/views.py:751
 msgid "Delete your account and the records listed below."
-msgstr "Remove your account and what this site holds about you."
+msgstr "Delete your account and the records listed below."
 
 #: mvp_compliance/views.py:841
 msgid "Your account has been deleted"
