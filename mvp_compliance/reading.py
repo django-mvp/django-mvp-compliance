@@ -3,9 +3,17 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from django.utils import translation
 from django.utils.translation import get_language
+from django.utils.translation import gettext_lazy as _
 
-from mvp_compliance.models import Translation, main_language, offered_languages
+from mvp_compliance.models import (
+    Translation,
+    Version,
+    language_name,
+    main_language,
+    offered_languages,
+)
 
 
 @dataclass(frozen=True)
@@ -80,3 +88,90 @@ class ReaderLanguage:
             if code in by_language:
                 return by_language[code]
         return None
+
+    def lookup(self, versions: Iterable[Version]) -> dict[int, Translation]:
+        """Find the wording that serves this reader for each of several versions.
+
+        Args:
+            versions: The versions being shown.
+
+        Returns:
+            The best live wording by version primary key, read in one query. A
+            version with no wording in a candidate language is left out, and
+            nothing is read while there is no candidate.
+        """
+        if not self.candidates:
+            return {}
+        rows: dict[int, list[Translation]] = {}
+        for row in Translation.objects.for_reader(self.candidates).filter(
+            version__in=list(versions)
+        ):
+            rows.setdefault(row.version_id, []).append(row)
+        picked = {pk: self.pick(found) for pk, found in rows.items()}
+        return {pk: row for pk, row in picked.items() if row is not None}
+
+
+@dataclass(frozen=True)
+class TranslationNotice:
+    """The words that tell a reader a text is a translation.
+
+    The text is built once, in the reader's language, and kept as a plain string,
+    so the words a page prints and the words an acceptance keeps are the same.
+
+    Attributes:
+        original_language: The name of the language the original is in.
+        link_label: The words of the link to the original.
+        text: The notice.
+    """
+
+    original_language: str
+    link_label: str
+    text: str
+
+    @classmethod
+    def for_document(cls, reader: ReaderLanguage) -> "TranslationNotice":
+        """Build the notice printed on a document's page.
+
+        Args:
+            reader: The language to write it in.
+
+        Returns:
+            A notice saying the text is a translation and that the original
+            governs.
+        """
+        with translation.override(reader.code):
+            language = language_name(main_language())
+            text = str(
+                _(
+                    "This text is a translation. The original, written in "
+                    "%(language)s, is the text that governs."
+                )
+            )
+            return cls(
+                language, str(_("Read the original")), text % {"language": language}
+            )
+
+    @classmethod
+    def for_agreement(cls, reader: ReaderLanguage) -> "TranslationNotice":
+        """Build the notice printed on the page where documents are agreed to.
+
+        Args:
+            reader: The language to write it in.
+
+        Returns:
+            A notice saying some documents are shown in translation, that what
+            is agreed to is the original, and which link opens it.
+        """
+        with translation.override(reader.code):
+            language = language_name(main_language())
+            link_label = str(_("Read the original"))
+            text = str(
+                _(
+                    "Some of the documents below are shown in translation. What "
+                    "you agree to is the original, written in %(language)s. "
+                    "Use “%(link)s” beside a document to read it."
+                )
+            )
+            return cls(
+                language, link_label, text % {"language": language, "link": link_label}
+            )

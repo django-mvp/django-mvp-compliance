@@ -1606,6 +1606,19 @@ class TranslationQuerySet(HeldRowsQuerySet):
             version__status__in=[Version.Status.CURRENT, Version.Status.SUPERSEDED],
         )
 
+    def for_reader(self, candidates: Iterable[str]) -> "TranslationQuerySet":
+        """Narrow to the wordings that can serve a reader.
+
+        Args:
+            candidates: The language codes that can serve the reader, as
+                ``ReaderLanguage.candidates`` gives them.
+
+        Returns:
+            The live wordings in those languages. Which of several wordings of
+            one version is best is the reader's language to say.
+        """
+        return self.live().filter(language__in=list(candidates))
+
     def with_replaced_at(self) -> "TranslationQuerySet":
         """Annotate ``replaced_at``: when the next wording took over.
 
@@ -1654,6 +1667,17 @@ class TranslationManager(models.Manager):
             The result of ``TranslationQuerySet.live``.
         """
         return self.get_queryset().live()
+
+    def for_reader(self, candidates: Iterable[str]) -> TranslationQuerySet:
+        """Return the wordings that can serve a reader.
+
+        Args:
+            candidates: The language codes that can serve the reader.
+
+        Returns:
+            The result of ``TranslationQuerySet.for_reader``.
+        """
+        return self.get_queryset().for_reader(candidates)
 
     def with_replaced_at(self) -> TranslationQuerySet:
         """Return every translation annotated with when it was replaced.

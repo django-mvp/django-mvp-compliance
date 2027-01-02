@@ -3784,6 +3784,38 @@ class TestTranslationIsLive:
 
 @pytest.mark.django_db
 @pytest.mark.usefixtures("site_languages")
+class TestTranslationForReader:
+    """The wordings a reader is served, given the languages that can serve them."""
+
+    def test_only_a_live_wording_of_a_published_version_in_a_candidate_language(
+        self, published_version, pending_version
+    ):
+        served = put_live(TranslationFactory(version=published_version))
+        put_live(TranslationFactory(version=published_version, language="fr"))
+        put_live(TranslationFactory(version=pending_version))
+        draft = TranslationFactory(version=VersionFactory(published=True))
+
+        found = Translation.objects.for_reader(("de",))
+
+        assert list(found) == [served]
+        assert draft not in found
+
+    def test_no_candidate_serves_nothing(self, published_version):
+        put_live(TranslationFactory(version=published_version))
+
+        assert not Translation.objects.for_reader(()).exists()
+
+    def test_it_narrows_a_queryset_that_is_already_narrowed(self, published_version):
+        put_live(TranslationFactory(version=published_version))
+        other = put_live(TranslationFactory(version=VersionFactory(published=True)))
+
+        found = Translation.objects.live().filter(version=other.version)
+
+        assert list(found.for_reader(("de",))) == [other]
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("site_languages")
 class TestTranslationImmutability:
     """A wording that has been live can never change or go (FS-003 US-13)."""
 

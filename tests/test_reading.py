@@ -4,8 +4,17 @@ import pytest
 from django.test import override_settings
 from django.utils import translation
 
-from mvp_compliance.reading import ReaderLanguage
+from mvp_compliance.models import language_name, main_language
+from mvp_compliance.reading import ReaderLanguage, TranslationNotice
 from tests.factories import TranslationFactory, VersionFactory
+
+
+def live_translation(language="de", **kwargs):
+    """Put a wording live on a version that is then published."""
+    translation = TranslationFactory(language=language, live=True, **kwargs)
+    if not translation.version.is_published:
+        translation.version.publish()
+    return translation
 
 
 @pytest.mark.usefixtures("site_languages")
@@ -107,3 +116,78 @@ class TestReaderLanguagePick:
 
         assert ReaderLanguage("de").pick([french]) is None
         assert ReaderLanguage("de").pick([]) is None
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("site_languages")
+class TestReaderLanguageLookup:
+    """The wordings that serve a reader, for several versions at once."""
+
+    def test_several_versions_are_read_in_one_query(self, django_assert_num_queries):
+        first = live_translation()
+        second = live_translation()
+        reader = ReaderLanguage("de")
+
+        with django_assert_num_queries(1):
+            found = reader.lookup([first.version, second.version])
+
+        assert found == {first.version.pk: first, second.version.pk: second}
+
+    def test_a_reader_with_no_candidate_is_served_nothing_and_asks_nothing(
+        self, django_assert_num_queries
+    ):
+        translation = live_translation()
+
+        with django_assert_num_queries(0):
+            found = ReaderLanguage("en").lookup([translation.version])
+
+        assert found == {}
+
+    def test_each_version_is_served_its_best_wording(self):
+        with override_settings(
+            LANGUAGES=[("en", "English"), ("de", "German"), ("de-at", "Austrian")]
+        ):
+            both = VersionFactory(pending=True)
+            general = live_translation(version=both)
+            exact = live_translation("de-at", version=both)
+            only_general = live_translation()
+
+            found = ReaderLanguage("de-at").lookup([both, only_general.version])
+
+        assert found == {both.pk: exact, only_general.version.pk: only_general}
+        assert general not in found.values()
+
+    def test_a_version_with_no_wording_in_a_candidate_language_is_left_out(self):
+        french = live_translation("fr")
+
+        assert ReaderLanguage("de").lookup([french.version]) == {}
+
+
+@pytest.mark.usefixtures("site_languages")
+class TestTranslationNotice:
+    """The words that say a text is a translation."""
+
+    @pytest.mark.parametrize("build", ["for_document", "for_agreement"])
+    def test_it_is_built_in_the_language_of_the_reader(self, build):
+        german = getattr(TranslationNotice, build)(ReaderLanguage("de"))
+        english = getattr(TranslationNotice, build)(ReaderLanguage("en"))
+
+        assert german.text != english.text
+        assert german.link_label != english.link_label
+
+    @pytest.mark.parametrize("build", ["for_document", "for_agreement"])
+    def test_it_names_the_language_of_the_original(self, build):
+        notice = getattr(TranslationNotice, build)(ReaderLanguage("de"))
+
+        assert notice.original_language == language_name(main_language())
+        assert notice.original_language in notice.text
+
+    def test_the_text_is_kept_as_written_when_the_active_language_changes(self):
+        notice = TranslationNotice.for_agreement(ReaderLanguage("de"))
+
+        with translation.override("fr"):
+            assert isinstance(notice.text, str)
+            assert (
+                notice.text
+                == TranslationNotice.for_agreement(ReaderLanguage("de")).text
+            )

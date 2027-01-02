@@ -1,6 +1,6 @@
-# Test-only German catalog for the publication email. It is not shipped with the
-# package, which carries English only; it lets a test prove the email's strings
-# are translatable. Compile after editing:
+# Test-only German catalog for the publication email and the translation notice.
+# It is not shipped with the package, which carries English only; it lets a test
+# prove those strings are translatable. Compile after editing:
 #
 #     msgfmt -o tests/locale/de/LC_MESSAGES/django.mo tests/locale/de/LC_MESSAGES/django.po
 msgid ""
@@ -69,3 +69,23 @@ msgstr "Lesen"
 #, python-format
 msgid "Compare it with version %(number)s"
 msgstr "Mit Version %(number)s vergleichen"
+
+#, python-format
+msgid ""
+"This text is a translation. The original, written in %(language)s, is the text "
+"that governs."
+msgstr ""
+"Dieser Text ist eine Übersetzung. Maßgebend ist das Original in "
+"%(language)s."
+
+msgid "Read the original"
+msgstr "Original lesen"
+
+#, python-format
+msgid ""
+"Some of the documents below are shown in translation. What you agree to is "
+"the original, written in %(language)s. Use “%(link)s” beside a document to "
+"read it."
+msgstr ""
+"Einige der folgenden Dokumente werden in Übersetzung gezeigt. Sie stimmen dem "
+"Original in %(language)s zu. Mit „%(link)s“ neben einem Dokument lesen Sie es."
