@@ -435,6 +435,24 @@ the version now in force. The version in
 force shows no such alert, whether it is reached with no parameter or with its own number
 as `?version=`.
 
+## Reading in your own language
+
+A document page and the page that asks a person to agree show a translation where one is live
+for the reader's language. The package adds no switcher and no middleware: the reader's
+language is the one Django has active for the request, which your project sets with
+`LocaleMiddleware` or its own means.
+
+`mvp_compliance.reading.ReaderLanguage` works out which translation serves a reader. Its
+`candidates` are the languages the site offers that fit the reader, the reader's own code first
+and its general language second, so a reader in `de-at` is served a `de` translation when no
+`de-at` one is live. The site's main language is never a candidate, because a version's own
+wording is in it. A site that sets no `LANGUAGES`, or offers only its main language, has no
+candidates, and every page is as it was.
+
+`mvp_compliance.reading.TranslationNotice` holds the words that tell a reader that the text is a
+translation, that the original governs, and how to reach the original. It is built once in the
+reader's language, so the words a page prints are the words kept with an acceptance given on it.
+
 ## Comparing two versions
 
 The comparison page shows the wording of two published versions of one document as a single
