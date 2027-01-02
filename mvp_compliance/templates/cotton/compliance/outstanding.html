@@ -1,7 +1,7 @@
 {# @description One outstanding document as a row of the list on the page that asks: its name, whether it is required, its version in force with a link to it, what changed since the reader last agreed to it, and the toggle that agrees to it. #}
 {# @prop document:object | description:"The outstanding document." #}
 {# @prop version:object | description:"Its version in force, the one the toggle agrees to and the link opens." #}
-{# @prop field:object | description:"The attributes of the toggle: name, value, id, aria-describedby, data-required on a required entry, and checked when it was on." #}
+{# @prop field:object | description:"The attributes of the toggle: name, value, id, data-required and aria-required on a required entry, aria-invalid and aria-describedby on a required entry left off in a submission, and checked when it was on." #}
 {# @prop since:object | description:"The newest version of this document the reader accepted, offered for comparison with the one asked about; empty when they never accepted one." #}
 {# @prop optional:boolean | description:"The reader may continue without agreeing to this document." #}
 {# @prop changes:list | description:"The versions published since the one the reader last agreed to that carry a summary, newest first. Empty for a reader who never agreed to the document." #}
@@ -18,7 +18,7 @@
       {% else %}
         <c-badge size="sm" variant="primary" text="{% translate "Required" %}" />
       {% endif %}
-      <span class="opacity-70">{% blocktranslate with number=version.number %}Version {{ number }}{% endblocktranslate %}</span>
+      <span class="opacity-70">{% blocktranslate with number=version.number %}v{{ number }}{% endblocktranslate %}</span>
     </div>
     <a class="link text-sm w-fit"
        href="{% url 'mvp_compliance:document' document.slug %}?version={{ version.number }}"
@@ -38,7 +38,7 @@
         <dl class="flex flex-col gap-2">
           {% for change in changes %}
             <div>
-              <dt class="opacity-70">{% blocktranslate with number=change.number %}Version {{ number }}{% endblocktranslate %}</dt>
+              <dt class="opacity-70">{% blocktranslate with number=change.number %}v{{ number }}{% endblocktranslate %}</dt>
               <dd lang="{% wording_language %}">{{ change.summary|linebreaksbr }}</dd>
             </div>
           {% endfor %}
@@ -46,7 +46,8 @@
       </div>
     {% endif %}
   </div>
-  <c-form.label class="gap-2" text="{% translate "I agree" %}">
+  <c-form.label class="gap-2">
     <c-form.toggle variant="primary" :attrs="field" />
+    {% blocktranslate with name=document.name %}I agree<span class="sr-only"> to {{ name }}</span>{% endblocktranslate %}
   </c-form.label>
 </li>

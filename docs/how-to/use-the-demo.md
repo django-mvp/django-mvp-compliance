@@ -98,7 +98,7 @@ outstanding. Which state you see depends on who you sign in as.
 Signed in, a person finds the account area in the user menu. It holds three of the package's
 pages:
 
-- **Agreements**, the list of what they have agreed to.
+- **Documents you agreed to**, the list of what they have agreed to.
 - **Your data**, where they download a copy of what the demo holds about them. The demo declares
   a profile and the files a person uploaded, so the copy has something in it.
 - **Delete account**, where they delete their account and everything the demo holds about them.

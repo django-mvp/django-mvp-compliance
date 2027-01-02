@@ -1277,6 +1277,7 @@ class TestPageStrings:
             "agreement.html",
             "comparison.html",
             "copy_value.html",
+            "documents.html",
             "delete_account.html",
             "document_detail.html",
             "index.html",
@@ -2147,20 +2148,47 @@ class TestAgreement:
         assert shown.context["destination"] == "/"
         assert sent["Location"] == "/"
 
-    def test_the_page_carries_the_hooks_the_script_depends_on(self, signed_in):
+    def test_a_required_toggle_is_marked_required_and_not_yet_invalid(
+        self, signed_in
+    ):
         published(DocumentFactory())
         published(DocumentFactory())
 
         response = signed_in.get(agreement_address())
 
-        page = controls(response)
-        assert "agreement" in [form.get("id") for form in page.forms]
-        toggles = [field for field in page.inputs if field.get("name") == "agree"]
+        toggles = [f for f in controls(response).inputs if f.get("name") == "agree"]
         assert len(toggles) == 2
         for toggle in toggles:
             assert "data-required" in toggle
-            assert toggle["aria-describedby"] in page.ids
-        assert static("mvp_compliance/agreement.js") in response.content.decode()
+            assert toggle["aria-required"] == "true"
+            assert "aria-invalid" not in toggle
+            assert "aria-describedby" not in toggle
+
+    def test_each_toggle_is_named_for_its_document(self, signed_in):
+        published(DocumentFactory(name="Terms of use"))
+
+        content = signed_in.get(agreement_address()).content.decode()
+
+        assert 'I agree<span class="sr-only"> to Terms of use</span>' in content
+
+    def test_a_required_toggle_left_off_is_marked_invalid_and_points_at_the_message(
+        self, signed_in
+    ):
+        agreed = published(DocumentFactory())
+        left_off = published(DocumentFactory())
+        listed = [agreed.pk, left_off.pk]
+
+        response = signed_in.post(
+            agreement_address(), {"agree": [agreed.pk], "listed": listed}
+        )
+
+        assert response.context["missing"]
+        page = controls(response)
+        assert "agreement-missing" in page.ids
+        (toggle,) = [f for f in page.inputs if f.get("name") == "agree"]
+        assert toggle["value"] == str(left_off.pk)
+        assert toggle["aria-invalid"] == "true"
+        assert toggle["aria-describedby"] == "agreement-missing"
 
     def test_a_document_created_under_the_slug_agree_does_not_take_the_address(
         self, signed_in
@@ -4033,13 +4061,13 @@ class TestDeleteAccountSubmit:
         assert "data-not-deleted" in response.content.decode()
         assert type(leaving).objects.filter(pk=leaving.pk).exists()
 
-    def test_the_button_waits_for_the_expected_text(self, client, leaving):
+    def test_opening_the_page_asks_for_confirmation_and_deletes_nothing(
+        self, client, leaving
+    ):
         response = client.get(delete_address())
 
         page = controls(response)
-        (field,) = [f for f in page.inputs if f.get("name") == "confirmation"]
-        assert field["data-expected"] == leaving.email
-        assert static("mvp_compliance/delete_account.js") in response.content.decode()
+        assert [f for f in page.inputs if f.get("name") == "confirmation"]
         assert "data-not-deleted" not in response.content.decode()
         assert Note.objects.filter(owner=leaving).count() == 1
 
@@ -5102,16 +5130,3 @@ class TestProjectTemplatesForTheAccountPages:
         assert page.context["form"].expected == user.email
         assert response["Location"] == reverse("mvp_compliance:account-deleted")
         assert not type(user).objects.filter(pk=user.pk).exists()
-
-    def test_the_delete_form_keeps_the_hooks_the_page_script_reads(
-        self, declare, client, user
-    ):
-        declare("tests.kinds.DeletesNotes")
-        client.force_login(user)
-        confirm(client)
-
-        content = client.get(delete_address()).content.decode()
-
-        assert 'id="delete-account-form"' in content
-        assert f'data-expected="{user.email}"' in content
-        assert 'type="submit"' in content

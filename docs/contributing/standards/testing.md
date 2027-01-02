@@ -159,11 +159,6 @@ code to make a test pass.
 
 ## Project additions
 
-- **Scripts are tested by their hooks.** The package's two page scripts, `agreement.js` and
-  `delete_account.js`, enable a button once a form is ready. The repository has no JavaScript test
-  runner, so what is tested is what they depend on: the form's id, the `data-required` and
-  `data-expected` attributes and the submit button. A browser test is added only when a change
-  needs one for something else, and it then covers a script too.
 - **A signal's tests live with the signal when they are about what a receiver can rely on.**
   `tests/test_signals.py` holds those: when a signal is sent, with which arguments, in which
   order and whether a failing receiver changes anything. A test of the code that sends it that

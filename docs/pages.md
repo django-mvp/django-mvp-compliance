@@ -387,7 +387,7 @@ answers `GET` and `HEAD` only, and opening it writes nothing.
 
 The package adds nothing to your own menus, `AppMenu` and `MobileFooterMenu`: which pages
 appear in navigation is your decision. It adds three entries to django-mvp's account area
-menu, `AccountCenterMenu`, under a heading of their own, "Privacy": "Agreements", which leads to
+menu, `AccountCenterMenu`, under a heading of their own, "Privacy": "Documents you agreed to", which leads to
 the list above and is the selected one on it, "Your data" and "Delete account". An entry whose
 address does not resolve is left out, and the heading is not drawn when nothing is left under it.
 So a project that does not mount the package's URLs gets no heading and no entries. "Your data"
@@ -531,7 +531,10 @@ Every page has one template under `mvp_compliance/`. The document page extends d
 `page_view.html` and fills its `page.side`, `page.actions` and `page.content` blocks: the list of
 documents, the version switcher with the button that opens the list on a narrow screen, and the
 wording. The title comes from the page's own `page.title` block. A project template that extends
-the package's can override any one of those blocks and keep the rest. The list extends
+the package's can override any one of those blocks and keep the rest. The list of documents is the
+Cotton component `cotton/compliance/documents.html`, taking `documents` and `current`, the document
+whose page it is, and the comparison page draws the same component, so a project template placed at
+that path changes the list on both pages. The list extends
 `mvp/account/base.html` and fills its `account.content` block, and draws its rows through the
 partial `mvp_compliance/_agreed_version_rows.html`. To restyle a page, place a template at the same
 path in your project. Django finds yours first, and the package's is never used for that page. The
@@ -543,7 +546,7 @@ package needs no other change, and you do not fork it.
 | `mvp_compliance/agreement.html` | `mvp_compliance:agree` | `entries`, one per outstanding document, required first, each with `document`, `version`, `optional`, `field`, the attributes of its toggle, `changes`, the summaries of what changed, and `since`, the newest version the person accepted, for the link to the comparison, or `None`; `required_count`, the number of entries that are not optional; `destination`, the address to go on to; `redirect_field_name`, the name to send it under; `failed` after a submission whose acceptances could not be stored; `missing` after one that leaves something required; and `changed` after one made from a list in which a version was replaced or a document published |
 | `mvp_compliance/agreed_documents.html` | `mvp_compliance:agreed` | `entries`, one per document in name order. Each has `document`, `shown`, the person's acceptances drawn in the table, `earlier`, the acceptances folded under the count, `newer`, the version in force when the person has not accepted it, otherwise `None`, and `since`, the newest version they accepted, for the link to the comparison whenever `newer` is set. Each acceptance carries its `version` and `accepted_at` |
 | `mvp_compliance/personal_data.html` | `mvp_compliance:personal-data` | `failed` after a copy that could not be made, and `holds_files`, whether a declared kind has a file field. Extends `mvp/account/base.html` and fills `account.content`. The form posts to the page's own address with the CSRF field |
-| `mvp_compliance/delete_account.html` | `mvp_compliance:delete-account` | `sections`, each with `key`, `heading` and `description`, what will be deleted; `kept`, the agreements' section while acceptances outlive the account, otherwise absent; `form`, with one field, `confirmation`, which carries `data-expected`; `account_center_url`; `copy_url`, the address of the copy page or `None` when it is not mounted; and `failed` after a deletion that could not be done. Extends `mvp/account/base.html` and fills `extra_js` and `account.content` |
+| `mvp_compliance/delete_account.html` | `mvp_compliance:delete-account` | `sections`, each with `key`, `heading` and `description`, what will be deleted; `kept`, the agreements' section while acceptances outlive the account, otherwise absent; `form`, with one field, `confirmation`, and `expected`, the text to type; `account_center_url`; `copy_url`, the address of the copy page or `None` when it is not mounted; and `failed` after a deletion that could not be done. Extends `mvp/account/base.html` and fills `account.content` |
 | `mvp_compliance/account_deleted.html` | `mvp_compliance:account-deleted` | `site_url`, where the link back to the site goes, and django-mvp's `page` context. Extends `page_view.html` and fills `page.content-wrapper` |
 | `mvp_compliance/comparison.html` | `mvp_compliance:comparison` | `comparison`, a `Comparison` of the two versions named by `from` and `to`, with `older` and `newer`; `versions`, every published version of the document newest first; `from_versions` and `to_versions`, the versions the two pickers offer; `sides`, the older and the newer version as `(name, version)` pairs; `document`; and `documents`, every document that has a version in force in name order |
 
@@ -569,11 +572,8 @@ A project's own `mvp_compliance/delete_account.html` takes the place of the pack
 deletion is done by the view, so the template only has to send what the view reads: a `POST` to
 the page's own address with the CSRF field and one field, `confirmation`, holding the email address
 of the account, or its username when it has none. Case and surrounding spaces do not matter, and
-`form.expected` is the text to match. Three hooks belong to the package's script,
-`mvp_compliance/delete_account.js`, which keeps the button disabled until the typed text matches:
-the form's id, `delete-account-form`, the input's `data-expected` attribute and the button's
-`type="submit"`. Load the script with `{% static 'mvp_compliance/delete_account.js' %}` and keep
-those three, or leave it out: the server refuses a text that does not match whatever the page does.
+`form.expected` is the text to match. The button is never disabled: the server refuses a text
+that does not match and draws the page again with the field's error, which says what was wrong.
 A correct submission sends the person to `mvp_compliance:account-deleted`.
 
 ### Replacing the page that asks
@@ -611,20 +611,20 @@ and the template only has to send it what it reads. The form must send:
 {% endblock page.content %}
 ```
 
-`entry.field` holds the toggle's attributes: `name`, `value`, `id`, `aria-describedby`,
-`data-required` on a required entry and `checked` when the toggle was on in a submission that
-failed. Hyphenated keys cannot be read in a template, so to draw all of them pass the whole
+`entry.field` holds the toggle's attributes: `name`, `value`, `id`, `data-required` and
+`aria-required` on a required entry, `aria-invalid` and `aria-describedby` on a required entry
+still left off after a submission, pointing at the message with the id `agreement-missing`, and
+`checked` when the toggle was on in a submission that failed. Hyphenated keys cannot be read in a template, so to draw all of them pass the whole
 `entry.field` to a component's `attrs`, as the package's own row does:
 `<c-compliance.outstanding :document="entry.document" :version="entry.version" :field="entry.field" :optional="entry.optional" :changes="entry.changes" :since="entry.since" />`
 draws one row, hidden `listed` field included, for use inside a `<ul class="list">`. Leave
 `changes` and `since` out and the row shows no summary of what changed and no "See what's
 changed" link, which the package's own page passes.
 
-The package's script, `mvp_compliance/agreement.js`, keeps the submit button disabled until
-every `data-required` toggle is on. It finds the form by the id `agreement`, the toggles by
-`data-required` and the button by `type="submit"`. Load it with
-`{% static 'mvp_compliance/agreement.js' %}` and keep those three, or leave it out: the server
-refuses a submission that leaves something required whatever the page does.
+The submit button is never disabled. A submission that leaves something required is refused by
+the server, which draws the page again with the message "All documents marked as required need
+your agreement." and marks each toggle still off. The label of each toggle reads "I agree", with
+the document's name after it for screen readers only.
 
 ### Deciding which documents are required
 

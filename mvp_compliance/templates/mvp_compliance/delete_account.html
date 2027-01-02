@@ -1,12 +1,8 @@
 {% extends "mvp/account/base.html" %}
-{% load i18n static %}
+{% load i18n %}
 {% block title %}
   {{ page.title }}
 {% endblock title %}
-{% block extra_js %}
-  {{ block.super }}
-  <script defer src="{% static 'mvp_compliance/delete_account.js' %}"></script>
-{% endblock extra_js %}
 {% block account.content %}
   <c-mvp.page>
     {% if failed %}

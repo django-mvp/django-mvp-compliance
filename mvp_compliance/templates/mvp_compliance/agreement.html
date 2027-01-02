@@ -1,9 +1,5 @@
 {% extends "page_view.html" %}
-{% load i18n static %}
-{% block extra_js %}
-  {{ block.super }}
-  <script defer src="{% static 'mvp_compliance/agreement.js' %}"></script>
-{% endblock extra_js %}
+{% load i18n %}
 {% block page.header %}
   {% if failed or missing or changed %}
     <div id="agreement-notices" class="flex flex-col gap-2 max-w-3xl mx-auto w-full pt-4">
@@ -13,7 +9,7 @@
         </c-alert>
       {% endif %}
       {% if missing %}
-        <c-alert variant="error" icon="error">
+        <c-alert variant="error" icon="error" id="agreement-missing">
           <span>{% translate "All documents marked as required need your agreement." %}</span>
         </c-alert>
       {% endif %}

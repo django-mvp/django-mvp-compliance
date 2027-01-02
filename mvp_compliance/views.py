@@ -90,8 +90,32 @@ def reauthentication_required(
 logger = logging.getLogger(__name__)
 
 
+class ReadableDocumentView(MVPDetailView):
+    """What the document page and the comparison page share.
+
+    Both show one readable document, titled with its name, beside the side
+    panel listing every readable document (``c-compliance.documents``).
+    """
+
+    model = Document
+
+    def get_queryset(self):
+        """Return the documents with a version in force."""
+        return Document.objects.readable()
+
+    def get_page_title(self):
+        """Return the document's name."""
+        return self.object.name
+
+    def get_context_data(self, **kwargs):
+        """Add the documents the side panel lists, in name order."""
+        context = super().get_context_data(**kwargs)
+        context["documents"] = Document.objects.readable().order_by("name")
+        return context
+
+
 @method_decorator(login_not_required, name="dispatch")
-class DocumentView(MVPDetailView):
+class DocumentView(ReadableDocumentView):
     """The document's one canonical page.
 
     It shows the version in force by default, or any published version with
@@ -104,19 +128,13 @@ class DocumentView(MVPDetailView):
     deciding whether to sign up has to be able to read what they would agree to.
     """
 
-    model = Document
     template_name = "mvp_compliance/document_detail.html"
     version: Version | None = None
 
-    def get_queryset(self):
-        """Return the documents with a version in force."""
-        return Document.objects.readable()
-
     def get_context_data(self, **kwargs):
-        """Add the version shown, the documents to list and the published versions."""
+        """Add the version shown and the published versions."""
         context = super().get_context_data(**kwargs)
         context["version"] = self.get_version()
-        context["documents"] = Document.objects.readable().order_by("name")
         context["versions"] = self.object.versions.published().order_by("-published_at")
         return context
 
@@ -140,10 +158,6 @@ class DocumentView(MVPDetailView):
             raise Http404(_("No version found"))
         self.version = version
         return version
-
-    def get_page_title(self):
-        """Return the document's name."""
-        return self.object.name
 
     def get_page_lead(self):
         """Say which version this is and, for a signed-in person, when they agreed.
@@ -181,7 +195,7 @@ class DocumentView(MVPDetailView):
 
 
 @method_decorator(login_not_required, name="dispatch")
-class ComparisonView(MVPDetailView):
+class ComparisonView(ReadableDocumentView):
     """Two published versions of one document, compared word by word (FS-005).
 
     ``?from=`` and ``?to=`` name the two by number, in either order. Readable
@@ -191,12 +205,7 @@ class ComparisonView(MVPDetailView):
     ``LoginRequiredMiddleware``, like the document's page.
     """
 
-    model = Document
     template_name = "mvp_compliance/comparison.html"
-
-    def get_queryset(self):
-        """Return the documents with a version in force."""
-        return Document.objects.readable()
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any):
         """Read the document's published versions once and compare the two named.
@@ -243,10 +252,6 @@ class ComparisonView(MVPDetailView):
                 return version
         raise Http404(_("No version found"))
 
-    def get_page_title(self):
-        """Return the document's name."""
-        return self.object.name
-
     def get_page_lead(self):
         """Say which two versions are compared."""
         return _("Changes from v%(older)s to v%(newer)s") % {
@@ -265,10 +270,9 @@ class ComparisonView(MVPDetailView):
         ]
 
     def get_context_data(self, **kwargs):
-        """Add the comparison, the documents to list and the two pickers' choices."""
+        """Add the comparison and the two pickers' choices."""
         context = super().get_context_data(**kwargs)
         context["comparison"] = self.comparison
-        context["documents"] = Document.objects.readable().order_by("name")
         context["versions"] = self.versions
         older, newer = self.comparison.older, self.comparison.newer
         same = older.pk == newer.pk
@@ -432,8 +436,7 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
         """Say what agreeing is for, according to whether anything is required."""
         if any(not entry["optional"] for entry in self.entries):
             return _(
-                "You will not be able to use the app without agreeing to all "
-                "required documents."
+                "Documents marked required need your agreement before you continue."
             )
         return _("Agreeing is optional.")
 
@@ -625,17 +628,19 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
         context = super().get_context_data(**kwargs)
         kept = set(self.request.POST.getlist("agree")) if context.get("failed") else ()
         for entry in self.entries:
-            slug = entry["document"].slug
             entry["field"] = {
                 "name": "agree",
                 "value": entry["version"].pk,
-                "id": f"agree-{slug}",
-                # The label reads "I agree" for every document, so the name
-                # reaches assistive technology from the row.
-                "aria-describedby": f"document-{slug}",
+                "id": f"agree-{entry['document'].slug}",
             }
             if not entry["optional"]:
                 entry["field"]["data-required"] = True
+                entry["field"]["aria-required"] = "true"
+                if context.get("missing"):
+                    # Still outstanding after the submission, so this toggle
+                    # was off. Points at the message that says why.
+                    entry["field"]["aria-invalid"] = "true"
+                    entry["field"]["aria-describedby"] = "agreement-missing"
             if str(entry["version"].pk) in kept:
                 entry["field"]["checked"] = True
         context["entries"] = self.entries
