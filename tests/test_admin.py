@@ -1506,7 +1506,8 @@ class TestDisclosurePageForAnAcceptanceOnATranslation:
         ).user
         Translation._base_manager.filter(pk=self.first.pk).update(summary=hostile)
 
-        content = self.client.get(self.url, {"subject": other.username}).content.decode()
+        response = self.client.get(self.url, {"subject": other.username})
+        content = response.content.decode()
 
         assert hostile not in content
         assert escape(hostile) in content
@@ -1518,7 +1519,8 @@ class TestDisclosurePageForAnAcceptanceOnATranslation:
         original.publish()
         AcceptanceFactory(user=other, version=original)
 
-        content = self.client.get(self.url, {"subject": other.username}).content.decode()
+        response = self.client.get(self.url, {"subject": other.username})
+        content = response.content.decode()
 
         assert original.html in content
         assert "data-translation" not in content
