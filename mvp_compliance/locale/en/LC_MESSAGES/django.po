@@ -457,7 +457,7 @@ msgstr "Privacy"
 msgid "Agreements"
 msgstr "Agreements"
 
-#: mvp_compliance/menus.py:31 mvp_compliance/views.py:930
+#: mvp_compliance/menus.py:31 mvp_compliance/views.py:940
 msgid "Your data"
 msgstr "Your data"
 
@@ -1041,26 +1041,64 @@ msgstr ""
 "Each version of this site's documents you agreed to, when you agreed, the "
 "address you agreed from and the wording you were shown."
 
-#: mvp_compliance/personal_data.py:309
+#: mvp_compliance/personal_data.py:288
+msgid ""
+"Each version of this site's documents you agreed to, when you agreed, the "
+"language you were shown it in, the translated wording and the notice you "
+"were shown, and the wording of the original."
+msgstr ""
+"Each version of this site's documents you agreed to, when you agreed, the "
+"language you were shown it in, the translated wording and the notice you "
+"were shown, and the wording of the original."
+
+#: mvp_compliance/personal_data.py:293
+msgid ""
+"Each version of this site's documents you agreed to, when you agreed, the "
+"address you agreed from, the language you were shown it in, the translated "
+"wording and the notice you were shown, and the wording of the original."
+msgstr ""
+"Each version of this site's documents you agreed to, when you agreed, the "
+"address you agreed from, the language you were shown it in, the translated "
+"wording and the notice you were shown, and the wording of the original."
+
+#: mvp_compliance/personal_data.py:325
 msgid "Document"
 msgstr "Document"
 
-#: mvp_compliance/personal_data.py:310
+#: mvp_compliance/personal_data.py:326
 #: mvp_compliance/templates/mvp_compliance/agreed_documents.html:29
 #: mvp_compliance/templates/mvp_compliance/agreed_documents.html:46
 msgid "Version"
 msgstr "Version"
 
-#: mvp_compliance/personal_data.py:311
+#: mvp_compliance/personal_data.py:327
 msgid "Agreed on"
 msgstr "Agreed on"
 
-#: mvp_compliance/personal_data.py:314
+#: mvp_compliance/personal_data.py:330
 msgid "Address you agreed from"
 msgstr "Documents you agreed to"
 
-#: mvp_compliance/personal_data.py:315
+#: mvp_compliance/personal_data.py:333
 #: mvp_compliance/templates/mvp_compliance/copy/index.html:52
+msgid "Language you were shown"
+msgstr "Language you were shown"
+
+#: mvp_compliance/personal_data.py:334
+#: mvp_compliance/templates/mvp_compliance/copy/index.html:58
+msgid "The translated wording you were shown"
+msgstr "The translated wording you were shown"
+
+#: mvp_compliance/personal_data.py:335
+msgid "The translated summary you were shown"
+msgstr "The translated summary you were shown"
+
+#: mvp_compliance/personal_data.py:336
+msgid "The notice you were shown"
+msgstr "The notice you were shown"
+
+#: mvp_compliance/personal_data.py:338
+#: mvp_compliance/templates/mvp_compliance/copy/index.html:65
 msgid "The wording you agreed to"
 msgstr "The wording you agreed to"
 
@@ -1102,7 +1140,7 @@ msgstr ""
 "the original, written in %(language)s. Use “%(link)s” beside a document to "
 "read it."
 
-#: mvp_compliance/records.py:84
+#: mvp_compliance/records.py:109
 msgid ""
 "This covers what this package holds about this person. The project may hold "
 "further records about them elsewhere that are not included here."
@@ -1110,7 +1148,7 @@ msgstr ""
 "This covers what this package holds about this person. The project may hold "
 "further records about them elsewhere that are not included here."
 
-#: mvp_compliance/records.py:152
+#: mvp_compliance/records.py:215
 msgid "Acceptances"
 msgstr "Acceptances"
 
@@ -1550,7 +1588,7 @@ msgstr ""
 "address you agreed from, on a site that records it."
 
 #: mvp_compliance/templates/mvp_compliance/delete_account.html:57
-#: mvp_compliance/views.py:1039
+#: mvp_compliance/views.py:1049
 msgid "Delete your account"
 msgstr "Delete your account"
 
@@ -1753,16 +1791,16 @@ msgstr ""
 msgid "Agreeing is optional."
 msgstr "Agreeing is optional."
 
-#: mvp_compliance/views.py:932
+#: mvp_compliance/views.py:942
 msgid ""
 "Download a copy of the records this site lists about you, as a single file."
 msgstr "Download a copy of what this site holds about you, as a single file."
 
-#: mvp_compliance/views.py:1040
+#: mvp_compliance/views.py:1050
 msgid "Delete your account and the records listed below."
 msgstr "Remove your account and what this site holds about you."
 
-#: mvp_compliance/views.py:1130
+#: mvp_compliance/views.py:1140
 msgid "Your account has been deleted"
 msgstr "Your account has been deleted"
 

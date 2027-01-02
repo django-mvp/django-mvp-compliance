@@ -284,6 +284,17 @@ class AgreementsPersonalData(PersonalData):
         "Each version of this site's documents you agreed to, when you agreed, "
         "the address you agreed from and the wording you were shown."
     )
+    description_with_language = _(
+        "Each version of this site's documents you agreed to, when you agreed, "
+        "the language you were shown it in, the translated wording and the "
+        "notice you were shown, and the wording of the original."
+    )
+    description_with_address_and_language = _(
+        "Each version of this site's documents you agreed to, when you agreed, "
+        "the address you agreed from, the language you were shown it in, the "
+        "translated wording and the notice you were shown, and the wording of "
+        "the original."
+    )
 
     @property
     def key(self) -> str:
@@ -297,14 +308,19 @@ class AgreementsPersonalData(PersonalData):
             user: The person whose acceptances are wanted.
 
         Returns:
-            One row per acceptance: document, version, time and wording, and
-            the address agreed from when any acceptance holds one. The section
-            is read by its key, so another kind of record joining the answer
+            One row per acceptance: document, version, time and wording, the
+            address agreed from when any acceptance holds one, and, when any
+            acceptance was given on a translated page, the language shown
+            (a ``Shown`` holding its code and name), the translated wording
+            and summary live at that moment and the notice shown. These are
+            ``None`` for an acceptance given on the original. The section is
+            read by its key, so another kind of record joining the answer
             changes nothing here.
         """
         record = records.produce(Acceptance.subject_of(user))
         section = next(s for s in record.sections if s.key == records.ACCEPTANCES)
         with_address = any(entry.ip_address for entry in section.entries)
+        with_language = any(entry.language for entry in section.entries)
         columns = [
             ("document", _("Document")),
             ("version", _("Version")),
@@ -312,13 +328,24 @@ class AgreementsPersonalData(PersonalData):
         ]
         if with_address:
             columns.append(("ip_address", _("Address you agreed from")))
+        if with_language:
+            columns += [
+                ("language", _("Language you were shown")),
+                ("translated_wording", _("The translated wording you were shown")),
+                ("translated_summary", _("The translated summary you were shown")),
+                ("translation_notice", _("The notice you were shown")),
+            ]
         columns.append(("wording", _("The wording you agreed to")))
+        descriptions = {
+            (False, False): self.description,
+            (True, False): self.description_with_address,
+            (False, True): self.description_with_language,
+            (True, True): self.description_with_address_and_language,
+        }
         return PersonalDataSection(
             key=self.key,
             heading=self.heading,
-            description=(
-                self.description_with_address if with_address else self.description
-            ),
+            description=descriptions[with_address, with_language],
             columns=tuple(columns),
             rows=tuple(
                 (
@@ -326,6 +353,18 @@ class AgreementsPersonalData(PersonalData):
                     entry.version,
                     entry.accepted_at,
                     *((entry.ip_address,) if with_address else ()),
+                    *(
+                        (
+                            Shown(entry.language, entry.language_name)
+                            if entry.language
+                            else None,
+                            entry.translated_wording or None,
+                            entry.translated_summary or None,
+                            entry.notice or None,
+                        )
+                        if with_language
+                        else ()
+                    ),
                     entry.wording,
                 )
                 for entry in section.entries
