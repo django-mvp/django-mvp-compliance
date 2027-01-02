@@ -12,11 +12,16 @@ to know Markdown.
 `MarkdownEditorWidget` turns the version's `markdown` field into an editor with formatting
 controls, so no syntax has to be typed. It offers seven of them and nothing else:
 
-- a heading control that steps through the heading levels
+- a heading control that steps through levels 2, 3 and 4, then back to plain text
 - bold and italic
 - bulleted and numbered lists
 - links
 - block quotes
+
+Headings start at level 2 (`##`). The document's page shows the document's name as its title, the
+page's only level-1 heading, so a version that starts with `# Privacy policy` gives the page the
+name twice. The heading control never writes a level-1 heading, and the field's help text says the
+same. A published version can never be corrected, so this is worth checking before publishing.
 
 There is no control for an image, an embed, a table, a tag or raw HTML. A legal document is
 structured prose, and every control offered is one somebody has to be supported in using.
