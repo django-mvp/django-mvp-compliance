@@ -8,7 +8,14 @@ from django.core import mail
 from django.core.management import call_command
 from django.urls import reverse
 
-from mvp_compliance.models import Acceptance, Document, Version
+from mvp_compliance.models import (
+    Acceptance,
+    Document,
+    Translation,
+    Version,
+    main_language,
+    offered_languages,
+)
 from tests_demo.conftest import person
 
 pytestmark = pytest.mark.django_db
@@ -139,6 +146,59 @@ def test_the_documentation_is_mounted_and_its_menu_leads_to_a_legal_document(cli
     assert root.status_code == 200
     assert document.status_code == 200
     assert 'href="/legal/privacy-policy/"' in root.content.decode()
+
+
+def read_in(client, language, row):
+    """Open the page showing ``row``'s version as a reader whose language is ``language``."""
+    address = reverse("mvp_compliance:document", args=[row.version.document.slug])
+    if row.version.status != Version.Status.CURRENT:
+        address = f"{address}?version={row.version.number}"
+    return client.get(address, HTTP_ACCEPT_LANGUAGE=language)
+
+
+def test_every_live_translation_is_served_to_a_reader_in_its_language(client):
+    offered = {code for code, _name in offered_languages()}
+    live = Translation.objects.live().select_related("version__document")
+    served = [row for row in live if row.language in offered]
+    failures = []
+
+    for row in served:
+        response = read_in(client, row.language, row)
+        content = response.content.decode()
+        if not (row.html in content and response.context["notice"]):
+            failures.append(f"{row} is not served to a reader in {row.language}")
+
+        translated = {t.language for t in live if t.version_id == row.version_id}
+        others = ({*offered, main_language()} - translated) or set()
+        for language in others:
+            response = read_in(client, language, row)
+            content = response.content.decode()
+            if not (
+                row.version.html in content
+                and row.html not in content
+                and response.context["notice"] is None
+            ):
+                failures.append(f"{row} is not the original for a reader in {language}")
+
+    assert served
+    assert not failures, failures
+
+
+def test_a_translation_in_a_language_the_demo_does_not_offer_is_never_served(client):
+    offered = {code for code, _name in offered_languages()}
+    unserved = [
+        row for row in Translation.objects.live() if row.language not in offered
+    ]
+
+    served_anyway = [
+        row
+        for row in unserved
+        for language in (row.language, *offered, main_language())
+        if row.html in read_in(client, language, row).content.decode()
+    ]
+
+    assert unserved
+    assert not served_anyway
 
 
 def test_every_account_the_seed_makes_is_in_the_guide():
