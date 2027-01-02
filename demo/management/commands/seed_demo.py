@@ -24,8 +24,8 @@ from mvp_compliance.deletion import delete_account
 from mvp_compliance.models import (
     Acceptance,
     Document,
-    TranslationShown,
     Translation,
+    TranslationShown,
     Version,
 )
 from mvp_compliance.reading import ReaderLanguage, TranslationNotice
