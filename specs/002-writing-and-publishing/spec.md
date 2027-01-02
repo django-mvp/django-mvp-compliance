@@ -115,7 +115,9 @@ Delivered before this spec was written; described from the code in https://githu
 7. **Given** a draft saying exactly what the version in force says, ignoring line endings and surrounding whitespace, **When** it is saved, **Then** it is saved; **When** it is published, **Then** publication is refused with a message saying so.
 8. **Given** a draft repeating the wording of a superseded version, **When** it is published, **Then** it publishes.
 
-### US-9 — A compliance editor starts a new document's first version from the document's page
+### US-9 — A compliance editor starts a new document's first version from the document's page — **delivered**
+
+Delivered in https://github.com/django-mvp/django-mvp-compliance/pull/266
 
 Issue: https://github.com/django-mvp/django-mvp-compliance/issues/236
 

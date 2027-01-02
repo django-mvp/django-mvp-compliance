@@ -192,7 +192,9 @@ Delivered before this spec was written; described from the code in https://githu
 6. **Given** a change made through the admin, **When** its signal is sent, **Then** it names the signed-in account.
 7. **Given** a receiver of `version_pending` that adds a translation and puts it live, **When** the version is locked and later published, **Then** the translation goes live with the version.
 
-### US-16 — A compliance editor is told a translation is in a language the site no longer offers
+### US-16 — A compliance editor is told a translation is in a language the site no longer offers — **delivered**
+
+Delivered in https://github.com/django-mvp/django-mvp-compliance/pull/266
 
 Issue: https://github.com/django-mvp/django-mvp-compliance/issues/237
 
