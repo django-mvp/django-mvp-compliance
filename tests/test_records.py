@@ -9,7 +9,6 @@ from django.contrib.auth import get_user_model
 from django.test import override_settings
 from django.utils import timezone
 
-from mvp_compliance.models import Translation
 from mvp_compliance.records import (
     AcceptanceEntry,
     PersonalRecord,
@@ -23,6 +22,7 @@ from tests.factories import (
     UserFactory,
     VersionFactory,
 )
+from tests.wordings import NOTICE, agreed_in_german, put_live_at
 
 
 @pytest.mark.django_db
@@ -338,29 +338,6 @@ class TestResolveSubjectWithoutAnEmailField:
 
         with mock.patch.object(user_model._meta, "get_field", without_email):
             assert resolve_subject("41") == "41"
-
-
-NOTICE = "Dies ist eine Übersetzung. Das Original gilt."
-
-
-def put_live_at(version, moment, language="de", **fields):
-    """Put a wording of ``version`` live in ``language`` as of ``moment``."""
-    translation = TranslationFactory(version=version, language=language, **fields)
-    translation.publish()
-    Translation._base_manager.filter(pk=translation.pk).update(published_at=moment)
-    translation.refresh_from_db()
-    return translation
-
-
-def agreed_in_german(version, moment, user=None):
-    """Record an acceptance given at ``moment`` on a page shown in German."""
-    return AcceptanceFactory(
-        user=user or UserFactory(),
-        version=version,
-        accepted_at=moment,
-        language="de",
-        translation_notice=NOTICE,
-    )
 
 
 @pytest.mark.django_db
