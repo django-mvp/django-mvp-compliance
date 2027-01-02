@@ -12,6 +12,7 @@ import importlib
 import pkgutil
 
 import pytest
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
@@ -70,6 +71,25 @@ class TestHistoricalAcceptance:
         )
 
         assert Acceptance.objects.filter(version_id=version.pk).count() == 1
+
+
+@pytest.mark.django_db
+class TestHistoricalDocument:
+    def test_a_migration_cannot_store_a_slug_the_form_would_refuse(self):
+        # The historical manager carries the current queryset (use_in_migrations),
+        # so the slug rules reach a data migration's update() as well.
+        loader = MigrationLoader(connection)
+        (leaf,) = loader.graph.leaf_nodes(app="mvp_compliance")
+        Document = loader.project_state(leaf).apps.get_model(
+            "mvp_compliance", "Document"
+        )
+        document = DocumentFactory(slug="terms")
+
+        with pytest.raises(ValidationError):
+            Document.objects.filter(pk=document.pk).update(slug="Agree_UPPER")
+
+        document.refresh_from_db()
+        assert document.slug == "terms"
 
 
 @pytest.mark.django_db(transaction=True)
