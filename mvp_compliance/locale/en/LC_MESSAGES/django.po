@@ -453,10 +453,6 @@ msgstr "Type your email address to confirm."
 msgid "Privacy"
 msgstr "Privacy"
 
-#: mvp_compliance/menus.py:26
-msgid "Agreements"
-msgstr "Agreements"
-
 #: mvp_compliance/menus.py:31 mvp_compliance/views.py:641
 msgid "Your data"
 msgstr "Your data"
@@ -1207,10 +1203,6 @@ msgstr "See what's changed"
 msgid "What changed since you last agreed"
 msgstr "What changed since you last agreed"
 
-#: mvp_compliance/templates/cotton/compliance/outstanding.html:49
-msgid "I agree"
-msgstr "I agree"
-
 #: mvp_compliance/templates/mvp_compliance/_agreed_version_rows.html:6
 #, python-format
 msgid "v%(number)s"
@@ -1663,14 +1655,6 @@ msgstr ""
 msgid "Documents to agree to"
 msgstr "Documents to agree to"
 
-#: mvp_compliance/views.py:412
-msgid ""
-"You will not be able to use the app without agreeing to all required "
-"documents."
-msgstr ""
-"You will not be able to use the app without agreeing to all required "
-"documents."
-
 #: mvp_compliance/views.py:415
 msgid "Agreeing is optional."
 msgstr "Agreeing is optional."
@@ -1716,3 +1700,41 @@ msgstr "Link"
 #: mvp_compliance/widgets.py:27
 msgid "Quote"
 msgstr "Quote"
+
+#: mvp_compliance/admin.py:46
+msgid "This is now the site's main language."
+msgstr "This is now the site's main language."
+
+#: mvp_compliance/admin.py:1002
+msgid "Language offered"
+msgstr "Language offered"
+
+#: mvp_compliance/forms.py:28
+msgid ""
+"The wording of this version, written in Markdown. Start headings at level 2 "
+"(##): the page shows the document's name as its title."
+msgstr ""
+"The wording of this version, written in Markdown. Start headings at level 2 "
+"(##): the page shows the document's name as its title."
+
+#: mvp_compliance/forms.py:56
+msgid ""
+"The translated wording, written in Markdown. Start headings at level 2 (##):"
+" the page shows the document's name as its title."
+msgstr ""
+"The translated wording, written in Markdown. Start headings at level 2 (##):"
+" the page shows the document's name as its title."
+
+#: mvp_compliance/templates/admin/mvp_compliance/document/change_form.html:19
+#: mvp_compliance/templates/admin/mvp_compliance/version/change_list.html:8
+msgid "Write a new version"
+msgstr "Write a new version"
+
+#: mvp_compliance/templates/cotton/compliance/outstanding.html:51
+#, python-format
+msgid "I agree<span class=\"sr-only\"> to %(name)s</span>"
+msgstr "I agree<span class=\"sr-only\"> to %(name)s</span>"
+
+#: mvp_compliance/views.py:449
+msgid "Documents marked required need your agreement before you continue."
+msgstr "Documents marked required need your agreement before you continue."
