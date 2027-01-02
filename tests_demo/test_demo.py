@@ -184,6 +184,34 @@ def test_every_live_translation_is_served_to_a_reader_in_its_language(client):
     assert not failures, failures
 
 
+def test_a_person_asked_to_agree_reads_the_german_summary_under_the_notice(signed_in):
+    client = signed_in("returning.user")
+
+    response = client.get(reverse("mvp_compliance:agree"), HTTP_ACCEPT_LANGUAGE="de")
+
+    assert response.context["shows_translation"]
+    assert response.context["notice"] is not None
+    (privacy,) = [
+        entry
+        for entry in response.context["entries"]
+        if entry["document"].name == "Privacy policy"
+    ]
+    (change,) = privacy["changes"]
+    assert change.summary_language == "de"
+    assert change.shown_summary != change.summary
+
+
+def test_a_person_asked_to_agree_in_english_is_shown_the_original_with_no_notice(
+    signed_in,
+):
+    client = signed_in("returning.user")
+
+    response = client.get(reverse("mvp_compliance:agree"), HTTP_ACCEPT_LANGUAGE="en")
+
+    assert response.context["notice"] is None
+    assert not response.context["shows_translation"]
+
+
 def test_a_translation_in_a_language_the_demo_does_not_offer_is_never_served(client):
     offered = {code for code, _name in offered_languages()}
     unserved = [
