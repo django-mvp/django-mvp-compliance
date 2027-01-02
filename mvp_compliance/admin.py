@@ -315,6 +315,17 @@ class DocumentAdmin(admin.ModelAdmin):
             readonly.append("enforced")
         return readonly
 
+    def render_change_form(
+        self, request, context, add=False, change=False, form_url="", obj=None
+    ):
+        """Offer to start a version when nothing is in force (FS-002 US-9)."""
+        if obj is not None:
+            version_admin = cast(VersionAdmin, self.admin_site.get_model_admin(Version))
+            context["start_version_url"] = version_admin.start_version_url(request, obj)
+        return super().render_change_form(
+            request, context, add=add, change=change, form_url=form_url, obj=obj
+        )
+
     def get_prepopulated_fields(self, request, obj=None):
         """Drop the prepopulation when the slug is read-only.
 
@@ -686,6 +697,34 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
         if not super().has_add_permission(request):
             return False
         return self.document_from(request.GET.get("document")) is not None
+
+    def start_version_url(self, request, document: Document | None) -> str | None:
+        """Return the add form for a document with nothing in force (FS-002 US-9).
+
+        A document with a version in force starts its next version from that
+        version's page, so it is offered nothing here.
+
+        Args:
+            request: The request, whose user must be allowed to add versions.
+            document: The document, or ``None`` when none was named.
+
+        Returns:
+            The add form's address with the document named, or ``None``.
+        """
+        if document is None or document.current is not None:
+            return None
+        if not super().has_add_permission(request):
+            return None
+        return f"{reverse('admin:mvp_compliance_version_add')}?document={document.pk}"
+
+    def changelist_view(self, request, extra_context=None):
+        """Offer to start a version from a history narrowed to one document (FS-002 US-9)."""
+        document = self.document_from(request.GET.get("document__id__exact"))
+        extra_context = {
+            **(extra_context or {}),
+            "start_version_url": self.start_version_url(request, document),
+        }
+        return super().changelist_view(request, extra_context)
 
     def render_change_form(
         self, request, context, add=False, change=False, form_url="", obj=None

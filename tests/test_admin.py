@@ -844,6 +844,74 @@ class TestDocumentAdmin:
         assert history_url in content
         assert not VERSION_CHANGE_URL_RE.search(content)
 
+    @pytest.mark.parametrize("with_draft", [False, True])
+    def test_a_document_with_nothing_in_force_offers_to_start_a_version(
+        self, client, editor, document, with_draft
+    ) -> None:
+        # FS-002 US-9, scenario 1: the document's own page.
+        client.force_login(editor)
+        if with_draft:
+            VersionFactory(document=document, markdown="Unpublished wording")
+        add_url = escape(
+            f"{reverse('admin:mvp_compliance_version_add')}?document={document.pk}"
+        )
+
+        response = client.get(
+            reverse("admin:mvp_compliance_document_change", args=[document.pk])
+        )
+
+        assert add_url in response.content.decode()
+
+    def test_the_narrowed_history_of_a_document_with_nothing_in_force_offers_to_start_a_version(
+        self, client, editor, document
+    ) -> None:
+        # FS-002 US-9, scenario 1: the narrowed version history.
+        client.force_login(editor)
+        add_url = escape(
+            f"{reverse('admin:mvp_compliance_version_add')}?document={document.pk}"
+        )
+
+        response = client.get(
+            reverse("admin:mvp_compliance_version_changelist"),
+            {"document__id__exact": document.pk},
+        )
+
+        assert response.status_code == 200
+        assert add_url in response.content.decode()
+
+    def test_the_narrowed_history_of_a_document_in_force_offers_no_add_control(
+        self, client, editor, document
+    ) -> None:
+        client.force_login(editor)
+        VersionFactory(document=document, published=True)
+        add_url = reverse("admin:mvp_compliance_version_add")
+
+        response = client.get(
+            reverse("admin:mvp_compliance_version_changelist"),
+            {"document__id__exact": document.pk},
+        )
+
+        assert add_url not in response.content.decode()
+
+    def test_someone_who_may_not_add_versions_is_not_offered_to_start_one(
+        self, client, document
+    ) -> None:
+        client.force_login(
+            grant(UserFactory(is_staff=True), "view_document", "view_version")
+        )
+        add_url = reverse("admin:mvp_compliance_version_add")
+
+        document_page = client.get(
+            reverse("admin:mvp_compliance_document_change", args=[document.pk])
+        )
+        history = client.get(
+            reverse("admin:mvp_compliance_version_changelist"),
+            {"document__id__exact": document.pk},
+        )
+
+        assert add_url not in document_page.content.decode()
+        assert add_url not in history.content.decode()
+
     def test_editing_the_copy_leaves_the_published_version_alone(
         self, client, editor, document
     ) -> None:
