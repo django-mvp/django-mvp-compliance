@@ -3413,6 +3413,20 @@ class TestAgreementInTheReadersLanguage:
         assert [entry["version"] for entry in response.context["entries"]] == [stale]
         assert Acceptance.objects.get().version == steady
 
+    def test_an_original_agreed_beside_a_changed_translation_still_records_the_notice(
+        self, signed_in
+    ):
+        stale, _row = german_version(DocumentFactory(name="A"))
+        original = published(DocumentFactory(name="B"))
+        opened = self.open_in(signed_in)
+        TranslationFactory(version=stale, language="de", markdown="Neu", live=True)
+
+        drawn_as(signed_in, opened)
+
+        acceptance = Acceptance.objects.get(version=original)
+        assert acceptance.language == "de"
+        assert acceptance.translation_notice == opened.context["notice"].text
+
     def test_a_change_to_an_optional_document_alone_goes_on_as_it_does_today(
         self, signed_in, optional
     ):

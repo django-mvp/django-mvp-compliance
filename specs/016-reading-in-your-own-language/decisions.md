@@ -133,17 +133,14 @@ translations are read whenever the reader has a candidate language, `?original=1
 offered (D13). **Revisit if** a third page needs a link that is not to the original: give the component a
 generic address prop then. **ADR:** none.
 
-## D18 — What a submission records is worked out from the entries that were not changed
+## D18 — What a submission records follows what the submitted page drew
 
 When a submission carries a translation that no longer matches (D5), the entry is dropped from what is
-agreed and from what the page is taken to have shown. `AgreementView.get_shown()` is given only the
-entries that still match, so a change under one document never puts a language or notice on an acceptance of
-a document whose own text the person read unchanged, and never invents a language for a translation the
-person was not shown. The cost is that an acceptance of an original-only document, made in a submission
-where another document's translation was put live after the page was drawn, records neither field although
-the page carried a notice for the other document. That document is not recorded and the page is drawn
-again, so the person is asked about it with a notice. **Revisit if** the record must show a notice for
-every acceptance made from a page that carried one, stale entries included. **ADR:** none.
+agreed. `AgreementView.get_shown()` is given the entries that still match, so a change under one
+document never puts a language on an acceptance for a translation the person was not shown. The
+submitted page still counts as one that carried the notice: an acceptance of an original-only document,
+made in a submission where another document's translation was put live after the page was drawn, records
+the notice and the language the page was drawn in (FR-010). **ADR:** none.
 
 ## D19 — Every row links to its original once the page shows translated text
 

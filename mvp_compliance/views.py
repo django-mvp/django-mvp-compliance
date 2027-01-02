@@ -720,17 +720,25 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
         return {pk: row for pk, row in drawn.items() if pk in own} != shown
 
     @staticmethod
-    def get_shown(entries: list[dict], reader: ReaderLanguage) -> Shown | None:
+    def get_shown(
+        entries: list[dict], reader: ReaderLanguage, drew_translation: bool = False
+    ) -> Shown | None:
         """Work out what a page listing ``entries`` showed in translation.
 
         Args:
             entries: The entries the page draws, in the order it draws them.
             reader: The language the page was drawn in.
+            drew_translation: Whether the page the person submitted drew any
+                translation, including one of an entry left out of ``entries``
+                because it has since changed. Such a page carried the notice for
+                every document on it.
 
         Returns:
             The notice and the language of the first translated text, with the
             language of each version whose own text was translated, and ``None``
-            while the page showed only the original.
+            while the page showed only the original. When the only translation
+            it drew has since changed, the language is the one the page was
+            drawn in.
         """
         languages: dict[int, str] = {}
         first = ""
@@ -741,6 +749,8 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
                 first = first or language
             for change in entry["changes"]:
                 first = first or change.summary_language
+        if not first and drew_translation and reader.candidates:
+            first = reader.candidates[0]
         if not first:
             return None
         return Shown(TranslationNotice.for_agreement(reader).text, first, languages)
@@ -850,7 +860,7 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
             for entry in unchanged
             if str(entry["version"].pk) in submitted
         ]
-        self.shown = self.get_shown(unchanged, reader) if reader else None
+        self.shown = self.get_shown(unchanged, reader, bool(drawn)) if reader else None
         if agreed:
             try:
                 with transaction.atomic():
