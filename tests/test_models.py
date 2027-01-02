@@ -15,7 +15,7 @@ from django.db.models import ProtectedError, QuerySet
 from django.test import RequestFactory, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
-from django.utils import timezone, translation
+from django.utils import timezone
 
 from mvp_compliance.exceptions import (
     DeclaredDocumentError,
