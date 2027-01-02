@@ -8,6 +8,7 @@ empty because this package serves no address of its own.
 
 import ast
 import re
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,7 @@ from tests.factories import (
     UserFactory,
     VersionFactory,
 )
+from tests.wordings import NOTICE, agreed_in_german, put_live_at
 
 urlpatterns = [path("admin/", admin.site.urls)]
 
@@ -1446,6 +1448,86 @@ class TestDisclosurePage:
 
         assert statement in full_content
         assert statement in empty_content
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+class TestDisclosurePageForAnAcceptanceOnATranslation:
+    """Staff see the language, the wording live then and the notice (FR-015)."""
+
+    @pytest.fixture(autouse=True)
+    def agreed(self, client, disclosure_producer, site_languages):
+        self.now = timezone.now()
+        self.version = VersionFactory(summary="What changed")
+        self.version.publish()
+        self.first = put_live_at(
+            self.version,
+            self.now - timedelta(days=10),
+            markdown="Erste Fassung",
+            summary="Erste Zusammenfassung",
+        )
+        self.second = put_live_at(
+            self.version,
+            self.now - timedelta(days=2),
+            markdown="Korrigierte Fassung",
+            summary="Korrigierte Zusammenfassung",
+        )
+        self.someone = agreed_in_german(self.version, self.now - timedelta(days=5)).user
+        client.force_login(disclosure_producer)
+        self.client = client
+        self.url = reverse("admin:mvp_compliance_disclosure_changelist")
+
+    def page(self):
+        response = self.client.get(self.url, {"subject": self.someone.username})
+        assert response.status_code == 200
+        return response.content.decode()
+
+    def test_the_page_shows_the_language_the_wording_the_summary_and_the_notice(self):
+        content = self.page()
+
+        assert "German" in content
+        assert self.first.html in content
+        assert "Erste Zusammenfassung" in content
+        assert NOTICE in content
+
+    def test_a_correction_made_after_the_acceptance_is_not_shown(self):
+        content = self.page()
+
+        assert self.second.html not in content
+        assert "Korrigierte Zusammenfassung" not in content
+
+    def test_a_notice_and_a_summary_are_escaped_and_the_wording_is_the_stored_html(
+        self,
+    ):
+        hostile = "<script>alert(1)</script>"
+        other = AcceptanceFactory(
+            version=self.version,
+            language="de",
+            translation_notice=hostile,
+            accepted_at=self.now - timedelta(days=5),
+        ).user
+        Translation._base_manager.filter(pk=self.first.pk).update(summary=hostile)
+
+        response = self.client.get(self.url, {"subject": other.username})
+        content = response.content.decode()
+
+        assert hostile not in content
+        assert escape(hostile) in content
+        assert self.first.html in content
+
+    def test_an_acceptance_on_the_original_draws_without_any_of_it(self):
+        other = UserFactory()
+        original = VersionFactory()
+        original.publish()
+        AcceptanceFactory(user=other, version=original)
+
+        response = self.client.get(self.url, {"subject": other.username})
+        content = response.content.decode()
+
+        assert original.html in content
+        assert "data-translation" not in content
+        assert NOTICE not in content
+        assert "German" not in content
 
 
 @pytest.mark.django_db

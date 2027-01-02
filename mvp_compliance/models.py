@@ -1,5 +1,6 @@
 """Documents and their versions."""
 
+import dataclasses
 import operator
 from collections.abc import Iterable, Sequence
 from datetime import datetime
@@ -1606,6 +1607,19 @@ class TranslationQuerySet(HeldRowsQuerySet):
             version__status__in=[Version.Status.CURRENT, Version.Status.SUPERSEDED],
         )
 
+    def for_reader(self, candidates: Iterable[str]) -> "TranslationQuerySet":
+        """Narrow to the wordings that can serve a reader.
+
+        Args:
+            candidates: The language codes that can serve the reader, as
+                ``ReaderLanguage.candidates`` gives them.
+
+        Returns:
+            The live wordings in those languages. Which of several wordings of
+            one version is best is the reader's language to say.
+        """
+        return self.live().filter(language__in=list(candidates))
+
     def with_replaced_at(self) -> "TranslationQuerySet":
         """Annotate ``replaced_at``: when the next wording took over.
 
@@ -1654,6 +1668,17 @@ class TranslationManager(models.Manager):
             The result of ``TranslationQuerySet.live``.
         """
         return self.get_queryset().live()
+
+    def for_reader(self, candidates: Iterable[str]) -> TranslationQuerySet:
+        """Return the wordings that can serve a reader.
+
+        Args:
+            candidates: The language codes that can serve the reader.
+
+        Returns:
+            The result of ``TranslationQuerySet.for_reader``.
+        """
+        return self.get_queryset().for_reader(candidates)
 
     def with_replaced_at(self) -> TranslationQuerySet:
         """Return every translation annotated with when it was replaced.
@@ -2061,6 +2086,52 @@ def keep_or_remove_acceptances(
         models.CASCADE(collector, field, sub_objs, using)
 
 
+@dataclasses.dataclass(frozen=True)
+class TranslationShown:
+    """The translation notice and language a person was shown when they accepted.
+
+    Passed to ``Acceptance.objects.record()`` and ``record_many()`` so the
+    acceptance keeps, as plain text, the notice that told the person the text
+    was a translation and that the original governs. The notice is text rather
+    than a key into the translation catalogue because the catalogue can be
+    reworded later.
+
+    Attributes:
+        notice: The words shown, once for the whole page.
+        language: The language of the translation shown, for a version that
+            has no language of its own in ``languages``.
+        languages: The language of the translation shown for a version's own
+            text, by the version's primary key.
+    """
+
+    notice: str
+    language: str
+    languages: dict[int, str] = dataclasses.field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        """Refuse an empty notice or language.
+
+        Raises:
+            RecordError: The notice or a language is empty, which an
+                acceptance cannot hold one without the other.
+        """
+        if not self.notice or not self.language or not all(self.languages.values()):
+            raise RecordError(
+                _("A translation shown needs both its notice and its language.")
+            )
+
+    def language_for(self, version_id: int) -> str:
+        """Return the language of the translation shown for a version.
+
+        Args:
+            version_id: The primary key of the version accepted.
+
+        Returns:
+            The version's own language, else the language of the page.
+        """
+        return self.languages.get(version_id, self.language)
+
+
 class AcceptanceQuerySet(models.QuerySet):
     """Refuses every route that would change or delete a recorded acceptance (Article XI)."""
 
@@ -2226,6 +2297,7 @@ class AcceptanceManager(models.Manager["Acceptance"]):
         user: "AbstractBaseUser",
         version: Version,
         request: "HttpRequest | None" = None,
+        shown: TranslationShown | None = None,
     ) -> "Acceptance":
         """Record ``user``'s acceptance of ``version``.
 
@@ -2240,6 +2312,9 @@ class AcceptanceManager(models.Manager["Acceptance"]):
             request: The current request. Read only when
                 ``MVP_COMPLIANCE_RECORD_IP_ADDRESS`` is on, and only for
                 ``REMOTE_ADDR`` on a record being created.
+            shown: The translation notice and language the person was shown,
+                kept with a record being created. ``None`` when the page
+                showed the original.
 
         Returns:
             The acceptance, newly created or already recorded.
@@ -2262,7 +2337,7 @@ class AcceptanceManager(models.Manager["Acceptance"]):
         return self.get_or_create(
             subject=subject,
             version=version,
-            defaults=self.fields_of(user, version, timezone.now(), ip_address),
+            defaults=self.fields_of(user, version, timezone.now(), ip_address, shown),
         )[0]
 
     @staticmethod
@@ -2271,6 +2346,7 @@ class AcceptanceManager(models.Manager["Acceptance"]):
         version: Version,
         accepted_at: datetime,
         ip_address: str | None,
+        shown: TranslationShown | None = None,
     ) -> dict:
         """Say what a new acceptance holds, the one place both routes read it from.
 
@@ -2279,9 +2355,12 @@ class AcceptanceManager(models.Manager["Acceptance"]):
             version: The published version accepted.
             accepted_at: The moment it is recorded.
             ip_address: The address to keep, or ``None``.
+            shown: What the person was shown, or ``None`` for the original.
 
         Returns:
-            The fields of the row, ``subject`` derived from ``user``.
+            The fields of the row, ``subject`` derived from ``user``, and the
+            language and notice of ``shown`` for this version (both blank when
+            ``shown`` is ``None``).
         """
         return {
             "user": user,
@@ -2289,6 +2368,8 @@ class AcceptanceManager(models.Manager["Acceptance"]):
             "version": version,
             "accepted_at": accepted_at,
             "ip_address": ip_address,
+            "language": shown.language_for(version.pk) if shown else "",
+            "translation_notice": shown.notice if shown else "",
         }
 
     def record_many(
@@ -2296,6 +2377,7 @@ class AcceptanceManager(models.Manager["Acceptance"]):
         user: "AbstractBaseUser",
         versions: Sequence[Version],
         request: "HttpRequest | None" = None,
+        shown: TranslationShown | None = None,
     ) -> list["Acceptance"]:
         """Record ``user``'s acceptance of every version in ``versions``, in one write.
 
@@ -2312,6 +2394,10 @@ class AcceptanceManager(models.Manager["Acceptance"]):
             request: The current request. Read only when
                 ``MVP_COMPLIANCE_RECORD_IP_ADDRESS`` is on, and only for
                 ``REMOTE_ADDR``.
+            shown: The translation notice and language the person was shown,
+                kept with each record being created, the language for each
+                version as ``TranslationShown.language_for()`` gives it. ``None`` when
+                the page showed the original.
 
         Returns:
             The acceptances of ``user`` for these versions as the database holds
@@ -2335,7 +2421,9 @@ class AcceptanceManager(models.Manager["Acceptance"]):
         accepted_at = timezone.now()
         self.get_queryset().bulk_create(
             [
-                Acceptance(**self.fields_of(user, version, accepted_at, ip_address))
+                Acceptance(
+                    **self.fields_of(user, version, accepted_at, ip_address, shown)
+                )
                 for version in versions
             ],
             ignore_conflicts=True,
@@ -2404,6 +2492,32 @@ class Acceptance(models.Model):
             "ask for it to be kept, so it is the host project's decision."
         ),
     )
+    language = models.CharField(
+        _("language shown"),
+        max_length=15,
+        blank=True,
+        default="",
+        editable=False,
+        help_text=_(
+            "The code of the language of the translation the person was shown "
+            "when they accepted, for example de. Empty when they were shown the "
+            "original. Kept so the wording they read can be found later; set "
+            "once, when this record is made."
+        ),
+    )
+    translation_notice = models.TextField(
+        _("translation notice shown"),
+        blank=True,
+        default="",
+        editable=False,
+        help_text=_(
+            "The words the person was shown, telling them the text was a "
+            "translation and that the original governs, as they read them. "
+            "Kept as text because the wording of the notice can change later. "
+            "Empty when they were shown the original; set once, when this "
+            "record is made."
+        ),
+    )
 
     objects = AcceptanceManager()
 
@@ -2417,6 +2531,12 @@ class Acceptance(models.Model):
                 # Over `subject` rather than `user`, which is cleared when the
                 # account is removed and would stop the constraint holding.
                 name="one_acceptance_per_person_per_version",
+            ),
+            models.CheckConstraint(
+                # A language is kept with its notice or not at all.
+                condition=models.Q(language="", translation_notice="")
+                | (~models.Q(language="") & ~models.Q(translation_notice="")),
+                name="acceptance_language_with_its_notice",
             ),
         ]
 

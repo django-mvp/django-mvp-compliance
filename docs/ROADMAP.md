@@ -143,7 +143,7 @@ Serves G3.
 
 ### R7 — Documents in more than one language
 
-*multi-feature · advances G4*
+*delivered in [#155](https://github.com/django-mvp/django-mvp-compliance/issues/155), [#156](https://github.com/django-mvp/django-mvp-compliance/issues/156) · advances G4*
 
 A reader sees a document in their own language, while the canonical text stays the one their
 agreement points at and the one that governs in a dispute. Translations arrive and are corrected on

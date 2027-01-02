@@ -6,7 +6,7 @@ from collections.abc import Callable
 from datetime import datetime
 from functools import wraps
 from typing import IO, Any, cast
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import unquote, urlencode, urljoin, urlsplit
 
 from django.apps import apps
 from django.conf import settings
@@ -48,6 +48,8 @@ from mvp_compliance.models import (
     Acceptance,
     Document,
     RecordError,
+    Translation,
+    TranslationShown,
     Version,
 )
 from mvp_compliance.personal_data import (
@@ -56,6 +58,7 @@ from mvp_compliance.personal_data import (
     PersonalDataCopy,
     get_personal_data,
 )
+from mvp_compliance.reading import ReaderLanguage, TranslationNotice
 from mvp_compliance.signals import account_deleted, personal_data_copied
 
 
@@ -107,18 +110,92 @@ class DocumentView(MVPDetailView):
     model = Document
     template_name = "mvp_compliance/document_detail.html"
     version: Version | None = None
+    translation: Translation | None = None
+    translation_read = False
 
     def get_queryset(self):
         """Return the documents with a version in force."""
         return Document.objects.readable()
 
     def get_context_data(self, **kwargs):
-        """Add the version shown, the documents to list and the published versions."""
+        """Add the version shown, the documents to list and the published versions.
+
+        A reader whose language has a live translation of the version shown is
+        given it as ``reading``, with the ``notice`` that it is a translation and
+        ``original_url`` to the original. ``?original=1`` gives no ``reading``, and
+        a ``notice`` with ``translation_url`` back to the translation. Each is
+        empty when there is nothing to show.
+        """
         context = super().get_context_data(**kwargs)
         context["version"] = self.get_version()
         context["documents"] = Document.objects.readable().order_by("name")
         context["versions"] = self.object.versions.published().order_by("-published_at")
+        context.update(self.get_reading())
         return context
+
+    def get_reading(self) -> dict[str, Any]:
+        """Work out what the page offers a reader who has a translation.
+
+        Returns:
+            The context ``reading``, ``notice``, ``original_url`` and
+            ``translation_url``, all empty for a reader with no translation of
+            the version shown.
+        """
+        reading: dict[str, Any] = {
+            "reading": None,
+            "notice": None,
+            "original_url": "",
+            "translation_url": "",
+        }
+        translation = self.get_translation()
+        if translation is None:
+            return reading
+        reader = ReaderLanguage.active()
+        if self.request.GET.get("original") == "1":
+            reading["notice"] = TranslationNotice.for_original(
+                reader, translation.language
+            )
+            reading["translation_url"] = self.get_address()
+        else:
+            reading["reading"] = translation
+            reading["notice"] = TranslationNotice.for_document(reader)
+            reading["original_url"] = self.get_address(original=True)
+        return reading
+
+    def get_translation(self) -> Translation | None:
+        """Return the live translation that serves this reader, if there is one.
+
+        One query when the site offers a language the reader can be served in,
+        and none otherwise. Read once for a request, and read when the original
+        is asked for too, so the page can lead back to it.
+
+        Returns:
+            The wording of the version shown in the reader's language.
+        """
+        if not self.translation_read:
+            version = self.get_version()
+            found = ReaderLanguage.active().lookup([version])
+            self.translation = found.get(version.pk)
+            self.translation_read = True
+        return self.translation
+
+    def get_address(self, original: bool = False) -> str:
+        """Return this page's address for the version shown.
+
+        Args:
+            original: Whether to ask for the original rather than a translation.
+
+        Returns:
+            The document's address, with ``?version=`` when the request gave
+            one, and ``original=1`` beside it when the original is asked for.
+        """
+        query: dict[str, Any] = {}
+        if "version" in self.request.GET:
+            query["version"] = self.get_version().number
+        if original:
+            query["original"] = "1"
+        address = reverse("mvp_compliance:document", args=[self.object.slug])
+        return f"{address}?{urlencode(query)}" if query else address
 
     def get_version(self) -> Version:
         """Return the version shown: named by ``?version=``, or the one in force.
@@ -417,12 +494,21 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
     and sends the person on to ``next`` only when the stored acceptances leave
     nothing required. A document is required when it is enforced. Opening the
     page records nothing, and the page stops nobody from going elsewhere.
+
+    A reader whose language has live translations is shown them, with one notice
+    that they are translations and the original governs, and each acceptance
+    made from such a page keeps the language and the notice (FS-016 US-2).
     """
 
     template_name = "mvp_compliance/agreement.html"
     page_title = gettext_lazy("Documents to agree to")
     #: The name of the parameter that carries the address to go on to.
     redirect_field_name = "next"
+    #: What the submitted page showed in translation: the notice and the language.
+    #: ``None`` while the page showed only the original. Set before
+    #: ``record_agreed()`` is called, so an override that does not call ``super()``
+    #: can pass it on to ``Acceptance.objects.record_many()`` itself.
+    shown: TranslationShown | None = None
 
     def get_breadcrumbs(self):
         """Show the page's own title as the whole trail."""
@@ -454,8 +540,12 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
         """
         return not document.enforced
 
-    def get_entries(self) -> list[dict]:
+    def get_entries(self, reader: ReaderLanguage | None = None) -> list[dict]:
         """Read what is outstanding for the signed-in person, required first.
+
+        Args:
+            reader: The language to show the documents in. The language the
+                request is served in when not given.
 
         Returns:
             One dict per outstanding document, in the order the document pages
@@ -464,7 +554,14 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
             published since the one the person last accepted that carry a
             summary, newest first, and the ``since`` version: the newest the
             person accepted, to compare with ``version``, ``None`` when they
-            never accepted one. Four queries whatever the number of documents.
+            never accepted one. Each also holds the live ``translation`` of the
+            ``version`` in the reader's language, or ``None``, the ``shown``
+            translations as ``{version pk: translation pk}`` for it and for each
+            of its ``changes``, and ``original_url``, the address of the original
+            while the page shows a translation somewhere, else empty. Each change
+            carries ``shown_summary``, ``summary_language`` and
+            ``summary_untranslated``. Four queries whatever the number of
+            documents, and one more while the reader has translations to read.
         """
         documents = list(
             Document.objects.outstanding_for(self.request.user)
@@ -501,7 +598,168 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
             }
             for document in documents
         ]
+        self.attach_translations(entries, reader or ReaderLanguage.active())
         return sorted(entries, key=lambda entry: entry["optional"])
+
+    def attach_translations(self, entries: list[dict], reader: ReaderLanguage) -> None:
+        """Add to each entry the translations that serve ``reader``.
+
+        One read for every version in force and every listed change together.
+
+        Args:
+            entries: The entries ``get_entries()`` is building.
+            reader: The language the documents are shown in.
+        """
+        changes = [change for entry in entries for change in entry["changes"]]
+        found = reader.lookup([entry["version"] for entry in entries] + changes)
+        for entry in entries:
+            translation = found.get(entry["version"].pk)
+            entry["translation"] = translation
+            entry["shown"] = (
+                {entry["version"].pk: translation.pk} if translation else {}
+            )
+            for change in entry["changes"]:
+                row = found.get(change.pk)
+                translated = row if row is not None and row.summary else None
+                summary = cast(Any, change)
+                summary.shown_summary = (
+                    translated.summary if translated else change.summary
+                )
+                summary.summary_language = translated.language if translated else ""
+                if translated:
+                    entry["shown"][change.pk] = translated.pk
+        shows = self.shows_translation(entries)
+        for entry in entries:
+            entry["original_url"] = self.get_original_address(entry) if shows else ""
+            for change in entry["changes"]:
+                cast(Any, change).summary_untranslated = (
+                    shows and not change.summary_language
+                )
+
+    @staticmethod
+    def shows_translation(entries: list[dict]) -> bool:
+        """Say whether a page listing ``entries`` shows translated text.
+
+        Args:
+            entries: The entries the page draws.
+
+        Returns:
+            Whether the link to any version in force leads to a translation, or
+            any listed change has a translated summary.
+        """
+        return any(bool(entry["shown"]) for entry in entries)
+
+    @staticmethod
+    def get_original_address(entry: dict) -> str:
+        """Return the address of the original of an entry's version in force.
+
+        Args:
+            entry: An entry from ``get_entries()``.
+
+        Returns:
+            The document's page for that version, asking for the original.
+        """
+        address = reverse("mvp_compliance:document", args=[entry["document"].slug])
+        query = urlencode({"version": entry["version"].number, "original": "1"})
+        return f"{address}?{query}"
+
+    @staticmethod
+    def sign(entries: list[dict]) -> str:
+        """Write down which translations a page drew, for the page to submit.
+
+        Args:
+            entries: The entries the page draws.
+
+        Returns:
+            ``<version pk>:<translation pk>`` pairs joined by commas, empty while
+            the page shows only the original.
+        """
+        return ",".join(
+            f"{version}:{row}"
+            for entry in entries
+            for version, row in entry["shown"].items()
+        )
+
+    @staticmethod
+    def read_signature(text: str) -> dict[int, int] | None:
+        """Read the translations a submitted page says it drew.
+
+        Args:
+            text: The submitted ``shown`` value.
+
+        Returns:
+            The translation's primary key by version primary key, and ``None``
+            when the text is not a list of such pairs.
+        """
+        pairs: dict[int, int] = {}
+        for part in text.split(",") if text else []:
+            version, _, row = part.partition(":")
+            if not (version.isdecimal() and row.isdecimal()):
+                return None
+            try:
+                pairs[int(version)] = int(row)
+            except ValueError:
+                # A run of digits too long for int() is not a primary key either.
+                return None
+        return pairs
+
+    @staticmethod
+    def is_changed(entry: dict, drawn: dict[int, int] | None) -> bool:
+        """Say whether an entry's translations differ from those a page drew.
+
+        Args:
+            entry: An entry from ``get_entries()``.
+            drawn: What the submitted page says it drew, ``None`` when that
+                cannot be read.
+
+        Returns:
+            Whether the version in force or a listed change is now shown in a
+            different translation, or in none where one was drawn or the other
+            way round.
+        """
+        if drawn is None:
+            return True
+        own = {entry["version"].pk, *(change.pk for change in entry["changes"])}
+        shown: dict[int, int] = entry["shown"]
+        return {pk: row for pk, row in drawn.items() if pk in own} != shown
+
+    @staticmethod
+    def get_shown(
+        entries: list[dict], reader: ReaderLanguage, drew_translation: bool = False
+    ) -> TranslationShown | None:
+        """Work out what a page listing ``entries`` showed in translation.
+
+        Args:
+            entries: The entries the page draws, in the order it draws them.
+            reader: The language the page was drawn in.
+            drew_translation: Whether the page the person submitted drew any
+                translation, including one of an entry left out of ``entries``
+                because it has since changed. Such a page carried the notice for
+                every document on it.
+
+        Returns:
+            The notice and the language of the first translated text, with the
+            language of each version whose own text was translated, and ``None``
+            while the page showed only the original. When the only translation
+            it drew has since changed, the language is the one the page was
+            drawn in.
+        """
+        languages: dict[int, str] = {}
+        first = ""
+        for entry in entries:
+            if entry["translation"]:
+                language = entry["translation"].language
+                languages[entry["version"].pk] = language
+                first = first or language
+            for change in entry["changes"]:
+                first = first or change.summary_language
+        if not first and drew_translation and reader.candidates:
+            first = reader.candidates[0]
+        if not first:
+            return None
+        return TranslationShown(
+            TranslationNotice.for_agreement(reader).text, first, languages
+        )
 
     def get_destination(self) -> str:
         """Return the address to send the person on to.
@@ -547,11 +805,15 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
         The one place the page writes, and the one a project's own view
         overrides to change how an agreement is stored.
 
+        The language and the notice the page showed, ``self.shown``, are recorded
+        with each acceptance. An override that does not call ``super()`` passes
+        ``shown=self.shown`` to ``Acceptance.objects.record_many()`` itself.
+
         Args:
             versions: The versions the person agreed to.
         """
         Acceptance.objects.record_many(
-            self.request.user, versions, request=self.request
+            self.request.user, versions, request=self.request, shown=self.shown
         )
 
     def get(self, request, *args, **kwargs):
@@ -581,17 +843,38 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
         is logged and the page is drawn again with the toggles that were on.
         When a version was replaced, or a document published, since the page
         was drawn, the page is drawn again as ``changed`` rather than
-        ``missing``.
+        ``missing``. So it is for a document whose translation, or the
+        translation of one of its listed summaries, is not the one the page
+        drew: nothing is recorded for it. The ``reading`` and ``shown`` fields
+        say what the page drew, and a page that submits neither is taken to have
+        shown the original. Only the language and notice the server works out
+        from them are recorded, never the values submitted.
         """
         submitted = set(request.POST.getlist("agree"))
         listed = set(request.POST.getlist("listed"))
-        self.entries = self.get_entries()
-        changed = any(str(entry["version"].pk) not in listed for entry in self.entries)
+        reader = ReaderLanguage.submitted(request.POST.get("reading", ""))
+        drawn = self.read_signature(request.POST.get("shown", "")) if reader else None
+        self.entries = self.get_entries(reader or ReaderLanguage.active())
+        unchanged = [
+            entry for entry in self.entries if not self.is_changed(entry, drawn)
+        ]
+        changed = len(unchanged) < len(self.entries) or any(
+            str(entry["version"].pk) not in listed for entry in self.entries
+        )
         agreed = [
             entry["version"]
-            for entry in self.entries
+            for entry in unchanged
             if str(entry["version"].pk) in submitted
         ]
+        on_page = {
+            pk
+            for entry in self.entries
+            for pk in (entry["version"].pk, *(change.pk for change in entry["changes"]))
+        }
+        drew_translation = any(pk in on_page for pk in drawn or {})
+        self.shown = (
+            self.get_shown(unchanged, reader, drew_translation) if reader else None
+        )
         if agreed:
             try:
                 with transaction.atomic():
@@ -600,6 +883,7 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
                 logger.exception(
                     "The agreement of user %s was not recorded", request.user.pk
                 )
+                self.entries = self.get_entries()
                 return self.render_to_response(self.get_context_data(failed=True))
         self.entries = self.get_entries()
         # A database that ignores conflicts can drop a row without raising, so what
@@ -638,7 +922,13 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
                 entry["field"]["data-required"] = True
             if str(entry["version"].pk) in kept:
                 entry["field"]["checked"] = True
+        reader = ReaderLanguage.active()
+        shows = self.shows_translation(self.entries)
         context["entries"] = self.entries
+        context["shows_translation"] = shows
+        context["notice"] = TranslationNotice.for_agreement(reader) if shows else None
+        context["reading_code"] = reader.served
+        context["shown_signature"] = self.sign(self.entries)
         context["required_count"] = sum(not entry["optional"] for entry in self.entries)
         context["destination"] = self.get_destination()
         context["redirect_field_name"] = self.redirect_field_name

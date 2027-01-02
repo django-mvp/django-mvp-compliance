@@ -11,6 +11,8 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     # Ahead of the include, so the demo's own agreement page answers.
     path("legal/agree/", DemoAgreementView.as_view()),
+    # Django's set_language view, which django-mvp's language switcher posts to.
+    path("i18n/", include("django.conf.urls.i18n")),
     path("legal/", include("mvp_compliance.urls")),
     # allauth's sign-in, drawn in the shell by django-mvp-accounts, so a person
     # who is not staff can sign in and see the pages as someone who has agreed

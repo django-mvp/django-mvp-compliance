@@ -962,7 +962,7 @@ The reasoning, and the configurable alternative that was rejected, are in
 
 ### Recording several at once
 
-`Acceptance.objects.record_many(user, versions, request=None)` records one person's
+`Acceptance.objects.record_many(user, versions, request=None, shown=None)` records one person's
 acceptance of every version in `versions`, in one write:
 
 ```python
@@ -993,10 +993,52 @@ version missing from the list was not recorded: MySQL and MariaDB turn more than
 a warning when conflicts are ignored, a failed foreign key included, so check the result where it
 matters.
 
+### The language and notice shown
+
+An acceptance given on a page that showed translated text also holds what the person was
+shown: `language`, the code of the translation they read (for example `de`), and
+`translation_notice`, the words of the notice that told them it was a translation and that
+the original governs. Both are empty on an acceptance given on the original, and on every
+acceptance recorded before they existed, which read as given on the original. Both are fixed
+once the acceptance is recorded, like the rest of it, and neither appears in the admin as a
+field to edit.
+
+The notice is kept as plain text, never as a reference to a translation catalogue, so a later
+change to the wording of the notice changes nothing already recorded. The two are kept
+together: a language without its notice, or a notice without its language, is refused by the
+database.
+
+`record()` and `record_many()` take them as `shown`, a `TranslationShown`:
+
+```python
+from mvp_compliance.models import Acceptance, TranslationShown
+
+shown = TranslationShown(
+    notice="This text is a translation. The original, written in English, is the text "
+    "you agree to.",
+    language="de",
+)
+Acceptance.objects.record(user, version, shown=shown)
+Acceptance.objects.record_many(user, versions, shown=shown)
+```
+
+`TranslationShown(notice, language, languages={})` is a frozen dataclass. `notice` and `language` are
+both required and an empty one raises `RecordError`. `languages` maps the primary key of a
+version to the language of the translation shown for that version's own text, for a page that
+showed one version in another language than the rest; `shown.language_for(version.pk)` gives
+that language, or `language` for a version not in the mapping. With no `shown`, both fields
+are empty.
+
+An acceptance that already exists is returned untouched, so recording again with a different
+`TranslationShown` never changes what the first recording kept. `records.produce()` uses the language and
+the moment of the acceptance to find, in the translation's history, the wording that was live
+when it was given, as [Producing what is held](#producing-what-is-held) describes.
+
 ### Optional evidence
 
-An acceptance holds three facts by default: who accepted, which version, and when.
-Nothing else — it is personal data about somebody who did not ask for it to be kept,
+An acceptance holds three facts by default: who accepted, which version, and when. The
+language and notice shown, above, are added only when the page showed a translation. Nothing
+else — it is personal data about somebody who did not ask for it to be kept,
 so the package holds none of it unless a project says so:
 
 ```python
@@ -1037,7 +1079,8 @@ turned off again.
 ### Producing what is held
 
 Everything the package holds about one person, assembled into one answer rather than a
-query per document:
+query per document, and one further query in all when any acceptance was given on a
+translated page:
 
 ```python
 from mvp_compliance.records import produce
@@ -1061,7 +1104,21 @@ entry.version         # "2026.1" — Version.number
 entry.accepted_at     # the moment this acceptance was recorded
 entry.ip_address      # the address the request came from, or None
 entry.wording         # the HTML stored on that version at publication, in full
+entry.language        # "de" when it was given on a German page, else ""
+entry.language_name   # "German", or "" for an acceptance given on the original
+entry.notice          # the words of the notice shown, as the person read them
+entry.translated_wording   # the stored HTML of the German wording live when it was given
+entry.translated_summary   # the German summary live when it was given, as plain text
 ```
+
+An acceptance given on a translated page carries the last four from the translation's own
+history: `translated_wording` and `translated_summary` are the wording that had been put live
+most recently at or before `accepted_at`, in the language the person was shown. A wording put
+live later, a correction made later and a draft are never chosen, so a later correction never
+shows as what the person read. A language the site has since stopped offering still gives its
+wording. An acceptance given on a translation that has no wording at that moment keeps its
+language and notice and has empty wording and summary. Every one of these is `""` for an
+acceptance given on the original.
 
 Each entry's `wording` is `Version.html` exactly as it was stored at publication — never
 rendered again here, and never the current wording of a document whose version has since

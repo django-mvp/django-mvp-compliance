@@ -64,14 +64,15 @@ version a person saw.
   by one middleware. Each document is enforced or not, and a project that does
   not add the middleware sends nobody anywhere.
 - Translations of a version, written and put live in the admin, with the version's own
-  wording governing. (Planned: showing a reader the document in their own language.)
+  wording governing.
+- A document's page served in the reader's own language where a translation is live, with a
+  notice that it is a translation and a link to the original at the same address.
 - A page in the account area where a signed-in person sees each document they
   agreed to, the versions they accepted and the day they accepted each.
 - A page that asks a signed-in person to agree to every document outstanding for
   them, records the agreement, and sends them on.
 
-**Planned:** cookie consent, gathered and recorded alongside everything else, and showing
-a reader a document in their own language.
+**Planned:** cookie consent, gathered and recorded alongside everything else.
 
 Each version has one canonical text, and that is the text an acceptance points
 at. Translations exist so people can read a document in their own language, and

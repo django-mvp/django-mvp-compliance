@@ -188,6 +188,55 @@ class TestSummaryColumn:
         )
 
 
+@pytest.mark.django_db(transaction=True)
+class TestLanguageAndNoticeColumns:
+    """An acceptance that existed before the two columns reads as given on the
+    original, and nothing about it moves (Article XV).
+
+    Runs outside a transaction for the reason ``TestEnforcedColumn`` gives.
+    """
+
+    before_columns = [("mvp_compliance", "0004_pending_and_translation")]
+
+    @pytest.fixture
+    def executor(self):
+        executor = MigrationExecutor(connection)
+        executor.migrate(self.before_columns)
+        yield executor
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
+    def test_an_acceptance_from_before_reads_as_given_on_the_original(self, executor):
+        before = executor.loader.project_state(self.before_columns).apps
+        document = before.get_model("mvp_compliance", "Document").objects.create(
+            name="Terms", slug="terms"
+        )
+        version = before.get_model("mvp_compliance", "Version").objects.create(
+            document=document,
+            number="2026.1",
+            markdown="Wording",
+            html="<p>Wording</p>",
+            status="current",
+            published_at=timezone.now(),
+        )
+        person = UserFactory()
+        before.get_model("mvp_compliance", "Acceptance").objects.create(
+            user_id=person.pk,
+            subject=str(person.pk),
+            version=version,
+            accepted_at=timezone.now(),
+        )
+        held = list(before.get_model("mvp_compliance", "Acceptance").objects.values())
+
+        executor = MigrationExecutor(connection)
+        targets = [("mvp_compliance", "0005_acceptance_language_and_notice")]
+        executor.migrate(targets)
+
+        after = executor.loader.project_state(targets).apps
+        (migrated,) = after.get_model("mvp_compliance", "Acceptance").objects.values()
+        assert migrated == {**held[0], "language": "", "translation_notice": ""}
+
+
 @pytest.mark.django_db
 class TestHistoricalPendingVersion:
     """The historical model carries the pending guard too (docs/adr/0004)."""

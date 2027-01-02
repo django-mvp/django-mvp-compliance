@@ -80,9 +80,24 @@ produced again at this point, so an answer never shows something the person was
 never actually served. A person the package holds nothing about gets a page
 saying so, which is a normal result rather than an error.
 
+An acceptance given on a page that showed translated text also carries what the person was
+shown: the language (`AcceptanceEntry.language`, for example `de`), the translated wording and
+summary that were live at the moment it was given (`translated_wording` and
+`translated_summary`), and the words of the notice that told them it was a translation and that
+the original governs (`notice`). The wording is found from the translation's history: of the
+wordings in that language put live for the version, the one put live most recently at or before
+the moment of the acceptance. A correction made afterwards is never shown as what the person
+read, a wording put live later is never chosen, and a language the site has since stopped
+offering still gives its wording. An acceptance given on the original carries none of these, and
+is produced exactly as before. Producing the answer costs one query, and two when any
+acceptance was given on a translated page, however many were.
+
 On the page, each acceptance reads as one line: the document, the version and the time. Its
 wording sits folded away under that line and opens in place, so a person with many acceptances
 gets a list of them rather than a run of legal text, and the wording is still all on the page.
+An acceptance given on a translated page shows, beneath that line, the language it was shown
+in, the translated summary when there was one, the translated wording folded away the same way,
+and the notice.
 
 Each acceptance's version number links to that version's change page in the
 admin. Only a reader who may also view versions (`mvp_compliance.view_version`) sees the
