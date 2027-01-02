@@ -552,6 +552,12 @@ package needs no other change, and you do not fork it.
 
 Every page also receives django-mvp's `page` context: its title and breadcrumbs.
 
+The admin's templates, under `admin/mvp_compliance/`, are not offered for replacement: they hold
+the buttons that preview, publish, lock, return to draft and produce, and a replacement can drop one
+without anyone noticing. The readable page inside a person's copy of their data,
+`mvp_compliance/copy/index.html`, is not offered either: a declared kind's own `template_name` is
+the way to change how the copy draws that kind.
+
 A project's own `mvp_compliance/document_detail.html`, for example:
 
 ```html

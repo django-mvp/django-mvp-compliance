@@ -273,6 +273,9 @@ of a copy, `index.html`, instead of the standard table or pairs. The template re
 kind's section. A kind with no rows is not drawn with it. `data.json` keeps the standard shape
 whatever the template does, so the two always hold the same records.
 
+The readable page itself, `mvp_compliance/copy/index.html`, is not offered for replacement. A
+kind's own `template_name` is the way to change how the copy draws it.
+
 ## Hearing about each copy
 
 The package keeps no record that a copy was made. If your site needs one, connect a receiver to

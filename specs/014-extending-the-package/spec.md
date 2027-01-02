@@ -131,7 +131,7 @@ The two ready-made emails are templates too, found the same way: `mvp_compliance
 
 ### Templates that are not pages
 
-The readable page inside a person's copy of their data is drawn from `mvp_compliance/copy/index.html`, with `css`, `theme`, `site_name`, `made_at`, `person` and `sections`, and each value through the Cotton component `c-compliance.copy_value`; a declared kind's own `template_name` is how a project changes how one kind is drawn (FS-011). The admin's screens extend Django's admin templates from `admin/mvp_compliance/document/`, `version/`, `translation/` and `disclosure/`, and hold the buttons that preview, publish, lock, return and produce (FS-002, FS-003, FS-010). Both are found through the template loaders like any other template; nothing in the documentation offers them for replacement or says what they are given.
+The readable page inside a person's copy of their data is drawn from `mvp_compliance/copy/index.html`, with `css`, `theme`, `site_name`, `made_at`, `person` and `sections`, and each value through the Cotton component `c-compliance.copy_value`; a declared kind's own `template_name` is how a project changes how one kind is drawn (FS-011). The admin's screens extend Django's admin templates from `admin/mvp_compliance/document/`, `version/`, `translation/` and `disclosure/`, and hold the buttons that preview, publish, lock, return and produce (FS-002, FS-003, FS-010). Both are found through the template loaders like any other template, and neither is offered for replacement: the admin's screens carry actions a replacement could drop without anyone noticing, and the copy is evidence handed to a person, where a kind's own template already covers the need. The documentation says so in one sentence each.
 
 ## Decisions
 
