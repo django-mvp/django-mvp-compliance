@@ -187,6 +187,42 @@ as a replaced version, a draft, a notice's version or text that names no version
 over and records nothing. Opening the page records nothing, and neither does a submission with
 no toggle on. Submitting the same agreement again records nothing new.
 
+**In the reader's language.** On a site that [offers other languages](#reading-in-your-own-language),
+a row's link opens the version's page in the reader's language when a translation of it is live,
+and each summary under "What changed since you last agreed" is the translated one, marked with its
+own `lang`. A version whose translation has no summary of its own shows the original summary,
+marked "Not translated", in the main language. The mark is drawn only on a page that shows
+translated text somewhere. A page shows translated text when the version in force of any row has a
+live translation in the reader's language, which includes a person agreeing for the first time,
+who sees no summaries, or when any listed summary is translated. Then the page draws one notice
+above the list, saying the documents are shown in translation, that the original is what the
+person agrees to and in which language it is written, and every row gets a "Read the original"
+link to the version's page with `?original=1`. For a reader in the main language, a reader no
+translation fits, and a site that offers only its main language, the page is as it was, with no
+notice, no link and no extra query. Otherwise it makes one more query, for the translations of
+every row and every listed summary together.
+
+**What a translated page records.** Every acceptance made by submitting a page that showed
+translated text keeps the notice, as the words the page printed, and a language: the language of
+the version's own translation when the page linked to one, and otherwise the language of the first
+translated text on the page. An acceptance from a page that showed only the original keeps
+neither, and reads as given on the original. The acceptance is of the version in every case. The
+fields are described under [The language and notice shown](models.md#the-language-and-notice-shown).
+
+**When a translation changed while the page was open.** While the reader's language has
+translations that fit, the page submits two hidden fields: `reading`, the language code it was
+drawn in, and `shown`, the translations it drew as `<version id>:<translation id>` pairs joined by
+commas, for each version in force and each listed summary that was translated. A document whose
+translations are not the ones the page drew, because one was corrected, put live or taken away,
+records nothing, and the page is drawn again with the message saying a document changed, as for a
+replaced version. A submission whose other documents leave nothing required goes on as it always
+does, and the document left out stays outstanding. What is recorded comes from the language the
+submitted page was drawn in, never from the person's language at the moment of submitting, and
+nothing in the two fields is stored: the server works out the language and the notice itself. A
+submission with neither field is taken to have shown the original. So is one whose `reading` is
+the main language. A `reading` that is neither the main language nor an offered language, and a
+`shown` that cannot be read, count as every row having changed.
+
 **Where the person goes.** After the write the page asks again what is outstanding, from the
 stored acceptances and never from the submission. When no enforced document is left, the person
 is sent on to the destination described under
@@ -493,6 +529,14 @@ Both notices are built by `TranslationNotice`, in the reader's language, and dra
 component `compliance/translation_notice`. Every string is translatable, and none states or implies
 that a site or a person is compliant.
 
+### The page that asks
+
+The page that asks a person to agree shows translated summaries, draws one notice for the whole
+list and keeps the language and the notice with each acceptance. What it draws, what it records
+and what a project's own page template or `record_agreed()` must keep is described under
+[Asking a person to agree](#asking-a-person-to-agree) and
+[Changing how an agreement is stored](#changing-how-an-agreement-is-stored).
+
 ## Comparing two versions
 
 The comparison page shows the wording of two published versions of one document as a single
@@ -650,6 +694,11 @@ and the template only has to send it what it reads. The form must send:
   which message is drawn when something required is left, so a submission without it is always
   drawn as `changed`;
 - `redirect_field_name`, as a field of that name carrying `destination`;
+- `reading` and `shown`, as hidden fields carrying `reading_code` and `shown_signature`, drawn
+  only while `reading_code` is not empty (the site offers a language the reader can be served in).
+  A submission without them is taken to have shown the original, so a template that leaves them
+  out records no language and no notice, and a translated row it drew is not checked against
+  a change made while the page was open;
 - the CSRF token.
 
 ```html+django
@@ -677,10 +726,18 @@ and the template only has to send it what it reads. The form must send:
 `data-required` on a required entry and `checked` when the toggle was on in a submission that
 failed. Hyphenated keys cannot be read in a template, so to draw all of them pass the whole
 `entry.field` to a component's `attrs`, as the package's own row does:
-`<c-compliance.outstanding :document="entry.document" :version="entry.version" :field="entry.field" :optional="entry.optional" :changes="entry.changes" :since="entry.since" />`
+`<c-compliance.outstanding :document="entry.document" :version="entry.version" :field="entry.field" :optional="entry.optional" :changes="entry.changes" :since="entry.since" :translation="entry.translation" :original="entry.original_url" />`
 draws one row, hidden `listed` field included, for use inside a `<ul class="list">`. Leave
 `changes` and `since` out and the row shows no summary of what changed and no "See what's
-changed" link, which the package's own page passes.
+changed" link, which the package's own page passes. `translation` and `original` are optional:
+pass `entry.translation` and the link to the document names the language it leads to, pass
+`entry.original_url` and the row draws "Read the original". A summary is drawn from the
+`shown_summary`, `summary_language` and `summary_untranslated` the view sets on each item of
+`entry.changes`, and from its `summary` when they are missing.
+
+To tell the reader that the text is a translation, draw the page's `notice` once above the list
+when it is set, with `<c-compliance.translation_notice :notice="notice" />`. `shows_translation`
+says whether the page shows translated text.
 
 The package's script, `mvp_compliance/agreement.js`, keeps the submit button disabled until
 every `data-required` toggle is on. It finds the form by the id `agreement`, the toggles by
@@ -729,6 +786,26 @@ class ProjectAgreementView(AgreementView):
     def record_agreed(self, versions):
         super().record_agreed(versions)
         AuditEntry.objects.create(user=self.request.user, versions=len(versions))
+```
+
+The view sets `self.shown` before it calls `record_agreed()`: a `mvp_compliance.models.Shown`
+holding the notice and language the page showed, or `None` when it showed only the original. The
+package's `record_agreed()` passes it on, so an override that calls `super()` keeps recording the
+language and the notice. An override that writes the acceptances itself has to read `self.shown`
+and pass it as `shown=` to `Acceptance.objects.record_many()` or `record()`; without it nothing
+about the language and the notice is recorded for a person who was shown a translation:
+
+```python
+# views.py
+from mvp_compliance.models import Acceptance
+from mvp_compliance.views import AgreementView
+
+
+class ProjectAgreementView(AgreementView):
+    def record_agreed(self, versions):
+        Acceptance.objects.record_many(
+            self.request.user, versions, request=self.request, shown=self.shown
+        )
 ```
 
 Mount it ahead of the package's include, at the address the package would have answered, so every
