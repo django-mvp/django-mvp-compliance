@@ -115,3 +115,9 @@ it: what is recorded is still what the person submitted, checked against D5 for 
 The comparison of what was shown with what is live and the write are not locked together, as for a
 replaced version today. A translation corrected in that one request is recorded against what the person
 did see, and the history (D9) still identifies the wording they were shown by its moment. **ADR:** none.
+
+## D16 — The page-template guard lists the notice component
+
+`test_the_page_template_is_the_document_page` lists every file under `cotton/compliance`, so it names
+`translation_notice.html` now. The list is the behaviour the test pins (every page template is checked
+for translatable strings); a new component joins it. **ADR:** none.
