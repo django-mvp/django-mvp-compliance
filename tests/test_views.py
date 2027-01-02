@@ -139,6 +139,25 @@ class TestVersionLead:
             assert expected in client.get(address).content.decode()
         assert first.number != second.number
 
+    @override_settings(USE_TZ=False)
+    def test_a_site_that_stores_naive_datetimes_shows_both_dates(self, client):
+        document = DocumentFactory()
+        version = published(document)
+        user = UserFactory()
+        agreed = timezone.now() - timedelta(days=3)
+        AcceptanceFactory(user=user, version=version, accepted_at=agreed)
+        client.force_login(user)
+
+        response = client.get(document_address(document))
+
+        assert timezone.is_naive(version.published_at)
+        assert response.status_code == 200
+        expected = (
+            f"v{version.number} - {date_format(version.published_at)}"
+            f" · Agreed on {date_format(agreed)}"
+        )
+        assert expected in response.content.decode()
+
     def test_a_superseded_version_carries_the_agreement_in_the_same_format(
         self, client
     ):
