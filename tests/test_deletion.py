@@ -13,7 +13,7 @@ from tests.models import Note, Pin
 
 @pytest.mark.django_db
 class TestDeleteAccount:
-    """US-1 scenarios 7, 10, 11 and 12, FR-009, FR-011, FR-013."""
+    """FS-013 US-3, US-4, US-10."""
 
     def test_each_kind_erases_once_in_order_and_then_the_user_goes(self, user):
         order = []
@@ -111,7 +111,8 @@ class TestDeleteAccount:
 
 @pytest.mark.django_db(transaction=True)
 class TestDeleteAccountAfterCommit:
-    """FR-011: a deletion that has committed is never reported as one that failed."""
+    """FS-013 US-8: a deletion that has committed is never reported as one that
+    failed."""
 
     def test_a_failing_after_commit_step_leaves_the_deletion_done(self, caplog):
         user = UserFactory()

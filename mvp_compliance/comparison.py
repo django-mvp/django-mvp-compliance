@@ -1,4 +1,4 @@
-"""Two published versions of one document, compared word by word (FS-014)."""
+"""Two published versions of one document, compared word by word (FS-005)."""
 
 import re
 from collections.abc import Sequence
@@ -34,6 +34,12 @@ class Comparison:
         longest: The most words an element may hold and still be compared word
             by word. A longer one is removed and added whole, because matching
             words costs more than linear time on text that repeats itself.
+        TOKEN: A tag, a run of whitespace, or a word with its punctuation. A
+            tag is matched quote-aware, so a ``>`` inside an attribute value
+            never ends it.
+        NAME: The name of an opening or closing tag.
+        VOID: The elements that have no closing tag.
+        LISTS: The list elements, whose items are compared one by one.
     """
 
     older: Version
@@ -43,8 +49,6 @@ class Comparison:
     window: ClassVar[int] = 8
     longest: ClassVar[int] = 2000
 
-    #: A tag, a run of whitespace, or a word with its punctuation. A tag is
-    #: matched quote-aware, so a ``>`` inside an attribute value never ends it.
     TOKEN: ClassVar[re.Pattern[str]] = re.compile(
         r"<(?:[^>\"']|\"[^\"]*\"|'[^']*')*>|\s+|[^\s<]+|<"
     )
@@ -111,7 +115,7 @@ class Comparison:
         return token.startswith("<")
 
     def tag_name(self, token: str) -> str:
-        """The lower-case element name of a tag token, or an empty string."""
+        """Return the lower-case element name of a tag token, or an empty string."""
         found = self.NAME.match(token)
         return found.group(1).lower() if found else ""
 
@@ -126,8 +130,9 @@ class Comparison:
         return 1
 
     def words_of(self, block: list[str]) -> list[str]:
-        """The words of a block: its tokens without tags or whitespace."""
-        return [t for t in block if not self.is_tag(t) and not t.isspace()]
+        """Return the words of a block: its tokens without tags or whitespace."""
+        # The tag test is ``is_tag``, written out: this runs once per token.
+        return [t for t in block if not t.startswith("<") and not t.isspace()]
 
     def blocks(self, html: str) -> list[list[str]]:
         """Split stored HTML into its top-level elements, each a list of tokens.
@@ -158,7 +163,7 @@ class Comparison:
         return [part for block in found for part in self.open_list(block)]
 
     def open_list(self, block: list[str]) -> list[list[str]]:
-        """A list as its opening tag, its items and its closing tag."""
+        """Return a list as its opening tag, its items and its closing tag."""
         name = self.tag_name(block[0])
         if (
             name not in self.LISTS
@@ -169,7 +174,7 @@ class Comparison:
         return [[block[0]], *self.blocks("".join(block[1:-1])), [block[-1]]]
 
     def signature(self, blocks: list[list[str]]) -> list[str]:
-        """What each block is compared as: its words, joined by single spaces.
+        """Return what each block is compared as: its words, joined by single spaces.
 
         A block with no words, such as a list's own tags or a rule, is compared
         as its element names, so a list's wrapper never matches a rule.
@@ -181,22 +186,34 @@ class Comparison:
         ]
 
     def reading(self, html: str) -> list[str]:
-        """What a text says: the words of each element that has any."""
+        """Return what a text says: the words of each element that has any."""
         found = (" ".join(self.words_of(block)) for block in self.blocks(html))
         return [words for words in found if words]
 
-    def alike(self, old: list[str], new: list[str]) -> float:
+    def alike(self, old_words: list[str], newer: SequenceMatcher) -> float:
         """How alike two elements read, from 0 to 1, by their words.
 
         An element with no words, or with more than ``longest``, is alike
-        nothing, so it is never paired.
+        nothing, so it is never paired: ``pairable`` decides it for each side.
+
+        Args:
+            old_words: The older element's words, from ``words_of``.
+            newer: A matcher holding the newer element's words as its second
+                sequence, which ``pair`` builds once for each pairable newer
+                element, so its words are indexed once however many older
+                elements are tried against it.
+
+        Returns:
+            The share of words the two elements have in common, from 0 to 1.
         """
-        old_words, new_words = self.words_of(old), self.words_of(new)
-        if not old_words or not new_words:
+        if not self.pairable(old_words):
             return 0.0
-        if max(len(old_words), len(new_words)) > self.longest:
-            return 0.0
-        return SequenceMatcher(None, old_words, new_words, autojunk=False).ratio()
+        newer.set_seq1(old_words)
+        return newer.ratio()
+
+    def pairable(self, words: list[str]) -> bool:
+        """Whether an element with these words may be paired at all."""
+        return 0 < len(words) <= self.longest
 
     def copied(self, blocks: list[list[str]]) -> list[str]:
         """Elements the newer version shares with the older, as the newer has them."""
@@ -256,16 +273,21 @@ class Comparison:
         removed whole, keeping its own markup.
         """
         out: list[str] = []
+        old_words = [self.words_of(block) for block in old]
         i = 0
         for block in new:
-            match = next(
-                (
-                    k
-                    for k in range(i, min(i + self.window, len(old)))
-                    if self.alike(old[k], block) >= self.similarity
-                ),
-                None,
-            )
+            new_words = self.words_of(block)
+            match = None
+            if self.pairable(new_words):
+                newer = SequenceMatcher(None, b=new_words, autojunk=False)
+                match = next(
+                    (
+                        k
+                        for k in range(i, min(i + self.window, len(old)))
+                        if self.alike(old_words[k], newer) >= self.similarity
+                    ),
+                    None,
+                )
             if match is None:
                 out.extend(self.added([block]))
                 continue
@@ -303,7 +325,7 @@ class Comparison:
 
     @staticmethod
     def key(token: str) -> str:
-        """What a token is compared as: any whitespace counts as one space."""
+        """Return what a token is compared as: any whitespace counts as one space."""
         return " " if token.isspace() else token
 
     @staticmethod

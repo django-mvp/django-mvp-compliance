@@ -17,6 +17,10 @@ the instance, on the queryset and on the historical model in a migration, by a g
 `Translation` directly. Returning a pending version to draft is the one change it allows: its
 translations return to draft with it.
 
+Discarding a pending version deletes the translations put live on it. That is the one route that
+removes a live wording, and it works only because Django's cascade deletes through its own collector
+and never calls the queryset's `delete()`. A later hardening of the guards must leave it open.
+
 The version's own wording is never touched by a translation, and it is still the text every
 acceptance points at.
 

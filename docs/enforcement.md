@@ -57,7 +57,9 @@ A person with two enforced documents outstanding is sent once, to the one page, 
 The page also lists the documents that are not enforced and are outstanding for them, and sends
 them on once the enforced ones are agreed to, so the page and the check let a person go at the
 same moment. See [Asking a person to agree](pages.md#asking-a-person-to-agree) for what the page
-does with a person who has only such documents outstanding.
+does with a person who has only such documents outstanding, and for what it shows and records
+when the reader's language has translations: the summaries in translation, one notice saying the
+original governs, and the language and notice kept with each acceptance.
 
 A `GET` or `HEAD` carries the address they asked for, query string included, as `next`, so the
 page sends them back to it once they have agreed. The address is percent-encoded, and the page
@@ -81,8 +83,13 @@ A person who is being stopped can still read the documents, sign out, and load t
 asks with its styles, with no configuration. These addresses are kept reachable:
 
 - the page that asks;
-- every other address the package serves: a document's page, and the list of what a person
-  agreed to;
+- every other address the package serves: a document's page, a comparison of two versions, the
+  list of what a person agreed to, the page for a copy of their data, the page for deleting their
+  account and the page shown after it;
+- the pages that confirm who the person is before a copy or a deletion, when they are registered
+  as `account_reauthenticate` (django-allauth's) or `mfa_reauthenticate` (allauth's MFA app). A
+  person who will not agree to new terms can still confirm who they are, take their data and
+  delete their account, without agreeing first;
 - the address that signs a person out, when it is registered as `account_logout` (django-mvp's),
   `logout` (Django's own `LogoutView`) or `admin:logout`;
 - the files beneath `STATIC_URL` and beneath `MEDIA_URL`. A setting that is unset, that names the
@@ -94,8 +101,8 @@ asks with its styles, with no configuration. These addresses are kept reachable:
   these and never replace them. See [Keeping your own addresses
   reachable](#keeping-your-own-addresses-reachable).
 
-"Beneath" is read a path segment at a time: `/static/` covers `/static/site.css` and does not
-cover `/staticfiles/site.css`.
+"Beneath" is read a path segment at a time, by `mvp_compliance.middleware.is_beneath(path, root)`:
+`/static/` covers `/static/site.css` and does not cover `/staticfiles/site.css`.
 
 Nothing else is kept reachable. The admin is stopped like any other address, and so is an address
 that resolves to nothing.
@@ -151,8 +158,10 @@ MVP_COMPLIANCE_AGREEMENT_EXEMPT_USERS = ["monitoring"]  # empty by default
 ```
 
 Each entry is compared with `user.get_username()`, so with a user model that signs in by email it
-is the email address. A name that matches no account changes nothing, and neither does the account
-being removed later. The setting is a list: a string, which would be read a character at a time, is
+is the email address. The comparison is case-sensitive, so the entry has to be written exactly as
+the account stores it: django-allauth keeps email addresses in lower case, and `Monitor@example.com`
+does not let `monitor@example.com` through. A name that matches no account changes nothing, and
+neither does the account being removed later. The setting is a list: a string, which would be read a character at a time, is
 reported by [`mvp_compliance.E003`](#the-system-checks).
 
 **By a permission.** An account that holds `mvp_compliance.skip_agreement`, directly or through a
@@ -168,7 +177,12 @@ unchanged, and the account can still accept a document itself on the page that a
 Name only accounts whose sign-in value the holder cannot change, and remove a name when its
 account is removed. A name is a claim about whoever signs in with it: if people can choose their
 own username, or change it, somebody can take a name that is listed and is never stopped. A name
-left in the setting after its account was removed is open to whoever registers it next.
+left in the setting after its account was removed is open to whoever registers it next, and on a
+site with self-registration that person passes every enforced document with nothing recorded.
+
+So use the setting for machine accounts only, with a name no visitor can register. For people, give
+the permission below to a group: it follows the account's primary key, which is never reused for
+somebody else on a user model that issues each key once (ADR 0008).
 
 ### What it costs
 
@@ -213,9 +227,12 @@ redirect in its script.
 
 Asking the database on every request would make every page slower, so a finding that nothing
 stops a person is remembered in their session for sixty seconds by default, and in that time
-nothing is asked. The finding is the time it was made, as a number of seconds, under the key
-`mvp_compliance_clear_since` (`CLEAR_SINCE_KEY` in `mvp_compliance.middleware`). A value in the
-session that is not a number, or that is dated later than now, is treated as absent.
+nothing is asked. The finding is the person's primary key and the time it was made, as a number of
+seconds, under the key `mvp_compliance_clear_since` (`CLEAR_SINCE_KEY` in
+`mvp_compliance.middleware`). It is honoured only for the person it was made for, so a tool that
+sets `request.user` to somebody else without signing them in, as an impersonation tool does, never
+carries a finding from one account to the other. A value in the session that is not a primary key
+and a number, or that is dated later than now, is treated as absent.
 
 The number of seconds is a setting:
 
@@ -248,6 +265,19 @@ What follows from that:
 
 ## What it costs a project
 
+**Writing the finding does not extend the session.** A session ends `SESSION_COOKIE_AGE` after
+sign-in by default, and saving a modified session would send the cookie again with a new expiry,
+so a person who stayed active would never be signed out. The first time the middleware writes a
+finding it fixes the session's expiry as a date, the one already in force, so later writes leave
+it where it was. A session that ends when the browser closes, or on a date, is left alone. What
+remains is one session write per active person each time the interval runs out, which is an
+`UPDATE` per person with database sessions.
+
+**The answers that send a person to the page that asks are never cached.** Both the redirect and
+the empty `200` with an `HX-Redirect` header depend on whether the person has agreed, so each
+carries `Cache-Control: max-age=0, no-cache, no-store, must-revalidate, private`, and the htmx
+answer adds `HX-Request` to `Vary`.
+
 The middleware reads `request.user` on every request, and that reads the session. A view that
 never touched the user or the session now has both read for it, and the session middleware marks
 the response `Vary: Cookie` whenever the session was read. A page that a cache stored once for
@@ -266,21 +296,35 @@ at its default or lengthen it.
 ## The system checks
 
 When `mvp_compliance.middleware.AgreementMiddleware` is listed in `MIDDLEWARE`, Django's system
-checks report three misconfigurations, each an error that names what to change. `manage.py check`
+checks report these misconfigurations, each naming what to change. `manage.py check`
 runs them, and so do `runserver` and `migrate`:
 
 | Id | Reported when | What to do |
 |---|---|---|
 | `mvp_compliance.E001` | The page that asks has no address, because the package's addresses are not mounted. | Add `path("legal/", include("mvp_compliance.urls"))` to the project's URLconf. |
 | `mvp_compliance.E002` | No entry before the middleware is `AuthenticationMiddleware` or a subclass of it. | List the middleware after the one that identifies the signed-in user. |
-| `mvp_compliance.E003` | `MVP_COMPLIANCE_AGREEMENT_EXEMPT_URLS` or `MVP_COMPLIANCE_AGREEMENT_EXEMPT_USERS` is a string. | Write it as a list, even for one entry. |
-| `mvp_compliance.E004` | `MVP_COMPLIANCE_AGREEMENT_CHECK_INTERVAL` is not a number, such as a string read from the environment. | Give it as a number of seconds. |
+| `mvp_compliance.E003` | `MVP_COMPLIANCE_AGREEMENT_EXEMPT_URLS` or `MVP_COMPLIANCE_AGREEMENT_EXEMPT_USERS` is anything but a list or tuple: a string, a set or `None`. | Write it as a list, even for one entry. |
+| `mvp_compliance.E004` | `MVP_COMPLIANCE_AGREEMENT_CHECK_INTERVAL` is not a number, such as a string read from the environment, or is infinite, not a number (`nan`) or negative. | Give it as a finite, non-negative number of seconds. |
+| `mvp_compliance.W001` | `MVP_COMPLIANCE_AGREEMENT_EXEMPT_URLS` holds `"/"`, which covers every address. | Remove it, or remove the middleware to switch the check off on purpose. |
+| `mvp_compliance.W002` | An entry of `MVP_COMPLIANCE_AGREEMENT_EXEMPT_URLS` does not start with a slash and so covers nothing. | Write the path with its leading slash. |
 
 A subclass of `AuthenticationMiddleware` counts, so a project with its own does not need to
 change anything. Left unfixed, the first means no request is stopped, because the middleware
 does not redirect anybody to an address that does not exist, and the second means it finds
-nobody signed in. Either way the check holds nobody, which is why both are errors. The third
-is reported once for each setting that is a string, because a string is read a character at a
-time and would keep reachable or let past far more than was meant.
+nobody signed in. Either way the check holds nobody, which is why both are errors. `E003` is
+reported once for each setting that is not a list or tuple: a string is read a character at a
+time and would keep reachable or let past far more than was meant, and `None` makes every
+signed-in request fail. `E004` catches an interval of infinity, which never asks again for the
+life of the session.
 
-Nothing is reported while the middleware is not listed, whatever else is wrong.
+Nothing is reported while the middleware is not listed, whatever else is wrong, except the two
+below, which are reported whether or not it is listed.
+
+| Id | Reported when | What to do |
+|---|---|---|
+| `mvp_compliance.E010` | `MVP_COMPLIANCE_DOCUMENTS` is not a mapping of slug to name, such as a list. | Write it as a dict. |
+| `mvp_compliance.E011` | `MVP_COMPLIANCE_AGREEMENT_REDIRECT_URL` is a name that does not reverse. | Give a path, a full address or the name of a URL pattern. |
+
+The checks can be silenced and a server that is not started through `manage.py` never runs them.
+So when the middleware finds, as it serves a request, that the page that asks has no address, it
+lets everybody through, as before, and now logs one warning for the process saying so.

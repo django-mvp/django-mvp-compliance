@@ -21,7 +21,14 @@ from django.test import override_settings
 from demo.models import Upload
 from demo.personal_data import Uploads
 from mvp_compliance.deletion import delete_account
-from mvp_compliance.models import Acceptance, Document, Translation, Version
+from mvp_compliance.models import (
+    Acceptance,
+    Document,
+    Translation,
+    TranslationShown,
+    Version,
+)
+from mvp_compliance.reading import ReaderLanguage, TranslationNotice
 
 PASSWORD = "password"
 
@@ -142,6 +149,15 @@ ACCEPTORS = {
         ("Terms of use", "2025.1", (2025, 3, 11)),
         ("House rules", "2025.1", (2025, 9, 3)),
     ],
+}
+
+#: Acceptances given on a page shown in German, recorded once the German wording
+#: is live. Each line is a document, the number of the version accepted and the
+#: day. The privacy policy's German wording went live on 20 June 2026 and was
+#: corrected on 14 July, so an acceptance between the two was given on the
+#: wording before the correction.
+ACCEPTED_IN_GERMAN = {
+    "newcomer.user@example.com": [("Privacy policy", "2026.1", (2026, 7, 1))],
 }
 
 #: The people the page that asks is looked at with, beside the ones above.
@@ -460,7 +476,7 @@ Anywhere in Germany, within three working days.
 
 #: Three versions of a notice, for comparing: a word changed in a long
 #: paragraph, a list item added, a link changed, a paragraph removed and one
-#: moved (FS-014).
+#: moved (FS-005).
 ACCESSIBILITY = """\
 ## How accessible this site is
 
@@ -677,6 +693,7 @@ class Command(BaseCommand):
 
         self.make_translations()
         self.make_acceptances()
+        self.make_german_acceptances()
         self.make_asked()
         self.make_uploads()
         self.make_leaving()
@@ -759,7 +776,12 @@ class Command(BaseCommand):
         # they reach it without first agreeing to what the site publishes.
         group.user_set.add(
             *get_user_model().objects.filter(
-                username__in=[SUPPORT_ACCOUNT, "publisher.user", "translator.user"]
+                username__in=[
+                    SUPPORT_ACCOUNT,
+                    "editor.user",
+                    "publisher.user",
+                    "translator.user",
+                ]
             )
         )
 
@@ -781,22 +803,28 @@ class Command(BaseCommand):
     def make_acceptances(self):
         """Record the acceptances the disclosure page is there to produce.
 
-        Guarded on there being none at all rather than on each record: an
-        acceptance cannot be edited or deleted once written, so re-seeding one
-        is not something this can undo.
+        Each account in ``ACCEPTORS`` is made on every run, as the others are, so
+        one that was deleted comes back. Its history is recorded only when it
+        holds none: an acceptance cannot be edited or deleted once written, so
+        recording one again would add to a history rather than restore it, while a
+        recreated account has a new key and so starts with none. The departed
+        account cannot come back and is made once, on a database with no
+        acceptances.
         """
-        if Acceptance.objects.exists():
-            self.stdout.write("  acceptances: already seeded")
-            return
-
+        fresh = not Acceptance.objects.exists()
         for email, accepted in ACCEPTORS.items():
             person = self.make_account(email, False, False, [])
+            if Acceptance.objects.for_person(person).exists():
+                self.stdout.write(f"  {email}: acceptances already seeded")
+                continue
             for name, number, day in accepted:
                 version = Version.objects.get(document__name=name, number=number)
                 with on(*day):
                     Acceptance.objects.record(person, version, request=self.request())
             self.stdout.write(f"  {email}: {len(accepted)} acceptances")
 
+        if not fresh:
+            return
         departed = self.make_account(DEPARTED, False, False, [])
         privacy = Document.objects.get(name="Privacy policy")
         subject = Acceptance.subject_of(departed)
@@ -806,6 +834,24 @@ class Command(BaseCommand):
         self.stdout.write(
             f"  {DEPARTED}: account removed, records kept — ask for subject {subject}"
         )
+
+    def make_german_acceptances(self):
+        """Record the acceptances given on a page shown in German.
+
+        Each keeps the language and the words of the notice the agreement page
+        draws in German. Recorded on every run, which is safe: accepting the
+        same version twice leaves one record.
+        """
+        notice = TranslationNotice.for_agreement(ReaderLanguage("de")).text
+        for email, accepted in ACCEPTED_IN_GERMAN.items():
+            person = get_user_model().objects.get(email=email)
+            for name, number, day in accepted:
+                version = Version.objects.get(document__name=name, number=number)
+                with on(*day):
+                    Acceptance.objects.record(
+                        person, version, shown=TranslationShown(notice, "de")
+                    )
+            self.stdout.write(f"  {email}: {len(accepted)} given in German")
 
     def make_asked(self):
         """Leave each account in ``ASKED`` with the documents it is asked about."""
@@ -823,14 +869,15 @@ class Command(BaseCommand):
     def make_uploads(self):
         """Give two accounts uploads with real files, for the copy of their data.
 
-        Guarded on there being none at all, as the acceptances are: a stored
-        file cannot be told from a copy of itself on a second run.
+        Guarded on each account holding none, since a stored file cannot be told
+        from a copy of itself on a second run. An account that was deleted and made
+        again holds none, so it gets its uploads back with it.
         """
-        if Upload.objects.exists():
-            self.stdout.write("  uploads: already seeded")
-            return
         for username, uploads in UPLOADS.items():
             owner = get_user_model().objects.get(username=username)
+            if Upload.objects.filter(owner=owner).exists():
+                self.stdout.write(f"  {username}: uploads already seeded")
+                continue
             for title, licence, day, stored in uploads:
                 with on(*day):
                     upload = Upload(owner=owner, title=title, licence=licence)

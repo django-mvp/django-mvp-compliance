@@ -1,4 +1,4 @@
-"""The one answer this package holds about a person (FS-004)."""
+"""The one answer this package holds about a person (FS-010)."""
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -8,7 +8,10 @@ from django.core.exceptions import FieldDoesNotExist
 from django.utils.functional import Promise
 from django.utils.translation import gettext_lazy as _
 
-from mvp_compliance.models import Acceptance
+from mvp_compliance.models import Acceptance, Translation, language_name
+
+#: The key of the section that holds a person's acceptances.
+ACCEPTANCES = "acceptances"
 
 
 @dataclass(frozen=True)
@@ -20,6 +23,12 @@ class AcceptanceEntry:
     the package assigned it at publication, such as ``"2026.2"``.
     ``version_id`` is the version's primary key, carried so the staff page
     can link to the version's change page without another query.
+
+    An acceptance given on a translated page also carries the language shown,
+    the words of the notice and the translated wording and summary that were
+    live at the moment it was given. Each is empty for an acceptance given on
+    the original, and the wording and summary are empty for one whose wording
+    cannot be found.
     """
 
     document: str
@@ -30,6 +39,25 @@ class AcceptanceEntry:
     #: The HTML stored on the version at publication (``Version.html``), never
     #: produced again here, so the answer shows what was served (Article XII).
     wording: str
+    #: The code of the language the person was shown, for example ``"de"``.
+    language: str = ""
+    #: The words of the notice shown, as the person read them.
+    notice: str = ""
+    #: The HTML stored on the translation live when it was accepted
+    #: (``Translation.html``), never produced again here (Article XII).
+    translated_wording: str = ""
+    #: The translated summary live when it was accepted, plain text.
+    translated_summary: str = ""
+
+    @property
+    def language_name(self) -> str:
+        """Name the language shown, for a person to read.
+
+        Returns:
+            The language's name, or an empty string for an acceptance given on
+            the original.
+        """
+        return language_name(self.language) if self.language else ""
 
 
 @dataclass(frozen=True)
@@ -40,6 +68,7 @@ class Section:
     sections rather than being written about acceptances specifically.
     """
 
+    key: str
     heading: "str | Promise"
     entries: "tuple[AcceptanceEntry, ...]"
     template: str
@@ -119,9 +148,14 @@ def resolve_subject(text: str) -> str:
 def produce(subject: str) -> PersonalRecord:
     """Build the answer for one person.
 
-    One query, whatever the number of documents. Nothing is stored and no
-    clock is read, so two calls with no change to the records give equal
-    answers.
+    One query, whatever the number of documents, and one more, however many,
+    when an acceptance was given on a translated page: the wordings that have
+    been live for the versions and languages held, of which each acceptance
+    takes the latest put live at or before the moment it was given. A wording
+    put live later, a correction made later and a draft are never chosen, and
+    a language the site no longer offers still gives its wording. Nothing is
+    stored and no clock is read, so two calls with no change to the records
+    give equal answers.
 
     Args:
         subject: The identifier :class:`Acceptance` records carry.
@@ -129,23 +163,57 @@ def produce(subject: str) -> PersonalRecord:
     Returns:
         Everything this package holds under ``subject``.
     """
-    acceptances = Acceptance.objects.for_subject(subject).select_related(
-        "version", "version__document"
-    )
-    entries = tuple(
-        AcceptanceEntry(
-            document=acceptance.version.document.name,
-            version=acceptance.version.number,
-            version_id=acceptance.version.pk,
-            accepted_at=acceptance.accepted_at,
-            ip_address=acceptance.ip_address,
-            wording=acceptance.version.html,
+    acceptances = list(
+        Acceptance.objects.for_subject(subject).select_related(
+            "version", "version__document"
         )
-        for acceptance in acceptances
     )
+    history: dict[tuple[int, str], list[Translation]] = {}
+    translated = [acceptance for acceptance in acceptances if acceptance.language]
+    if translated:
+        wordings = (
+            Translation.objects.frozen()
+            .filter(
+                version_id__in={acceptance.version_id for acceptance in translated},
+                language__in={acceptance.language for acceptance in translated},
+            )
+            .only("version_id", "language", "html", "summary", "published_at")
+            .order_by("published_at", "pk")
+        )
+        for wording in wordings:
+            history.setdefault((wording.version_id, wording.language), []).append(
+                wording
+            )
+    entries = []
+    for acceptance in acceptances:
+        live_then = next(
+            (
+                wording
+                for wording in reversed(
+                    history.get((acceptance.version_id, acceptance.language), [])
+                )
+                if wording.published_at <= acceptance.accepted_at
+            ),
+            None,
+        )
+        entries.append(
+            AcceptanceEntry(
+                document=acceptance.version.document.name,
+                version=acceptance.version.number,
+                version_id=acceptance.version.pk,
+                accepted_at=acceptance.accepted_at,
+                ip_address=acceptance.ip_address,
+                wording=acceptance.version.html,
+                language=acceptance.language,
+                notice=acceptance.translation_notice,
+                translated_wording=live_then.html if live_then else "",
+                translated_summary=live_then.summary if live_then else "",
+            )
+        )
     acceptances_section = Section(
+        key=ACCEPTANCES,
         heading=_("Acceptances"),
-        entries=entries,
+        entries=tuple(entries),
         template="admin/mvp_compliance/disclosure/acceptances.html",
     )
     return PersonalRecord(subject=subject, sections=(acceptances_section,))

@@ -6,6 +6,7 @@ import re
 import tempfile
 import time
 import zipfile
+from contextlib import nullcontext
 from datetime import timedelta
 from html.parser import HTMLParser
 from pathlib import Path
@@ -15,15 +16,18 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import pytest
 from allauth.account.internal.flows.login import AUTHENTICATION_METHODS_SESSION_KEY
 from django.apps import apps
+from django.core.exceptions import ImproperlyConfigured
 from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.db import DatabaseError, connection
+from django.template.loader import render_to_string
 from django.templatetags.static import static
 from django.test import Client, modify_settings, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone, translation
 from django.utils.formats import date_format
+from django.utils.html import escape
 from mvp.menus import AccountCenterMenu, AppMenu
 
 import mvp_compliance
@@ -33,9 +37,13 @@ from mvp_compliance.models import (
     Disclosure,
     Document,
     RecordError,
+    TranslationShown,
     Version,
+    main_language,
 )
 from mvp_compliance.personal_data import PersonalData
+from mvp_compliance.reading import ReaderLanguage, TranslationNotice
+from mvp_compliance.records import produce
 from mvp_compliance.rendering import MarkdownRenderer
 from mvp_compliance.signals import account_deleted, personal_data_copied
 from mvp_compliance.views import AgreementView
@@ -43,18 +51,17 @@ from tests.factories import (
     AcceptanceFactory,
     DocumentFactory,
     NoteFactory,
+    TranslationFactory,
     UserFactory,
     VersionFactory,
+    published,
 )
 from tests.models import Note
-from tests.test_admin import catalog_entries
-
-
-def published(document, markdown="Wording"):
-    """Publish a new version of ``document`` and return it."""
-    version = VersionFactory(document=document, markdown=markdown)
-    version.publish()
-    return version
+from tests.test_admin import (
+    catalog_entries,
+    python_translatable_strings,
+    template_translatable_strings,
+)
 
 
 def document_address(document):
@@ -77,7 +84,7 @@ def lead_addresses(document, first, second):
 
 @pytest.mark.django_db
 class TestVersionLead:
-    """FR-009: the line under a page's name is ``v<number> - <date>``,
+    """FS-004 US-1, US-5: the line under a page's name is ``v<number> - <date>``,
     continued with ``· Agreed on <date>`` for a visitor who accepted that version."""
 
     @staticmethod
@@ -216,7 +223,7 @@ class TestVersionLead:
 @pytest.mark.django_db
 class TestDocumentView:
     """A visitor reads the version in force, or any published version by number, at
-    one canonical address (FR-001, FR-002)."""
+    one canonical address (FS-004 US-1, US-2)."""
 
     def test_anonymous_visitor_reads_the_stored_html_byte_for_byte(self, client):
         document = DocumentFactory(slug="privacy-policy")
@@ -381,10 +388,16 @@ class TestDocumentView:
 
         # The shell's sign-in link carries the address it was opened from, and its
         # sidebar id is derived from that address, so the only differences between
-        # the pages are that address and the id.
+        # the pages are that address and the id. Each page also carries its own
+        # masked CSRF token.
         sidebar_id = re.compile(r"sidebar-[0-9a-f]{12}")
-        assert sidebar_id.sub("sidebar", without_param) == sidebar_id.sub(
-            "sidebar", with_param.replace(f"%3Fversion%3D{current.number}", "")
+        csrf_token = re.compile(r'(<meta name="csrf-token" content=")[^"]*')
+
+        def comparable(html):
+            return csrf_token.sub(r"\1", sidebar_id.sub("sidebar", html))
+
+        assert comparable(without_param) == comparable(
+            with_param.replace(f"%3Fversion%3D{current.number}", "")
         )
 
     def test_a_later_publication_leaves_an_earlier_versions_wording_alone(self, client):
@@ -472,7 +485,7 @@ class TestDocumentView:
 
 @pytest.mark.django_db
 class TestSupersededVersionAlert:
-    """FR-010: a superseded version's page carries one alert row with a button back
+    """FS-004 US-2: a superseded version's page carries one alert row with a button back
     to the version in force; the version in force shows no such alert."""
 
     def test_a_superseded_version_shows_one_alert_row(self, client):
@@ -482,7 +495,7 @@ class TestSupersededVersionAlert:
 
         content = client.get(version_address(document, first.number)).content.decode()
 
-        assert content.count('role="alert"') == 1
+        assert content.count('role="note"') == 1
 
     def test_the_alert_names_the_dates_it_was_in_force(self, client):
         document = DocumentFactory()
@@ -510,7 +523,7 @@ class TestSupersededVersionAlert:
 
         content = client.get(document_address(document)).content.decode()
 
-        assert 'role="alert"' not in content
+        assert 'role="note"' not in content
 
     def test_the_version_in_forces_own_number_as_the_parameter_shows_no_alert_either(
         self, client
@@ -520,12 +533,268 @@ class TestSupersededVersionAlert:
 
         content = client.get(version_address(document, current.number)).content.decode()
 
-        assert 'role="alert"' not in content
+        assert 'role="note"' not in content
+
+
+def translated(document, markdown="Original wording", wording="Deutscher Text"):
+    """Publish a version of ``document`` with a German translation that is live."""
+    version = VersionFactory(document=document, markdown=markdown, pending=True)
+    row = TranslationFactory(
+        version=version, language="de", markdown=wording, live=True
+    )
+    version.publish()
+    return version, row
+
+
+def read_in(client, language, address):
+    """Open ``address`` as a reader whose language is ``language``."""
+    with translation.override(language):
+        return client.get(address)
+
+
+def wrapped_in(content, language, html):
+    """Whether ``html`` is the content of an element marked ``lang=language``."""
+    return bool(re.search(rf'lang="{language}"[^>]*>{re.escape(html)}', content))
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("site_languages")
+class TestDocumentInTheReadersLanguage:
+    """FS-016 US-1: a reader whose language has a live translation of the version
+    shown is served it, with the notice and the way to the original."""
+
+    def test_the_stored_translation_is_served_in_place_of_the_version(self, client):
+        version, row = translated(DocumentFactory())
+
+        with patch.object(
+            MarkdownRenderer, "render", side_effect=AssertionError("rendered")
+        ):
+            response = read_in(client, "de", document_address(version.document))
+
+        content = response.content.decode()
+        assert response.status_code == 200
+        assert row.html in content
+        assert version.html not in content
+        assert response.context["reading"] == row
+
+    def test_the_translated_text_is_marked_with_its_language(self, client):
+        version, row = translated(DocumentFactory())
+
+        content = read_in(
+            client, "de", document_address(version.document)
+        ).content.decode()
+
+        assert wrapped_in(content, "de", row.html)
+
+    def test_the_notice_is_drawn_with_a_link_to_the_original(self, client):
+        version = translated(DocumentFactory())[0]
+        address = document_address(version.document)
+        notice = TranslationNotice.for_document(ReaderLanguage("de"))
+
+        response = read_in(client, "de", address)
+
+        content = response.content.decode()
+        assert response.context["notice"] == notice
+        assert response.context["original_url"] == f"{address}?original=1"
+        assert notice.text in content
+        assert f'href="{address}?original=1">{notice.link_label}</a>' in content
+
+    def test_the_original_is_served_at_the_same_address_on_request(self, client):
+        version, row = translated(DocumentFactory())
+        address = document_address(version.document)
+
+        response = read_in(client, "de", f"{address}?original=1")
+
+        content = response.content.decode()
+        assert version.html in content
+        assert row.html not in content
+        assert wrapped_in(content, "en", version.html)
+        assert response.context["reading"] is None
+        assert response.context["original_url"] == ""
+
+    def test_the_original_leads_back_to_the_translation(self, client):
+        version = translated(DocumentFactory())[0]
+        address = document_address(version.document)
+        notice = TranslationNotice.for_original(ReaderLanguage("de"), "de")
+
+        response = read_in(client, "de", f"{address}?original=1")
+
+        content = response.content.decode()
+        assert response.context["notice"] == notice
+        assert response.context["translation_url"] == address
+        assert f'href="{address}">{notice.link_label}</a>' in content
+
+    def test_the_original_is_asked_for_beside_the_version(self, client):
+        document = DocumentFactory()
+        first, row = translated(document)
+        published(document, "Second wording")
+        address = version_address(document, first.number)
+
+        shown = read_in(client, "de", address)
+        original = read_in(client, "de", f"{address}&original=1")
+
+        assert shown.context["original_url"] == f"{address}&original=1"
+        assert original.context["translation_url"] == address
+        assert row.html in shown.content.decode()
+        assert first.html in original.content.decode()
+
+    @pytest.mark.parametrize("language", ["fr", "en"])
+    def test_a_reader_with_no_translation_is_served_the_original_alone(
+        self, client, language
+    ):
+        version, row = translated(DocumentFactory())
+        address = document_address(version.document)
+
+        for asked in (address, f"{address}?original=1"):
+            response = read_in(client, language, asked)
+
+            content = response.content.decode()
+            assert version.html in content
+            assert row.html not in content
+            assert wrapped_in(content, "en", version.html)
+            assert response.context["reading"] is None
+            assert response.context["notice"] is None
+            assert response.context["original_url"] == ""
+            assert response.context["translation_url"] == ""
+
+    def test_a_superseded_version_is_served_translated_and_still_replaced(self, client):
+        document = DocumentFactory()
+        first, row = translated(document)
+        published(document, "Second wording")
+
+        response = read_in(client, "de", version_address(document, first.number))
+
+        content = response.content.decode()
+        notice = response.context["notice"]
+        assert row.html in content
+        assert content.count('role="note"') == 1
+        assert (
+            content.index('role="note"')
+            < content.index(notice.text)
+            < content.index(row.html)
+        )
+
+    def test_a_version_is_served_its_own_translation_never_another(self, client):
+        document = DocumentFactory()
+        first = translated(document, "First wording", "Erster Text")[0]
+        published(document, "Second wording")
+
+        response = read_in(client, "de", document_address(document))
+
+        assert response.context["reading"] is None
+        assert response.context["notice"] is None
+        assert first.html not in response.content.decode()
+
+    def test_a_regional_reader_is_served_the_general_translation(self, client):
+        version, row = translated(DocumentFactory())
+
+        response = read_in(client, "de-at", document_address(version.document))
+
+        assert row.html in response.content.decode()
+
+    def test_a_translation_of_a_pending_version_is_not_served(self, client):
+        document = DocumentFactory()
+        current = published(document, "First wording")
+        pending = VersionFactory(document=document, pending=True)
+        row = TranslationFactory(version=pending, language="de", live=True)
+
+        response = read_in(client, "de", document_address(document))
+
+        assert current.html in response.content.decode()
+        assert row.html not in response.content.decode()
+        assert response.context["reading"] is None
+
+    def test_a_translation_in_a_language_no_longer_offered_is_not_served(self, client):
+        version, row = translated(DocumentFactory())
+
+        with override_settings(LANGUAGES=[("en", "English"), ("fr", "French")]):
+            response = read_in(client, "de", document_address(version.document))
+
+        assert version.html in response.content.decode()
+        assert row.html not in response.content.decode()
+        assert response.context["notice"] is None
+
+    def test_a_translation_in_the_main_language_is_not_served(self, client):
+        version, row = translated(DocumentFactory())
+
+        with override_settings(LANGUAGE_CODE="de"):
+            response = read_in(client, "de", document_address(version.document))
+
+        assert version.html in response.content.decode()
+        assert row.html not in response.content.decode()
+        assert response.context["notice"] is None
+
+    def test_a_corrected_wording_is_served_never_the_earlier_one(self, client):
+        version, earlier = translated(DocumentFactory())
+        corrected = TranslationFactory(
+            version=version, language="de", markdown="Korrigierter Text", live=True
+        )
+
+        content = read_in(
+            client, "de", document_address(version.document)
+        ).content.decode()
+
+        assert corrected.html in content
+        assert earlier.html not in content
+
+    def test_a_notice_is_served_like_any_document(self, client):
+        version, row = translated(DocumentFactory(kind=Document.Kind.NOTICE))
+
+        response = read_in(client, "de", document_address(version.document))
+
+        assert row.html in response.content.decode()
+        assert response.context["notice"] == TranslationNotice.for_document(
+            ReaderLanguage("de")
+        )
+
+    def test_the_query_count_is_the_same_whether_or_not_a_translation_is_served(
+        self, client, django_assert_num_queries
+    ):
+        plain = DocumentFactory()
+        published(plain)
+        version = translated(DocumentFactory())[0]
+        address = document_address(version.document)
+        read_in(client, "de", document_address(plain))  # warm caches
+
+        with CaptureQueriesContext(connection) as none_to_serve:
+            read_in(client, "de", document_address(plain))
+        with CaptureQueriesContext(connection) as main_language_reader:
+            read_in(client, "en", document_address(plain))
+        with django_assert_num_queries(len(none_to_serve)):
+            read_in(client, "de", address)
+        with django_assert_num_queries(len(none_to_serve)):
+            read_in(client, "de", f"{address}?original=1")
+
+        assert len(none_to_serve) == len(main_language_reader) + 1
+
+
+@pytest.mark.django_db
+class TestDocumentOnASiteOfOneLanguage:
+    """FS-016 US-1: a site that offers no other language is served as before."""
+
+    @pytest.mark.parametrize("languages", [None, [("en", "English")]])
+    def test_the_original_is_served_and_nothing_more_is_read(self, client, languages):
+        with override_settings(LANGUAGES=[("en", "English"), ("de", "German")]):
+            version, row = translated(DocumentFactory())
+        address = document_address(version.document)
+        site = override_settings(LANGUAGES=languages) if languages else nullcontext()
+
+        with site:
+            read_in(client, "en", address)  # warm caches
+            with CaptureQueriesContext(connection) as main_language_reader:
+                read_in(client, "en", address)
+            with CaptureQueriesContext(connection) as german_reader:
+                response = read_in(client, "de", address)
+
+        assert version.html in response.content.decode()
+        assert row.html not in response.content.decode()
+        assert response.context["notice"] is None
+        assert len(german_reader) == len(main_language_reader)
 
 
 @pytest.mark.django_db
 class TestVersionSwitcher:
-    """FR-003, FR-011: every document page carries a version switcher among its
+    """FS-004 US-3: every document page carries a version switcher among its
     actions, listing every published version newest first, the version shown
     marked active."""
 
@@ -637,7 +906,7 @@ def staff_client():
 
 @pytest.mark.django_db
 class TestComparisonPage:
-    """FR-001, FR-005, FR-007 to FR-011, FR-020, SC-006: two published versions of a
+    """FS-005 US-1: two published versions of a
     document compared on a page anyone can read, at an address that names them."""
 
     def test_anonymous_visitor_reads_it_and_both_versions_are_linked(self, client):
@@ -844,7 +1113,7 @@ def comparison_href(document, older, newer):
 
 @pytest.mark.django_db
 class TestDocumentPageComparisons:
-    """FR-012, FR-013: the document's page offers a comparison of the version shown
+    """FS-005 US-2: the document's page offers a comparison of the version shown
     with each other published version, and a replaced version's alert offers one
     with the version in force."""
 
@@ -894,7 +1163,7 @@ class TestDocumentPageComparisons:
 
         content = client.get(version_address(document, first.number)).content.decode()
 
-        alert = content[content.index('role="alert"') : content.index('class="prose')]
+        alert = content[content.index('role="note"') : content.index('class="prose')]
         assert comparison_href(document, first, current) in alert
 
     def test_the_version_in_force_has_no_alert_to_carry_the_link(self, client):
@@ -904,7 +1173,7 @@ class TestDocumentPageComparisons:
 
         content = client.get(document_address(document)).content.decode()
 
-        assert 'role="alert"' not in content
+        assert 'role="note"' not in content
 
     def test_the_query_count_is_what_it_was_before_the_links(self, client):
         document = DocumentFactory()
@@ -914,9 +1183,10 @@ class TestDocumentPageComparisons:
         with CaptureQueriesContext(connection) as captured:
             client.get(version_address(document, first.number))
 
-        # The document, its versions, the version shown, the list of documents
-        # and the shell's own reads, as the page cost before it linked anywhere.
-        assert len(captured) == 7
+        # The document, its versions, the version shown and the list of
+        # documents, as the page cost before it linked anywhere. The version
+        # shown is read once for the page, and the list loads no version.
+        assert len(captured) == 4
 
     def test_the_query_count_does_not_grow_with_the_versions(self, client):
         small = DocumentFactory()
@@ -937,7 +1207,7 @@ class TestDocumentPageComparisons:
 
 @pytest.mark.django_db
 class TestDocumentList:
-    """FR-004, FR-007: every document page, with or without ``?version=``, lists
+    """FS-004 US-4: every document page, with or without ``?version=``, lists
     every document that has a version in force beside the wording, the one shown
     marked active."""
 
@@ -1151,19 +1421,9 @@ class TestMountRoot:
         assert client.get("/legal/").status_code == 404
 
 
-PROJECT_TEMPLATES = Path(__file__).parent / "project_templates"
-
-
 @pytest.mark.django_db
 class TestTemplateOverride:
-    """FR-018: a project restyles a page by placing a template at the same path."""
-
-    @pytest.fixture
-    def project_templates(self, settings):
-        """Point the template loaders at a directory of project templates first."""
-        templates = [dict(engine) for engine in settings.TEMPLATES]
-        templates[0]["DIRS"] = [PROJECT_TEMPLATES]
-        settings.TEMPLATES = templates
+    """FS-014 US-1: a project restyles a page by placing a template at the same path."""
 
     def test_the_document_page_renders_the_project_template(
         self, client, project_templates
@@ -1182,15 +1442,8 @@ class TestTemplateOverride:
 
 @pytest.mark.django_db
 class TestComparisonTemplate:
-    """FR-020, FR-021: a project links to a comparison by its named route and restyles
-    the page by placing a template at the same path."""
-
-    @pytest.fixture
-    def project_templates(self, settings):
-        """Point the template loaders at a directory of project templates first."""
-        templates = [dict(engine) for engine in settings.TEMPLATES]
-        templates[0]["DIRS"] = [PROJECT_TEMPLATES]
-        settings.TEMPLATES = templates
+    """FS-005 US-3, FS-014 US-2: a project links to a comparison by its named route
+    and restyles the page by placing a template at the same path."""
 
     def test_the_named_route_with_from_and_to_opens_the_comparison(self, client):
         document = DocumentFactory()
@@ -1221,7 +1474,7 @@ class TestComparisonTemplate:
 
 @pytest.mark.django_db
 class TestNoMenuEntry:
-    """FR-014: the package adds nothing to a project's menus."""
+    """FS-004 US-6: the package adds nothing to a project's menus."""
 
     def test_serving_every_page_leaves_the_app_menu_unchanged(self, client):
         before = [child.name for child in AppMenu.children]
@@ -1249,7 +1502,7 @@ class TestNoMenuEntry:
         assert offenders == []
 
 
-#: FR-020: no page says the site is compliant or names a regulation.
+#: FS-004 US-1, US-6: no page says the site is compliant or names a regulation.
 FORBIDDEN_WORDS = ("compliant", "compliance", "gdpr")
 
 TEMPLATES = Path(mvp_compliance.__file__).parent / "templates"
@@ -1283,7 +1536,7 @@ def template_msgids(path):
 
 
 class TestPageStrings:
-    """SC-008, FR-019, FR-020: every string the pages show is translatable, and none
+    """FS-004 US-2, US-6: every string the pages show is translatable, and none
     claims compliance."""
 
     def test_the_page_template_is_the_document_page(self):
@@ -1299,6 +1552,7 @@ class TestPageStrings:
             "index.html",
             "outstanding.html",
             "personal_data.html",
+            "translation_notice.html",
         ]
 
     @pytest.mark.parametrize("path", PAGE_TEMPLATES, ids=lambda path: path.name)
@@ -1331,6 +1585,40 @@ class TestPageStrings:
             for word in FORBIDDEN_WORDS:
                 assert word not in lowered, msgid
 
+    ADMIN_AND_EMAIL_TEMPLATES = sorted(
+        [
+            *(TEMPLATES / "admin" / "mvp_compliance").rglob("*.html"),
+            *(TEMPLATES / "mvp_compliance" / "email").glob("*"),
+        ],
+        key=str,
+    )
+
+    @pytest.mark.parametrize(
+        "path", ADMIN_AND_EMAIL_TEMPLATES, ids=lambda path: path.name
+    )
+    def test_no_admin_or_email_template_claims_compliance_or_names_a_regulation(
+        self, path
+    ):
+        for msgid in template_msgids(path):
+            lowered = msgid.lower()
+            for word in FORBIDDEN_WORDS:
+                assert word not in lowered, (path.name, msgid)
+
+    def test_no_string_the_package_translates_claims_compliance(self):
+        # The package's own name, and the names of its settings, are not claims.
+        named = ("MVP_COMPLIANCE_",)
+        strings = python_translatable_strings() | template_translatable_strings()
+
+        offending = [
+            text
+            for text in strings
+            if text != "Compliance"
+            and not any(name in text for name in named)
+            and any(word in text.lower() for word in FORBIDDEN_WORDS)
+        ]
+
+        assert offending == []
+
     @pytest.mark.django_db
     def test_no_rendered_page_claims_compliance_or_names_a_regulation(self, client):
         current = DocumentFactory(name="Privacy policy")
@@ -1356,7 +1644,8 @@ def agreed_address():
 
 @pytest.mark.django_db
 class TestAgreedDocumentsStrings:
-    """FR-017: the list as rendered, title, trail and menu entry included, claims nothing."""
+    """FS-009 US-1: the list as rendered, title, trail and menu entry included,
+    claims nothing."""
 
     def test_the_rendered_list_claims_no_compliance_and_names_no_regulation(
         self, client
@@ -1385,13 +1674,7 @@ def accept(user, document, count=1):
 
 @pytest.mark.django_db
 class TestAgreedDocuments:
-    """US-1: a signed-in person's own list of what they agreed to (FR-001 to FR-008, FR-010,
-    FR-011, FR-015, FR-016, FR-019, SC-001, SC-002, SC-004, SC-005)."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
+    """FS-009 US-1, US-4: a signed-in person's own list of what they agreed to."""
 
     @staticmethod
     def listed(response):
@@ -1646,13 +1929,8 @@ class TestAgreedDocuments:
 
 @pytest.mark.django_db
 class TestNewerVersionInForce:
-    """US-2: a listed document whose version in force the person has not accepted
-    carries that version (FR-009, FR-010, FR-015, SC-003, SC-005)."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
+    """FS-009 US-2: a listed document whose version in force the person has not
+    accepted carries that version."""
 
     @staticmethod
     def newer(response):
@@ -1764,13 +2042,8 @@ class TestNewerVersionInForce:
 
 @pytest.mark.django_db
 class TestAgreedDocumentsComparison:
-    """FR-015, FR-018, FR-019: a document whose newest accepted version is not in force
+    """FS-009 US-2: a document whose newest accepted version is not in force
     links to the comparison of that version with the one in force."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     def test_a_document_behind_the_version_in_force_links_to_the_comparison(
         self, signed_in, user
@@ -1859,7 +2132,7 @@ class TestAgreedDocumentsComparison:
 @pytest.mark.django_db
 @pytest.mark.urls("tests.urls_package_only")
 class TestWithoutTheAccountArea:
-    """US-3 scenario 2, FR-013, SC-007: a project that mounts only the package's pages
+    """FS-009 US-4: a project that mounts only the package's pages
     has no list, and its document pages keep working."""
 
     def test_the_system_checks_pass(self):
@@ -1921,13 +2194,7 @@ def controls(response):
 
 @pytest.mark.django_db
 class TestAgreement:
-    """US-1: a signed-in person agrees to what is outstanding and carries on (FR-001 to
-    FR-007, FR-015, FR-016, FR-019, SC-003, SC-007)."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
+    """FS-008 US-1: a signed-in person agrees to what is outstanding and carries on."""
 
     @staticmethod
     def submission(*versions, destination="/dashboard/"):
@@ -2182,13 +2449,8 @@ class TestAgreement:
 
 @pytest.mark.django_db
 class TestAgreementNotRecorded:
-    """US-2: a submission whose acceptances could not be stored is asked again (FR-008
-    to FR-011, SC-002, SC-005)."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
+    """FS-008 US-2: a submission whose acceptances could not be stored is asked
+    again."""
 
     @staticmethod
     def submission(*versions, destination="/dashboard/"):
@@ -2301,13 +2563,8 @@ class TestAgreementNotRecorded:
 
 @pytest.mark.django_db
 class TestSeveralOutstanding:
-    """US-3: several outstanding documents agreed to in one sitting (FR-003 to FR-005,
-    FR-010, FR-012 to FR-014, FR-023, SC-004, SC-009)."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
+    """FS-008 US-3, US-4, US-11: several outstanding documents agreed to in one
+    sitting."""
 
     @staticmethod
     def submission(listed, agreed=None, destination="/dashboard/"):
@@ -2587,13 +2844,8 @@ class TestSeveralOutstanding:
 
 @pytest.mark.django_db
 class TestWhatChanged:
-    """US-6: a person asked to agree again sees what changed since they last agreed
-    (FR-023, FR-027 to FR-030)."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
+    """FS-008 US-5: a person asked to agree again sees what changed since they last
+    agreed."""
 
     @staticmethod
     def summarised(document, summary, markdown=None):
@@ -2683,13 +2935,8 @@ class TestWhatChanged:
 
 @pytest.mark.django_db
 class TestAgreementPageComparison:
-    """FR-016, FR-017, FR-019: a document accepted at an earlier version links to the
+    """FS-008 US-5: a document accepted at an earlier version links to the
     comparison with the version asked about, and #132's summaries stay beside it."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     @staticmethod
     def link(content, document, older, newer):
@@ -2826,17 +3073,638 @@ class TestAgreementPageComparison:
             signed_in.get(agreement_address())
 
 
-@pytest.mark.django_db
-class TestAgreementDestination:
-    """US-4: where a person is sent on to, and the person with nothing outstanding
-    (FR-015 to FR-018, FR-026, SC-006)."""
+def german_version(
+    document,
+    summary="",
+    german_summary="",
+    markdown="Original wording",
+    wording="Deutscher Text",
+):
+    """Publish a version of ``document`` with a live German wording.
 
-    default = "/welcome/"
+    Returns:
+        The version and its German wording, whose summary is ``german_summary``.
+    """
+    version = VersionFactory(
+        document=document, markdown=markdown, summary=summary, pending=True
+    )
+    row = TranslationFactory(
+        version=version,
+        language="de",
+        markdown=wording,
+        summary=german_summary,
+        live=True,
+    )
+    version.publish()
+    return version, row
+
+
+def summarised(document, summary, markdown="Changed wording"):
+    """Publish a version of ``document`` that has no translation and a summary."""
+    return VersionFactory(
+        document=document, summary=summary, markdown=markdown, published=True
+    )
+
+
+def drawn_as(client, response, language="de", **changes):
+    """Submit what a browser would from ``response``, in ``language``.
+
+    Every version listed is agreed to, and the page's own ``reading`` and
+    ``shown`` fields go back as they were drawn, unless ``changes`` replaces them.
+    """
+    ids = [entry["version"].pk for entry in response.context["entries"]]
+    data = {
+        "agree": ids,
+        "listed": ids,
+        "next": "/dashboard/",
+        "reading": response.context["reading_code"],
+        "shown": response.context["shown_signature"],
+    }
+    data.update(changes)
+    with translation.override(language):
+        return client.post(agreement_address(), data)
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("site_languages")
+class TestAgreementInTheReadersLanguage:
+    """FS-016 US-2: the page that asks shows each document in the reader's language,
+    says it is a translation, and the acceptance keeps the language and the notice."""
+
+    @staticmethod
+    def open_in(client, language="de"):
+        """The agreement page, drawn for a reader whose language is ``language``."""
+        return read_in(client, language, agreement_address())
+
+    @staticmethod
+    def notice(language="de"):
+        """The notice the page draws for a reader in ``language``."""
+        return TranslationNotice.for_agreement(ReaderLanguage(language))
 
     @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
+    def optional(self, monkeypatch):
+        """Make ``is_optional`` answer true for the documents put in the set."""
+        chosen = set()
+        monkeypatch.setattr(
+            AgreementView, "is_optional", lambda view, document: document.pk in chosen
+        )
+        return chosen
+
+    def test_a_translated_summary_is_shown_in_place_of_the_original(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        Acceptance.objects.record(user, published(document, "First"))
+        german_version(document, "We keep less.", "Wir speichern weniger.")
+
+        response = self.open_in(signed_in)
+
+        (entry,) = response.context["entries"]
+        (change,) = entry["changes"]
+        assert change.shown_summary == "Wir speichern weniger."
+        assert change.summary_language == "de"
+        assert not change.summary_untranslated
+        content = response.content.decode()
+        assert wrapped_in(content, "de", "Wir speichern weniger.")
+        assert "We keep less." not in content
+
+    def test_the_link_to_the_document_leads_to_its_page_in_that_language(
+        self, signed_in
+    ):
+        version, row = german_version(DocumentFactory())
+
+        response = self.open_in(signed_in)
+
+        address = version_address(version.document, version.number)
+        assert address in response.content.decode()
+        page = read_in(signed_in, "de", address)
+        assert page.context["reading"] == row
+
+    def test_the_notice_is_drawn_once_above_a_list_of_translated_documents(
+        self, signed_in
+    ):
+        german_version(DocumentFactory())
+        german_version(DocumentFactory())
+
+        response = self.open_in(signed_in)
+
+        notice = self.notice()
+        assert response.context["notice"] == notice
+        assert response.context["shows_translation"]
+        assert response.content.decode().count(notice.text) == 1
+
+    def test_a_person_who_never_agreed_before_is_shown_the_notice_for_a_translation(
+        self, signed_in
+    ):
+        version, row = german_version(DocumentFactory())
+
+        response = self.open_in(signed_in)
+
+        (entry,) = response.context["entries"]
+        assert entry["changes"] == []
+        assert entry["translation"] == row
+        assert response.context["shows_translation"]
+        assert response.context["notice"] == self.notice()
+
+    def test_each_row_has_a_link_to_the_original_of_its_version(self, signed_in):
+        first = german_version(DocumentFactory(name="A first"))[0]
+        second = published(DocumentFactory(name="B second"))
+
+        response = self.open_in(signed_in)
+
+        for entry, version in zip(
+            response.context["entries"], (first, second), strict=True
+        ):
+            address = entry["original_url"]
+            assert urlsplit(address).path == reverse(
+                "mvp_compliance:document", args=[version.document.slug]
+            )
+            assert parse_qs(urlsplit(address).query) == {
+                "version": [str(version.number)],
+                "original": ["1"],
+            }
+            assert escape(address) in response.content.decode()
+        original = read_in(
+            signed_in, "de", response.context["entries"][0]["original_url"]
+        )
+        assert original.context["reading"] is None
+
+    def test_a_page_showing_only_the_original_has_no_notice_and_no_link(
+        self, signed_in
+    ):
+        published(DocumentFactory())
+
+        response = self.open_in(signed_in)
+
+        assert response.context["notice"] is None
+        assert not response.context["shows_translation"]
+        (entry,) = response.context["entries"]
+        assert entry["translation"] is None
+        assert entry["original_url"] == ""
+        assert response.context["shown_signature"] == ""
+
+    def test_an_original_summary_on_a_translated_page_is_marked_as_untranslated(
+        self, signed_in, user
+    ):
+        german_version(DocumentFactory(name="A"))
+        plain = DocumentFactory(name="B")
+        Acceptance.objects.record(user, published(plain, "First"))
+        summarised(plain, "Original change")
+
+        response = self.open_in(signed_in)
+
+        (change,) = response.context["entries"][1]["changes"]
+        assert change.summary_untranslated
+        assert change.shown_summary == "Original change"
+        assert change.summary_language == ""
+        assert wrapped_in(response.content.decode(), "en", "Original change")
+
+    def test_a_translation_without_a_summary_leaves_the_original_summary_marked(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        Acceptance.objects.record(user, published(document, "First"))
+        german_version(document, "Original change", "")
+
+        response = self.open_in(signed_in)
+
+        (change,) = response.context["entries"][0]["changes"]
+        assert change.summary_untranslated
+        assert change.shown_summary == "Original change"
+
+    def test_an_original_summary_is_not_marked_on_a_page_showing_no_translation(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        Acceptance.objects.record(user, published(document, "First"))
+        summarised(document, "Original change")
+
+        response = self.open_in(signed_in)
+
+        (change,) = response.context["entries"][0]["changes"]
+        assert not change.summary_untranslated
+        assert change.shown_summary == "Original change"
+
+    def test_the_page_submits_the_language_and_the_translations_it_drew(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        Acceptance.objects.record(user, published(document, "First"))
+        second, second_row = german_version(document, "Change", "Änderung")
+        third, third_row = german_version(document, "", "", markdown="Third")
+
+        response = self.open_in(signed_in)
+
+        fields = {
+            field["name"]: field["value"]
+            for field in controls(response).inputs
+            if field.get("name") in {"reading", "shown"}
+        }
+        assert fields["reading"] == "de"
+        assert set(fields["shown"].split(",")) == {
+            f"{second.pk}:{second_row.pk}",
+            f"{third.pk}:{third_row.pk}",
+        }
+        assert response.context["shown_signature"] == fields["shown"]
+
+    def test_agreeing_records_the_language_and_the_notice_as_printed(
+        self, signed_in, user
+    ):
+        version = german_version(DocumentFactory())[0]
+        opened = self.open_in(signed_in)
+
+        response = drawn_as(signed_in, opened)
+
+        assert response.status_code == 302
+        acceptance = Acceptance.objects.get()
+        assert acceptance.version == version
+        assert acceptance.language == "de"
+        assert acceptance.translation_notice == opened.context["notice"].text
+
+    def test_a_recorded_notice_is_unchanged_when_the_catalogue_is_reworded(
+        self, signed_in, user
+    ):
+        german_version(DocumentFactory())
+        opened = self.open_in(signed_in)
+        printed = opened.context["notice"].text
+        drawn_as(signed_in, opened)
+        key = (
+            "Some of the documents below are shown in translation. What you agree to "
+            "is the original, written in %(language)s. Use “%(link)s” beside a "
+            "document to read it."
+        )
+        catalogue = translation.trans_real.translation("de")._catalog
+        kept = catalogue[key]
+        catalogue[key] = "Reworded since."
+        try:
+            reworded = self.notice().text
+            held = produce(Acceptance.subject_of(user)).sections[0].entries
+        finally:
+            catalogue[key] = kept
+
+        assert reworded == "Reworded since."
+        assert [entry.notice for entry in held] == [printed]
+        assert Acceptance.objects.get().translation_notice == printed
+
+    def test_an_acceptance_on_a_page_showing_the_original_records_neither(
+        self, signed_in
+    ):
+        published(DocumentFactory())
+        opened = self.open_in(signed_in)
+
+        drawn_as(signed_in, opened)
+
+        acceptance = Acceptance.objects.get()
+        assert acceptance.language == ""
+        assert acceptance.translation_notice == ""
+
+    def test_every_acceptance_from_a_translated_page_carries_the_notice(
+        self, signed_in
+    ):
+        translated_version = german_version(DocumentFactory(name="A"))[0]
+        original = published(DocumentFactory(name="B"))
+        opened = self.open_in(signed_in)
+
+        drawn_as(signed_in, opened)
+
+        acceptances = {a.version: a for a in Acceptance.objects.all()}
+        for version in (translated_version, original):
+            assert acceptances[version].language == "de"
+            assert acceptances[version].translation_notice == self.notice().text
+
+    def test_a_translated_summary_alone_makes_the_page_a_translated_one(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        Acceptance.objects.record(user, published(document, "First"))
+        german_version(document, "Change", "Änderung")
+        current = published(document, "Third")
+        opened = self.open_in(signed_in)
+
+        drawn_as(signed_in, opened)
+
+        acceptance = Acceptance.objects.get(version=current)
+        assert acceptance.language == "de"
+        assert acceptance.translation_notice == self.notice().text
+
+    def test_a_translation_corrected_before_submitting_records_nothing(self, signed_in):
+        version = german_version(DocumentFactory())[0]
+        opened = self.open_in(signed_in)
+        corrected = TranslationFactory(
+            version=version, language="de", markdown="Korrigiert", live=True
+        )
+
+        response = drawn_as(signed_in, opened)
+
+        assert response.status_code == 200
+        assert response.context["changed"]
+        assert not Acceptance.objects.exists()
+        (entry,) = response.context["entries"]
+        assert entry["translation"] == corrected
+        assert response.context["shown_signature"] == f"{version.pk}:{corrected.pk}"
+
+    def test_a_translation_put_live_before_submitting_records_nothing(self, signed_in):
+        version = published(DocumentFactory())
+        opened = self.open_in(signed_in)
+        TranslationFactory(version=version, language="de", live=True)
+
+        response = drawn_as(signed_in, opened)
+
+        assert response.status_code == 200
+        assert response.context["changed"]
+        assert not Acceptance.objects.exists()
+
+    def test_a_summary_translation_corrected_before_submitting_records_nothing(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        Acceptance.objects.record(user, published(document, "First"))
+        version = german_version(document, "Change", "Änderung")[0]
+        opened = self.open_in(signed_in)
+        TranslationFactory(
+            version=version, language="de", summary="Korrigiert", live=True
+        )
+
+        response = drawn_as(signed_in, opened)
+
+        assert response.status_code == 200
+        assert response.context["changed"]
+        assert Acceptance.objects.count() == 1  # the earlier one
+
+    def test_only_the_document_whose_translation_changed_is_left_unrecorded(
+        self, signed_in
+    ):
+        stale = german_version(DocumentFactory(name="A"))[0]
+        steady = german_version(DocumentFactory(name="B"))[0]
+        opened = self.open_in(signed_in)
+        TranslationFactory(version=stale, language="de", markdown="Neu", live=True)
+
+        response = drawn_as(signed_in, opened)
+
+        assert response.status_code == 200
+        assert [entry["version"] for entry in response.context["entries"]] == [stale]
+        assert Acceptance.objects.get().version == steady
+
+    def test_an_original_agreed_beside_a_changed_translation_still_records_the_notice(
+        self, signed_in
+    ):
+        stale = german_version(DocumentFactory(name="A"))[0]
+        original = published(DocumentFactory(name="B"))
+        opened = self.open_in(signed_in)
+        TranslationFactory(version=stale, language="de", markdown="Neu", live=True)
+
+        drawn_as(signed_in, opened)
+
+        acceptance = Acceptance.objects.get(version=original)
+        assert acceptance.language == "de"
+        assert acceptance.translation_notice == opened.context["notice"].text
+
+    def test_a_change_to_an_optional_document_alone_goes_on_as_it_does_today(
+        self, signed_in, optional
+    ):
+        version = german_version(DocumentFactory())[0]
+        optional.add(version.document.pk)
+        opened = self.open_in(signed_in)
+        TranslationFactory(version=version, language="de", markdown="Neu", live=True)
+
+        response = drawn_as(signed_in, opened)
+
+        assert response.status_code == 302
+        assert not Acceptance.objects.exists()
+
+    def test_the_language_submitted_decides_what_is_recorded(self, signed_in):
+        german_version(DocumentFactory())
+        opened = self.open_in(signed_in, "de")
+
+        drawn_as(signed_in, opened, language="fr")
+
+        acceptance = Acceptance.objects.get()
+        assert acceptance.language == "de"
+        assert acceptance.translation_notice == self.notice("de").text
+
+    def test_a_language_the_site_does_not_offer_counts_as_a_change(self, signed_in):
+        published(DocumentFactory())
+        opened = self.open_in(signed_in)
+
+        response = drawn_as(signed_in, opened, reading="it")
+
+        assert response.status_code == 200
+        assert response.context["changed"]
+        assert not Acceptance.objects.exists()
+
+    @pytest.mark.parametrize(
+        "shown", ["garbled", "1:", ":1", "1:2:3", "a:b", "1" * 5000 + ":1"]
+    )
+    def test_a_signature_that_cannot_be_read_counts_as_a_change(self, signed_in, shown):
+        german_version(DocumentFactory())
+        opened = self.open_in(signed_in)
+
+        response = drawn_as(signed_in, opened, shown=shown)
+
+        assert response.status_code == 200
+        assert response.context["changed"]
+        assert not Acceptance.objects.exists()
+
+    def test_a_translation_claimed_for_a_version_not_on_the_page_records_nothing(
+        self, signed_in
+    ):
+        published(DocumentFactory())
+        opened = self.open_in(signed_in)
+        assert not opened.context["shown_signature"]
+
+        drawn_as(signed_in, opened, shown="999999:1")
+
+        acceptance = Acceptance.objects.get()
+        assert acceptance.language == ""
+        assert acceptance.translation_notice == ""
+
+    def test_a_reader_in_the_main_language_is_served_and_recorded_as_the_original(
+        self, signed_in
+    ):
+        german_version(DocumentFactory())
+
+        opened = self.open_in(signed_in, "en")
+        drawn_as(signed_in, opened, language="en")
+
+        assert opened.context["notice"] is None
+        assert opened.context["reading_code"] == ""
+        assert "reading" not in {field.get("name") for field in controls(opened).inputs}
+        acceptance = Acceptance.objects.get()
+        assert acceptance.language == ""
+        assert acceptance.translation_notice == ""
+
+    def test_a_submission_without_the_fields_is_recorded_as_the_original(
+        self, signed_in
+    ):
+        version = german_version(DocumentFactory())[0]
+        ids = [version.pk]
+
+        with translation.override("de"):
+            response = signed_in.post(
+                agreement_address(), {"agree": ids, "listed": ids, "next": "/x/"}
+            )
+
+        assert response.status_code == 302
+        acceptance = Acceptance.objects.get()
+        assert acceptance.language == ""
+        assert acceptance.translation_notice == ""
+
+    def test_the_main_language_submitted_means_the_original_was_shown(self, signed_in):
+        german_version(DocumentFactory())
+        opened = self.open_in(signed_in, "en")
+
+        response = drawn_as(signed_in, opened, language="de", reading="en")
+
+        assert response.status_code == 302
+        assert Acceptance.objects.get().language == ""
+
+    def test_a_project_template_without_the_fields_is_treated_as_showing_the_original(
+        self, signed_in, project_templates
+    ):
+        german_version(DocumentFactory())
+        with translation.override("de"):
+            opened = signed_in.get(agreement_address("/dashboard/"))
+            data = TestAgreementInAProject.submission(opened)
+            response = signed_in.post(agreement_address(), data)
+
+        assert "reading" not in data
+        assert response.status_code == 302
+        assert Acceptance.objects.get().language == ""
+
+    def test_a_project_override_of_record_agreed_that_calls_super_keeps_both(
+        self, signed_in, monkeypatch
+    ):
+        german_version(DocumentFactory())
+        opened = self.open_in(signed_in)
+        seen = []
+
+        original = AgreementView.record_agreed
+
+        def wrapped(view, versions):
+            seen.append(view.shown)
+            original(view, versions)
+
+        monkeypatch.setattr(AgreementView, "record_agreed", wrapped)
+
+        drawn_as(signed_in, opened)
+
+        acceptance = Acceptance.objects.get()
+        assert acceptance.language == "de"
+        assert acceptance.translation_notice == self.notice().text
+        assert seen == [
+            TranslationShown(self.notice().text, "de", {acceptance.version_id: "de"})
+        ]
+
+    def test_the_view_has_no_shown_when_the_page_showed_the_original(
+        self, signed_in, monkeypatch
+    ):
+        published(DocumentFactory())
+        opened = self.open_in(signed_in)
+        seen = []
+        original = AgreementView.record_agreed
+
+        def wrapped(view, versions):
+            seen.append(view.shown)
+            original(view, versions)
+
+        monkeypatch.setattr(AgreementView, "record_agreed", wrapped)
+
+        drawn_as(signed_in, opened)
+
+        assert seen == [None]
+
+    def test_the_page_makes_one_more_query_however_many_documents(self, signed_in):
+        german_version(DocumentFactory())
+        self.open_in(signed_in)  # warm caches
+        with CaptureQueriesContext(connection) as small:
+            self.open_in(signed_in)
+        for _ in range(3):
+            german_version(DocumentFactory())
+        with CaptureQueriesContext(connection) as large:
+            self.open_in(signed_in)
+
+        assert len(large) == len(small)
+
+    def test_the_extra_query_is_the_one_read_of_translations(self, signed_in):
+        for _ in range(3):
+            german_version(DocumentFactory())
+        self.open_in(signed_in, "en")  # warm caches
+        with CaptureQueriesContext(connection) as original:
+            self.open_in(signed_in, "en")
+        with CaptureQueriesContext(connection) as german:
+            self.open_in(signed_in, "de")
+
+        assert len(german) == len(original) + 1
+
+
+@pytest.mark.django_db
+class TestAgreementOnASingleLanguageSite:
+    """FS-016 SC-005: a site offering one language sees the page as it was."""
+
+    def test_no_field_and_no_notice_are_drawn_and_nothing_extra_is_recorded(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        Acceptance.objects.record(user, published(document, "First"))
+        summarised(document, "Change")
+
+        opened = signed_in.get(agreement_address())
+
+        assert opened.context["notice"] is None
+        assert opened.context["reading_code"] == ""
+        assert not {"reading", "shown"} & {
+            field.get("name") for field in controls(opened).inputs
+        }
+        drawn_as(signed_in, opened, language="en")
+        assert Acceptance.objects.count() == 2
+        assert not Acceptance.objects.exclude(language="", translation_notice="")
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("site_languages")
+class TestOutstandingRow:
+    """FS-016 US-2: the row still draws for a project that passes nothing new."""
+
+    def draw(self, **context):
+        document = DocumentFactory()
+        version = published(document)
+        return render_to_string(
+            "tests/outstanding.html",
+            {
+                "document": document,
+                "version": version,
+                "field": {"name": "agree", "value": version.pk, "id": "agree-x"},
+                "optional": False,
+                "changes": [],
+                "since": None,
+                **context,
+            },
+        )
+
+    def test_a_change_without_the_new_attributes_draws_its_own_summary(self):
+        change = VersionFactory(summary="Own summary", published=True)
+
+        drawn = self.draw(changes=[change])
+
+        assert wrapped_in(drawn, main_language(), "Own summary")
+
+    def test_the_link_to_the_original_is_drawn_only_when_an_address_is_given(self):
+        assert "/original/" not in self.draw()
+        assert 'href="/original/"' in self.draw(original="/original/")
+
+    def test_the_link_to_the_document_names_the_language_of_a_translation(self):
+        row = TranslationFactory(language="de")
+
+        assert 'hreflang="de"' in self.draw(translation=row)
+        assert "hreflang" not in self.draw()
+
+
+@pytest.mark.django_db
+class TestAgreementDestination:
+    """FS-008 US-9: where a person is sent on to, and the person with nothing
+    outstanding."""
+
+    default = "/welcome/"
 
     @pytest.fixture
     def project_default(self, settings):
@@ -3065,21 +3933,9 @@ class TestAgreementDestination:
 
 @pytest.mark.django_db
 class TestAgreementInAProject:
-    """US-5 scenarios 1 to 3, FR-020, FR-021: the page belongs to the project's shell,
+    """FS-008 US-10, FS-014 US-3: the page belongs to the project's shell,
     its template can be replaced, and a project that mounts no package page is
     unaffected."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
-
-    @pytest.fixture
-    def project_templates(self, settings):
-        """Point the template loaders at a directory of project templates first."""
-        templates = [dict(engine) for engine in settings.TEMPLATES]
-        templates[0]["DIRS"] = [PROJECT_TEMPLATES]
-        settings.TEMPLATES = templates
 
     @staticmethod
     def submission(response):
@@ -3139,7 +3995,7 @@ class TestAgreementInAProject:
 
 @pytest.mark.django_db
 class TestAgreementStrings:
-    """FR-025: the page as rendered, title and trail included, claims nothing."""
+    """FS-008: the page as rendered, title and trail included, claims nothing."""
 
     def test_the_rendered_page_claims_no_compliance_and_names_no_regulation(
         self, client, user
@@ -3156,20 +4012,14 @@ class TestAgreementStrings:
 
 @pytest.mark.django_db
 class TestAgreementEnforcement:
-    """US-3: the page that asks follows each document's enforcement, so it lets a
-    person go exactly when the check does (FR-015, FR-028 to FR-032, SC-008,
-    SC-009)."""
+    """FS-008 US-4: the page that asks follows each document's enforcement, so it
+    lets a person go exactly when the check does."""
 
     default = "/welcome/"
 
     @pytest.fixture(autouse=True)
     def project_default(self, settings):
         settings.MVP_COMPLIANCE_AGREEMENT_REDIRECT_URL = self.default
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
 
     @pytest.fixture
     def enforced(self):
@@ -3435,7 +4285,7 @@ def collects():
 
 @pytest.mark.django_db
 class TestPersonalDataPage:
-    """US-1 scenarios 1 to 4, FR-001 to FR-003, FR-009, FR-010, FR-011, FR-016."""
+    """FS-012 US-1, US-2, US-6."""
 
     def test_without_a_declaration_the_route_does_not_exist_and_no_menu_entry_leads_to_it(
         self, rf, user
@@ -3545,8 +4395,11 @@ class TestPersonalDataPage:
         client.force_login(user)
         confirm(client)
 
+        is_installed = apps.is_installed
         with patch.object(
-            apps, "is_installed", side_effect=lambda name: name != "allauth.account"
+            apps,
+            "is_installed",
+            side_effect=lambda name: name != "allauth.account" and is_installed(name),
         ):
             response = client.get(personal_data_address())
 
@@ -3602,7 +4455,7 @@ def downloaded(declare, client, user, stored_files):
 
 @pytest.mark.django_db
 class TestPersonalDataDownload:
-    """US-1 scenarios 5 and 11, FR-004, FR-008, FR-015, SC-006."""
+    """FS-012 US-3, FS-011 US-2."""
 
     def test_it_answers_with_a_zip_attachment_named_for_the_day(self, downloaded):
         response = downloaded["response"]
@@ -3643,8 +4496,55 @@ class TestPersonalDataDownload:
 
 
 @pytest.mark.django_db
+class TestPersonalDataRequest:
+    """FS-012 US-3: the copy is asked for through a protected, uncached request."""
+
+    def test_a_post_without_the_csrf_token_is_refused_and_makes_no_copy(
+        self, declare, user
+    ):
+        declare("tests.kinds.Notes")
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(user)
+        confirm(client)
+
+        response = client.post(personal_data_address())
+
+        assert response.status_code == 403
+
+    def test_the_refusal_holds_in_a_project_running_no_csrf_middleware(
+        self, settings, declare, user
+    ):
+        settings.MIDDLEWARE = [
+            name for name in settings.MIDDLEWARE if "csrf" not in name.lower()
+        ]
+        declare("tests.kinds.Notes")
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(user)
+        confirm(client)
+
+        response = client.post(personal_data_address())
+
+        assert response.status_code == 403
+
+    def test_the_page_and_the_download_are_never_stored_by_a_cache(
+        self, declare, client, user
+    ):
+        declare("tests.kinds.Notes")
+        client.force_login(user)
+        confirm(client)
+
+        page = client.get(personal_data_address())
+        download = client.post(personal_data_address())
+        b"".join(download.streaming_content)
+        download.close()
+
+        assert "no-store" in page["Cache-Control"]
+        assert "no-store" in download["Cache-Control"]
+
+
+@pytest.mark.django_db
 class TestPersonalDataCopyFails:
-    """US-1 scenario 10, FR-018, FR-019: a copy that cannot be made is not handed over."""
+    """FS-012 US-5, US-7: a copy that cannot be made is not handed over."""
 
     @pytest.fixture
     def attempt(self, declare, client, user, stored_files, caplog):
@@ -3732,7 +4632,7 @@ class TestPersonalDataCopyFails:
 
 @pytest.mark.django_db
 class TestPersonalDataCopiedSignal:
-    """US-3, FR-025, FR-026: the project is told each time a copy is handed over."""
+    """FS-012 US-8: the project is told each time a copy is handed over."""
 
     @pytest.fixture
     def received(self):
@@ -3811,7 +4711,7 @@ def erasing():
 
 @pytest.mark.django_db
 class TestDeleteAccountPage:
-    """US-1 scenarios 1 to 5, FR-001 to FR-006, FR-008, FR-018."""
+    """FS-013 US-1, US-2, US-6."""
 
     def test_without_a_declaration_the_route_does_not_exist_and_no_menu_entry_leads_to_it(
         self, rf, user
@@ -3963,8 +4863,11 @@ class TestDeleteAccountPage:
         client.force_login(user)
         confirm(client)
 
+        is_installed = apps.is_installed
         with patch.object(
-            apps, "is_installed", side_effect=lambda name: name != "allauth.account"
+            apps,
+            "is_installed",
+            side_effect=lambda name: name != "allauth.account" and is_installed(name),
         ):
             response = client.get(delete_address())
 
@@ -4012,7 +4915,7 @@ def leaving(declare, client, user):
 
 @pytest.mark.django_db
 class TestDeleteAccountSubmit:
-    """US-1 scenarios 6, 8, 9 and 12, FR-007, FR-010 to FR-012, SC-006."""
+    """FS-013 US-2, US-3."""
 
     @pytest.mark.parametrize(
         ("data", "code"),
@@ -4096,7 +4999,7 @@ class TestDeleteAccountSubmit:
         assert response.status_code == 302
         assert response["Location"].startswith(reverse("account_login"))
 
-    def test_the_deleted_page_answers_an_anonymous_request(self, client):
+    def test_the_deleted_page_answers_an_anonymous_request(self, client, leaving):
         assert client.get(reverse("mvp_compliance:account-deleted")).status_code == 200
 
     def test_signing_in_with_the_old_details_fails(self, client, leaving):
@@ -4129,6 +5032,15 @@ class TestDeleteAccountSubmit:
         assert not type(user).objects.filter(pk=user.pk).exists()
         assert not Note.objects.exists()
 
+    def test_the_page_is_never_stored_by_a_cache(self, declare, client, user):
+        declare("tests.kinds.DeletesNotes")
+        client.force_login(user)
+        confirm(client)
+
+        response = client.get(delete_address())
+
+        assert "no-store" in response["Cache-Control"]
+
     def test_a_post_without_the_csrf_token_is_refused(self, declare, user):
         declare("tests.kinds.DeletesNotes")
         client = Client(enforce_csrf_checks=True)
@@ -4143,7 +5055,7 @@ class TestDeleteAccountSubmit:
 
 @pytest.mark.django_db
 class TestDeleteAccountFails:
-    """US-1 scenario 12, FR-011, FR-012: a failing kind costs the person nothing."""
+    """FS-013 US-4, US-9: a failing kind costs the person nothing."""
 
     def test_a_kind_that_fails_leaves_the_account_signed_in_and_says_so(
         self, declare, client, user, caplog
@@ -4168,7 +5080,7 @@ class TestDeleteAccountFails:
 
 @pytest.mark.django_db
 class TestAccountDeletedSignal:
-    """US-3, FR-021 to FR-023: the project is told once each deletion has committed."""
+    """FS-013 US-11: the project is told once each deletion has committed."""
 
     @pytest.fixture
     def received(self):
@@ -4327,7 +5239,7 @@ def pending(document, markdown="Pending wording"):
 
 @pytest.mark.django_db
 class TestPendingIsNotPublishedToReaders:
-    """A pending version is invisible to readers, as a draft is (FR-021, SC-007)."""
+    """A pending version is invisible to readers, as a draft is (FS-003 US-5)."""
 
     def test_a_document_with_only_a_pending_version_is_not_found_for_everybody(
         self, client, django_user_model
@@ -4411,12 +5323,7 @@ class TestPendingIsNotPublishedToReaders:
 
 @pytest.mark.django_db
 class TestPendingIsNotAgreedTo:
-    """A pending version is not put to anybody to agree to (FR-021)."""
-
-    @pytest.fixture
-    def signed_in(self, client, user):
-        client.force_login(user)
-        return client
+    """A pending version is not put to anybody to agree to (FS-003 US-5)."""
 
     def test_a_document_with_only_a_pending_version_is_not_listed_to_agree_to(
         self, signed_in
@@ -4442,3 +5349,672 @@ class TestPendingIsNotAgreedTo:
 
         assert response.status_code == 200
         assert not Acceptance.objects.exists()
+
+
+@pytest.mark.django_db
+class TestPublicPagesUnderLoginRequired:
+    """The pages a person reads before signing up stay readable."""
+
+    @pytest.fixture(autouse=True)
+    def login_required(self, settings):
+        settings.MIDDLEWARE = [
+            *settings.MIDDLEWARE,
+            "django.contrib.auth.middleware.LoginRequiredMiddleware",
+        ]
+
+    def test_the_document_the_comparison_and_the_page_after_deletion_are_public(
+        self, client, declare
+    ):
+        declare("tests.kinds.DeletesNotes")
+        document = DocumentFactory()
+        first = published(document, "One")
+        second = published(document, "Two")
+
+        answers = [
+            client.get(document_address(document)).status_code,
+            client.get(comparison_address(document, first, second)).status_code,
+            client.get(reverse("mvp_compliance:account-deleted")).status_code,
+        ]
+
+        assert answers == [200, 200, 200]
+
+    def test_the_page_that_asks_still_wants_a_signed_in_person(self, client):
+        response = client.get(reverse("mvp_compliance:agree"))
+
+        assert response.status_code == 302
+        assert response["Location"].startswith(reverse("account_login"))
+
+
+class TestWithAllauthImportableButNotInstalled:
+    def test_the_views_import_without_allauth_in_installed_apps(self, settings):
+        import importlib.util
+
+        without = [app for app in settings.INSTALLED_APPS if app != "allauth.account"]
+        spec = importlib.util.spec_from_file_location(
+            "views_without_allauth_account", mvp_compliance.views.__file__
+        )
+        module = importlib.util.module_from_spec(spec)
+
+        with override_settings(INSTALLED_APPS=without):
+            spec.loader.exec_module(module)
+
+        assert module.PersonalDataView.requires_allauth is True
+
+
+@pytest.mark.django_db
+class TestComparisonPickersOfferSensiblePairs:
+    @pytest.fixture
+    def three(self):
+        document = DocumentFactory()
+        return document, [published(document, f"Wording {n}") for n in (1, 2, 3)]
+
+    @staticmethod
+    def numbers(versions):
+        return [version.number for version in versions]
+
+    def test_from_lists_only_older_versions_and_to_only_newer_ones(self, client, three):
+        document, (first, second, third) = three
+
+        response = client.get(comparison_address(document, second, third))
+
+        assert (
+            self.numbers(response.context["from_versions"])
+            == [
+                second.number,
+                first.number,
+            ][: len(response.context["from_versions"])]
+        )
+        assert third.number not in self.numbers(response.context["from_versions"])
+        assert first.number not in self.numbers(response.context["to_versions"])
+        assert self.numbers(response.context["to_versions"]) == [third.number]
+
+    def test_a_version_compared_with_itself_still_answers_and_stays_selectable(
+        self, client, three
+    ):
+        document, versions = three
+        second = versions[1]
+
+        response = client.get(comparison_address(document, second, second))
+
+        assert response.status_code == 200
+        assert second.number in self.numbers(response.context["from_versions"])
+        assert second.number in self.numbers(response.context["to_versions"])
+
+
+@pytest.mark.django_db
+class TestPageTitlesAndLanguage:
+    def test_a_replaced_version_and_a_comparison_have_titles_of_their_own(self, client):
+        document = DocumentFactory(name="Privacy policy")
+        first = published(document, "One")
+        second = published(document, "Two")
+
+        current = client.get(document_address(document)).context["version"]
+        old = client.get(version_address(document, first.number))
+        comparison = client.get(comparison_address(document, first, second))
+
+        titles = [
+            re.search(r"<title>(.*?)</title>", r.content.decode(), re.S)
+            .group(1)
+            .strip()
+            for r in (client.get(document_address(document)), old, comparison)
+        ]
+        assert current.number == second.number
+        assert len(set(titles)) == 3
+        assert first.number in titles[1]
+        assert first.number in titles[2] and second.number in titles[2]
+
+    def test_the_wording_is_marked_with_the_sites_main_language_not_the_visitors(
+        self, client, site_languages, settings
+    ):
+        settings.LANGUAGE_CODE = "en"
+        document = DocumentFactory()
+        published(document, "English wording")
+
+        with translation.override("de"):
+            content = client.get(document_address(document)).content.decode()
+
+        prose = re.search(r'<div class="prose[^"]*"[^>]*>', content).group(0)
+        assert 'lang="en"' in prose
+
+    def test_a_template_tag_gives_the_language_the_wording_is_in(self, settings):
+        from mvp_compliance.templatetags.mvp_compliance import wording_language
+
+        settings.LANGUAGE_CODE = "en"
+
+        assert wording_language() == "en"
+
+
+@pytest.mark.django_db
+class TestTheDeletedPageAndItsLink:
+    def test_it_is_mounted_only_where_deletion_is_offered(self, declare):
+        declare("tests.kinds.Notes")
+
+        with pytest.raises(NoReverseMatch):
+            reverse("mvp_compliance:account-deleted")
+
+    def test_its_link_goes_to_the_logout_redirect_not_a_fixed_root(
+        self, client, leaving, settings
+    ):
+        settings.LOGOUT_REDIRECT_URL = "/after/"
+
+        response = client.get(reverse("mvp_compliance:account-deleted"))
+
+        assert response.context["site_url"] == "/after/"
+
+    def test_without_one_the_link_goes_to_the_root(self, client, leaving, settings):
+        settings.LOGOUT_REDIRECT_URL = None
+
+        response = client.get(reverse("mvp_compliance:account-deleted"))
+
+        assert response.context["site_url"] == "/"
+
+
+@pytest.mark.django_db
+class TestDeletingTwiceDeletesOnce:
+    def test_the_second_submission_erases_and_announces_nothing(self, user):
+        from mvp_compliance.deletion import delete_account
+        from tests.kinds import Erases
+
+        Erases.erased.clear()
+        kinds = [Erases()]
+        pk = user.pk
+
+        first = delete_account(user, kinds)
+        second = delete_account(user, kinds)
+
+        assert (first, second) == (True, False)
+        assert Erases.erased == [pk]
+
+
+@pytest.mark.django_db
+class TestACopyThatCannotBeBuilt:
+    @pytest.fixture
+    def attempt_copy(self, declare, client, user, caplog):
+        def ask(path):
+            declare(path)
+            client.force_login(user)
+            confirm(client)
+            with caplog.at_level(logging.ERROR, logger="mvp_compliance.views"):
+                return client.post(personal_data_address()), caplog
+
+        return ask
+
+    @pytest.mark.parametrize(
+        "path",
+        ["tests.kinds.ShortRows", "tests.kinds.ReturnsNothing"],
+    )
+    def test_a_kind_that_returns_something_no_copy_can_be_drawn_from_fails_as_itself(
+        self, attempt_copy, path
+    ):
+        response, caplog = attempt_copy(path)
+
+        assert response.status_code == 500
+        assert not response.has_header("Content-Disposition")
+        assert path in caplog.text
+
+    def test_any_other_failure_while_building_ends_in_the_same_alert(
+        self, attempt_copy
+    ):
+        with patch(
+            "mvp_compliance.personal_data.PersonalDataCopy.get_page",
+            side_effect=ImproperlyConfigured("no stylesheet"),
+        ):
+            response, caplog = attempt_copy("tests.kinds.Notes")
+
+        assert response.status_code == 500
+        assert response.context["failed"] is True
+        assert "the copy failed" in caplog.text
+
+    def test_a_site_that_stores_naive_datetimes_gets_its_copy(
+        self, declare, client, user
+    ):
+        # Declared before the setting changes, so its teardown restores a state
+        # that still has time zones on.
+        declare("tests.kinds.Dated")
+        client.force_login(user)
+        confirm(client)
+
+        with override_settings(USE_TZ=False):
+            response = client.post(personal_data_address())
+
+        assert response.status_code == 200
+        assert response["Content-Disposition"].endswith('.zip"')
+
+    def test_the_page_names_files_only_when_a_kind_holds_some(
+        self, declare, client, user
+    ):
+        client.force_login(user)
+        confirm(client)
+
+        declare("tests.kinds.Custom")
+        without = client.get(personal_data_address()).context["holds_files"]
+        declare("tests.kinds.Notes")
+        with_files = client.get(personal_data_address()).context["holds_files"]
+
+        assert (without, with_files) == (False, True)
+
+
+@pytest.mark.django_db
+class TestTheCopyHoldsTheAddressAgreedFrom:
+    def test_a_column_for_it_exists_when_an_acceptance_holds_one(self, user):
+        from mvp_compliance.personal_data import AgreementsPersonalData
+
+        AcceptanceFactory(user=user, ip_address="203.0.113.9")
+
+        section = AgreementsPersonalData().collect(user)
+
+        assert "ip_address" in [column[0] for column in section.columns]
+        assert "203.0.113.9" in section.rows[0]
+        assert all(len(row) == len(section.columns) for row in section.rows)
+
+    def test_no_column_when_none_holds_one(self, user):
+        from mvp_compliance.personal_data import AgreementsPersonalData
+
+        AcceptanceFactory(user=user)
+
+        section = AgreementsPersonalData().collect(user)
+
+        assert "ip_address" not in [column[0] for column in section.columns]
+
+
+@pytest.mark.django_db
+class TestAnAgreementThatWasDroppedIsNotTreatedAsRecorded:
+    def test_the_page_says_it_was_not_recorded_and_logs_an_error(
+        self, client, user, caplog
+    ):
+        version = published(DocumentFactory(), "Wording")
+        client.force_login(user)
+
+        with (
+            patch.object(AgreementView, "record_agreed"),
+            caplog.at_level(logging.ERROR, logger="mvp_compliance.views"),
+        ):
+            response = client.post(
+                reverse("mvp_compliance:agree"),
+                {"agree": version.pk, "listed": version.pk},
+            )
+
+        assert response.status_code == 200
+        assert response.context["failed"] is True
+        assert "was not recorded" in caplog.text
+
+
+@pytest.mark.django_db(transaction=True)
+class TestDeletionUnderAtomicRequests:
+    def test_a_foreign_key_that_refuses_the_commit_leaves_the_person_signed_in(
+        self, declare, client, user
+    ):
+        from tests.models import Reference
+
+        connection.settings_dict["ATOMIC_REQUESTS"] = True
+        try:
+            declare("tests.kinds.WithAccount")
+            Reference.objects.create(owner=user)
+            client.force_login(user)
+            confirm(client)
+
+            response = client.post(delete_address(), {"confirmation": user.email})
+
+            assert response.status_code == 500
+            assert type(user).objects.filter(pk=user.pk).exists()
+            assert "_auth_user_id" in client.session
+        finally:
+            connection.settings_dict["ATOMIC_REQUESTS"] = False
+
+
+def element_classes(content: str, marker: str) -> str:
+    """The class attribute of the element that carries ``marker`` in its opening tag."""
+    match = re.search(rf'<[^>]*{re.escape(marker)}[^>]*class="([^"]*)"', content)
+    return match.group(1) if match else ""
+
+
+@pytest.mark.django_db
+class TestTheSwitcherIsThePrimaryButton:
+    def test_the_version_switcher_is_primary_and_the_changes_dropdown_is_not(
+        self, client
+    ):
+        document = DocumentFactory()
+        published(document, "First")
+        published(document, "Second")
+
+        content = client.get(document_address(document)).content.decode()
+        start = content.find("data-mvp-dropdown")
+        end = content.find('id="document-list"', start)
+        dropdowns = content[start:end].split("data-mvp-dropdown")
+
+        switcher, changes = dropdowns[-2:]
+        assert "btn-primary" in switcher
+        assert "btn-primary" not in changes
+
+
+@pytest.mark.django_db
+@pytest.mark.urls("tests.urls_policies")
+class TestUnderAnotherPrefix:
+    def test_every_link_to_a_page_of_the_package_follows_the_prefix(self, client):
+        document = DocumentFactory()
+        first = published(document, "First")
+        published(document, "Second")
+
+        pages = [
+            reverse("mvp_compliance:document", args=[document.slug]),
+            f"{reverse('mvp_compliance:document', args=[document.slug])}"
+            f"?version={first.number}",
+        ]
+
+        for address in pages:
+            content = client.get(address).content.decode()
+            hrefs = re.findall(r'href="(/[^"]*)"', content)
+            ours = [
+                h
+                for h in hrefs
+                if not h.startswith("/accounts/")
+                and (f"/{document.slug}/" in h or "?version=" in h)
+            ]
+            assert address.startswith("/policies/")
+            assert ours
+            assert all(h.startswith("/policies/") for h in ours), (address, ours)
+
+
+@pytest.mark.django_db
+class TestTheComparisonNamesBothVersions:
+    @pytest.fixture
+    def pair(self):
+        document = DocumentFactory()
+        return document, published(document, "First"), published(document, "Second")
+
+    def test_it_gives_each_versions_dates_in_force(self, client, pair):
+        document, first, second = pair
+
+        content = client.get(
+            comparison_address(document, first, second)
+        ).content.decode()
+
+        assert date_format(timezone.localdate(first.published_at)) in content
+        assert date_format(timezone.localdate(second.published_at)) in content
+        sides = dict(
+            client.get(comparison_address(document, first, second)).context["sides"]
+        )
+        assert sides["older"].pk == first.pk and sides["newer"].pk == second.pk
+        assert sides["older"].replaced_at is not None
+        assert sides["newer"].replaced_at is None
+
+    def test_each_picker_keeps_the_other_end_fixed_and_marks_the_current_choice(
+        self, client, pair
+    ):
+        document, first, second = pair
+        third = published(document, "Third")
+
+        content = client.get(
+            comparison_address(document, second, third)
+        ).content.decode()
+        hrefs = re.findall(r'href="([^"]*\?from=[^"]*)"', content)
+
+        froms = [h for h in hrefs if f"to={third.number}" in h]
+        tos = [h for h in hrefs if f"from={second.number}&amp;to=" in h]
+        assert {re.search(r"from=([^&]+)", h).group(1) for h in froms} == {
+            first.number,
+            second.number,
+        }
+        assert {re.search(r"to=([^&\"]+)", h).group(1) for h in tos} == {third.number}
+
+    def test_the_stylesheet_that_underlines_and_strikes_is_linked(self, client, pair):
+        document, first, second = pair
+        content = client.get(
+            comparison_address(document, first, second)
+        ).content.decode()
+        css = (
+            Path(mvp_compliance.__file__).parent
+            / "static"
+            / "mvp_compliance"
+            / "comparison.css"
+        ).read_text()
+
+        assert static("mvp_compliance/comparison.css") in content
+        assert re.search(r"ins\s*\{[^}]*underline", css)
+        assert re.search(r"del\s*\{[^}]*line-through", css)
+
+
+@pytest.mark.django_db
+class TestTheAgreePageDrawsWhatTheDataSays:
+    @pytest.fixture
+    def mixed(self, signed_in):
+        """An optional document whose name sorts first and a required one after it."""
+        optional = DocumentFactory(
+            name="A document nobody has to agree to", enforced=False
+        )
+        required = DocumentFactory(name="B document everybody has to agree to")
+        return published(optional), published(required)
+
+    def test_required_documents_come_first_on_opening_and_after_a_partial_submission(
+        self, signed_in, mixed
+    ):
+        optional, required = mixed
+        expected = [required.pk, optional.pk]
+
+        opened = signed_in.get(agreement_address())
+        partial = signed_in.post(
+            agreement_address(),
+            {"listed": [optional.pk, required.pk]},
+        )
+
+        assert [e["version"].pk for e in opened.context["entries"]] == expected
+        assert [e["version"].pk for e in partial.context["entries"]] == expected
+
+    def test_the_trail_is_the_pages_own_title_alone(self, rf, user):
+        view = AgreementView()
+        view.setup(rf.get(agreement_address()))
+
+        assert view.get_breadcrumbs() == [{"text": view.page_title}]
+
+    @pytest.mark.parametrize("case", ["failed", "missing", "changed"])
+    def test_each_message_is_drawn_once_and_above_the_title(
+        self, signed_in, mixed, case
+    ):
+        optional, required = mixed
+        data = {"agree": [], "listed": [optional.pk, required.pk]}
+        if case == "changed":
+            data["listed"] = []
+        patched = patch.object(
+            AgreementView, "record_agreed", side_effect=DatabaseError
+        )
+        if case == "failed":
+            data["agree"] = [required.pk]
+            with patched:
+                response = signed_in.post(agreement_address(), data)
+        else:
+            response = signed_in.post(agreement_address(), data)
+
+        content = response.content.decode()
+        assert content.count('role="alert"') == 1
+        assert content.index('role="alert"') < content.index("<h1")
+
+    def test_an_http_destination_is_not_followed_when_the_request_was_secure(
+        self, signed_in
+    ):
+        destination = "http://testserver/dashboard/"
+
+        plain = signed_in.get(agreement_address(destination))
+        secure = signed_in.get(agreement_address(destination), secure=True)
+
+        assert plain["Location"] == destination
+        assert secure["Location"] == "/"
+
+    def test_what_is_recorded_is_the_versions_in_force_of_what_was_agreed_to_once(
+        self, signed_in, mixed
+    ):
+        optional, required = mixed
+
+        with patch.object(AgreementView, "record_agreed") as record:
+            signed_in.post(
+                agreement_address(),
+                {"agree": [required.pk], "listed": [optional.pk, required.pk]},
+            )
+            signed_in.post(
+                agreement_address(),
+                {"agree": [], "listed": [optional.pk, required.pk]},
+            )
+
+        record.assert_called_once()
+        assert [v.pk for v in record.call_args.args[0]] == [required.pk]
+
+
+@pytest.mark.django_db
+class TestTheListOfAgreedDocumentsDrawsWhatTheDataSays:
+    def test_a_version_in_force_and_a_replaced_one_are_told_apart(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        first, second = accept(user, document, 2)
+
+        content = signed_in.get(agreed_address()).content.decode()
+
+        assert content.count("badge-success") == 1
+        assert content.count("badge-ghost") == 1
+
+    def test_the_earlier_versions_are_folded_inside_one_details_element(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        versions = accept(user, document, 6)
+
+        content = signed_in.get(agreed_address()).content.decode()
+        folded = content[content.index("<details") : content.index("</details>")]
+
+        earlier = [a.version.number for a in versions[:3]]
+        newest = [a.version.number for a in versions[-3:]]
+        assert all(f"?version={number}" in folded for number in earlier)
+        assert not any(f"?version={number}" in folded for number in newest)
+        assert "3" in folded[: folded.index("</summary>")]
+
+    def test_a_person_with_nothing_agreed_to_gets_no_table_and_no_fold(self, signed_in):
+        content = signed_in.get(agreed_address()).content.decode()
+
+        assert "<table" not in content
+        assert "<details" not in content
+
+    def test_a_newer_version_carries_its_number_and_the_day_it_came_into_force(
+        self, signed_in, user
+    ):
+        document = DocumentFactory()
+        accept(user, document, 1)
+        newer = published(document, "Newer wording")
+
+        content = signed_in.get(agreed_address()).content.decode()
+
+        assert newer.number in content
+        assert date_format(timezone.localdate(newer.published_at)) in content
+
+    def test_a_subclass_that_sets_shown_first_changes_the_fold(self, rf, user):
+        from mvp_compliance.views import AgreedDocumentsView
+
+        class Short(AgreedDocumentsView):
+            shown_first = 1
+
+        document = DocumentFactory()
+        accept(user, document, 2)
+        accept(user, DocumentFactory(), 3)
+        request = rf.get(agreed_address())
+        request.user = user
+
+        entries = Short.as_view()(request).context_data["entries"]
+        folded = {entry["document"]: len(entry["earlier"]) for entry in entries}
+
+        assert folded[document] == 0
+        assert sorted(folded.values()) == [0, 2]
+
+    def test_the_trail_is_the_account_area_then_the_page(self, rf, user):
+        from mvp_compliance.views import AgreedDocumentsView
+
+        view = AgreedDocumentsView()
+        view.setup(rf.get(agreed_address()))
+
+        assert view.get_breadcrumbs() == [
+            {"text": "Account Center", "href": reverse("account-center")},
+            {"text": view.page_title},
+        ]
+
+
+@pytest.mark.django_db
+class TestProjectTemplatesForTheAccountPages:
+    """FS-014 US-3, US-5 to US-7: a template at the same path replaces a page."""
+
+    def test_the_agreement_template_is_given_the_count_of_required_entries(
+        self, signed_in, project_templates
+    ):
+        published(DocumentFactory(name="A optional", enforced=False))
+        published(DocumentFactory(name="B required"))
+
+        response = signed_in.get(agreement_address())
+
+        assert response.context["required_count"] == 1
+        assert ">1</button>" in response.content.decode()
+
+    def test_a_project_list_is_drawn_and_given_the_entries_documented(
+        self, signed_in, user, project_templates
+    ):
+        document = DocumentFactory()
+        accept(user, document, 5)
+        newer = published(document, "Newer")
+
+        response = signed_in.get(agreed_address())
+        content = response.content.decode()
+
+        assert "project-agreed-list" in content
+        entry = response.context["entries"][0]
+        assert set(entry) >= {"document", "shown", "earlier", "newer", "since"}
+        assert f'data-newer="{newer.pk}"' in content
+        assert 'data-shown="3"' in content and 'data-earlier="2"' in content
+
+    def test_a_project_partial_for_the_rows_is_used_by_the_packages_list(
+        self, signed_in, user, settings
+    ):
+        templates = [dict(engine) for engine in settings.TEMPLATES]
+        templates[0]["DIRS"] = [Path(__file__).parent / "project_partials"]
+        settings.TEMPLATES = templates
+        accepted = accept(user, DocumentFactory(), 1)
+
+        content = signed_in.get(agreed_address()).content.decode()
+
+        assert f'data-project-row="{accepted[0].pk}"' in content
+
+    def test_a_project_page_for_the_data_the_deletion_and_what_follows(
+        self, project_templates, declare, client, user
+    ):
+        declare("tests.kinds.DeletesNotes")
+        client.force_login(user)
+        confirm(client)
+
+        data = client.get(personal_data_address()).content.decode()
+        delete = client.get(delete_address()).content.decode()
+        deleted = client.get(reverse("mvp_compliance:account-deleted")).content.decode()
+
+        assert "project-data-page" in data
+        assert "project-delete-page" in delete
+        assert "project-deleted-page" in deleted
+
+    def test_the_form_in_a_project_template_deletes_the_account_and_sends_the_person_on(
+        self, project_templates, declare, client, user
+    ):
+        declare("tests.kinds.DeletesNotes")
+        client.force_login(user)
+        confirm(client)
+        page = client.get(delete_address())
+
+        response = client.post(delete_address(), {"confirmation": user.email})
+
+        assert page.context["form"].expected == user.email
+        assert response["Location"] == reverse("mvp_compliance:account-deleted")
+        assert not type(user).objects.filter(pk=user.pk).exists()
+
+    def test_the_delete_form_keeps_the_hooks_the_page_script_reads(
+        self, declare, client, user
+    ):
+        declare("tests.kinds.DeletesNotes")
+        client.force_login(user)
+        confirm(client)
+
+        content = client.get(delete_address()).content.decode()
+
+        assert 'id="delete-account-form"' in content
+        assert f'data-expected="{user.email}"' in content
+        assert 'type="submit"' in content

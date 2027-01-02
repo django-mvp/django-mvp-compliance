@@ -1,9 +1,12 @@
 """Kinds of record the tests declare, by dotted path, in the setting."""
 
+from datetime import datetime
+
+from django.contrib.auth import get_user_model
 from django.db import transaction
 
 from mvp_compliance.personal_data import PersonalData, PersonalDataSection
-from tests.models import Note
+from tests.models import Note, Pin, Topic
 
 
 class Notes(PersonalData):
@@ -16,6 +19,19 @@ class Notes(PersonalData):
 
     def get_queryset(self, user):
         return Note.objects.filter(owner=user).order_by("title")
+
+
+class Prefetching(Notes):
+    """A kind whose queryset prefetches the relation it lists."""
+
+    def get_queryset(self, user):
+        return super().get_queryset(user).prefetch_related("topic")
+
+
+class TitlesOnly(Notes):
+    """A kind that lists no relation."""
+
+    fields = ["title"]
 
 
 class OwnTemplate(Notes):
@@ -148,3 +164,117 @@ class FailsAfterCommit(Notes):
             raise OSError("the file could not be removed")
 
         transaction.on_commit(fail)
+
+
+class ListsGroups(PersonalData):
+    """A kind that lists a many-to-many field, which has no one value to write."""
+
+    model = get_user_model()
+    fields = ["username", "groups"]
+
+    def get_queryset(self, user):
+        return get_user_model().objects.filter(pk=user.pk)
+
+
+class ListsReverseRelation(PersonalData):
+    """A kind that lists a reverse relation, which its model has no column for."""
+
+    model = Topic
+    fields = ["name", "note"]
+
+    def get_queryset(self, user):
+        return Topic.objects.all()
+
+
+class DeletesWithNoRows(PersonalData):
+    """A kind whose erasure is ``DELETE`` and that never says whose rows are whose."""
+
+    collect = Custom.collect
+    erasure = PersonalData.DELETE
+
+
+class OddKey(Notes):
+    """A kind whose key would be a folder inside the zip."""
+
+    key = "../notes"
+
+
+class CannotBeCreated(Notes):
+    """A kind that fails when it is created."""
+
+    def __init__(self):
+        raise RuntimeError("no way")
+
+
+class WithAccountNoCascade(Notes):
+    """A kind deleted with the account over a model that does not cascade from it."""
+
+    model = Pin
+    fields = ["id"]
+    erasure = PersonalData.WITH_ACCOUNT
+
+    def get_queryset(self, user):
+        return Pin.objects.filter(owner=user)
+
+
+class UserProfile(PersonalData):
+    """A kind whose model is the user model, which goes with the account."""
+
+    model = get_user_model()
+    fields = ["username"]
+    erasure = PersonalData.WITH_ACCOUNT
+
+    def get_queryset(self, user):
+        return get_user_model().objects.filter(pk=user.pk)
+
+
+class ShortRows(PersonalData):
+    """A kind whose rows hold fewer values than its columns."""
+
+    def collect(self, user):
+        return PersonalDataSection(
+            key=self.key,
+            heading="Short",
+            columns=(("a", "A"), ("b", "B")),
+            rows=((1,),),
+        )
+
+
+class ReturnsNothing(PersonalData):
+    """A kind whose ``collect()`` hands back no section."""
+
+    def collect(self, user):
+        return None
+
+
+class Dated(PersonalData):
+    """A kind holding a datetime that carries no time zone."""
+
+    def collect(self, user):
+        return PersonalDataSection(
+            key=self.key,
+            heading="Dated",
+            columns=(("at", "At"),),
+            rows=((datetime(2026, 5, 1, 12, 0),),),
+        )
+
+
+class Single(Notes):
+    """A kind a person has one record of."""
+
+    single = True
+
+
+class OwnKey(Notes):
+    """A kind that names its own key."""
+
+    key = "own-key"
+
+
+class Converts(Notes):
+    """A kind that converts a value before it is written."""
+
+    fields = ["title"]
+
+    def get_value(self, record, field):
+        return record.title.upper()

@@ -78,3 +78,39 @@ class TestMarkdownEditorStaticAssets:
         js = (STATIC_DIR / "markdown-editor.js").read_text()
         for forbidden in ("togglePreview", "toggleSideBySide", "toggleFullScreen"):
             assert forbidden not in js
+
+
+class TestTheEditorAsksNobodyElseForAnything:
+    CSS = (STATIC_DIR / "markdown-editor.css").read_text(encoding="utf-8")
+
+    def test_every_control_has_an_icon_rule_that_draws_one(self) -> None:
+        rules = re.findall(r"([^{}]+)\{([^}]*)\}", self.CSS)
+        for control in MarkdownEditorWidget.TOOLBAR:
+            name = control[0]
+            drawn = [
+                body
+                for selectors, body in rules
+                if f"mvp-compliance-toolbar-{name}::before" in selectors
+                and "mask-image" in body
+            ]
+            assert drawn, name
+
+    def test_no_stylesheet_and_no_script_of_the_widget_points_off_the_site(
+        self,
+    ) -> None:
+        tags = str(MarkdownEditorWidget().media)
+        paths = re.findall(r'(?:href|src)="([^"]+)"', tags)
+
+        assert paths
+        assert not [p for p in paths if p.startswith(("http", "//"))]
+        assert not re.search(r"url\(\s*[\"']?(?:https?:)?//", self.CSS)
+
+    def test_a_subclass_with_a_shorter_toolbar_reaches_the_page_in_order(self) -> None:
+        class Short(MarkdownEditorWidget):
+            TOOLBAR = MarkdownEditorWidget.TOOLBAR[:2]
+
+        rendered = Short().render("markdown", "")
+        match = re.search(r'data-toolbar="([^"]*)"', rendered)
+        names = [entry["name"] for entry in json.loads(html.unescape(match.group(1)))]
+
+        assert names == [control[0] for control in Short.TOOLBAR]

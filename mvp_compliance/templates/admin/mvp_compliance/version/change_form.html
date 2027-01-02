@@ -15,7 +15,7 @@
       </a>
     </li>
     {% endif %}
-    {% if original.status == "draft" and perms.mvp_compliance.publish_version %}
+    {% if original.is_draft and perms.mvp_compliance.publish_version %}
     <li>
       <a href="{% url opts|admin_urlname:'lock' original.pk %}" class="button">
         {% translate "Lock for translation" %}
@@ -29,7 +29,7 @@
       </a>
     </li>
     {% endif %}
-    {% if original.status == "current" %}
+    {% if original.is_current %}
     <li>
       <a href="{% url 'admin:mvp_compliance_version_add' %}?document={{ original.document_id }}"
          class="button">

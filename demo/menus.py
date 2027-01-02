@@ -13,6 +13,6 @@ docs.menu.append(
     MenuItem(
         name="legal-documents",
         url=reverse_lazy("mvp_compliance:document", args=["privacy-policy"]),
-        extra_context={"label": "Legal documents", "icon": "file-earmark-text"},
+        extra_context={"label": "Legal documents", "icon": "document"},
     )
 )

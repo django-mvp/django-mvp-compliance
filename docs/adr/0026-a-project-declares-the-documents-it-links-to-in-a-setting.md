@@ -5,7 +5,7 @@
 ## Decision
 
 `MVP_COMPLIANCE_DOCUMENTS` maps a slug to a name for each document the project's templates link to.
-A `post_migrate` receiver, `mvp_compliance.management.create_declared_documents`, creates every
+A `post_migrate` receiver, `mvp_compliance.declared.create_declared_documents`, creates every
 declared document that does not exist yet, with that slug and name and no version, in the database
 being migrated. It never updates or deletes a document. When any missing declaration is at fault, it
 raises `ImproperlyConfigured` naming each one and creates nothing.

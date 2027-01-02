@@ -1,6 +1,6 @@
 # Roadmap — django-mvp-compliance
 
-**Date:** 2026-09-21
+**Date:** 2026-09-21, brought up to date 2026-12-29
 
 This document was designed against [GOALS.md](../GOALS.md). See also [CONTEXT.md](../CONTEXT.md)
 for domain terminology and [CONSTITUTION.md](../CONSTITUTION.md) for project standards.
@@ -115,9 +115,10 @@ document is enforced at all is a decision made per document.
 - Enforcement is decided per document, and publishing without enforcing is an ordinary thing to do.
 - The check does not become a per-request cost on every page of the site.
 
-One part is delivered in [#65](https://github.com/django-mvp/django-mvp-compliance/issues/65):
-whether a document is one people agree to, or a notice that is published and only read, is decided
-per document. Applying the check across the site is still to come.
+Delivered in [#65](https://github.com/django-mvp/django-mvp-compliance/issues/65) and
+[#87](https://github.com/django-mvp/django-mvp-compliance/issues/87): whether a document is one
+people agree to, or a notice that is published and only read, is decided per document, and the
+check applies across the site through one middleware that a project lists.
 
 Serves G3. Completes the Essential set and gates `v0.1.0`.
 
@@ -142,11 +143,15 @@ Serves G3.
 
 ### R7 — Documents in more than one language
 
-*multi-feature · advances G4*
+*delivered in [#155](https://github.com/django-mvp/django-mvp-compliance/issues/155), [#156](https://github.com/django-mvp/django-mvp-compliance/issues/156) · advances G4*
 
 A reader sees a document in their own language, while the canonical text stays the one their
 agreement points at and the one that governs in a dispute. Translations arrive and are corrected on
 their own schedule, without disturbing versions that people have already agreed to.
+
+Delivered in [#155](https://github.com/django-mvp/django-mvp-compliance/issues/155): a version can
+be locked for translation and each wording written and put live. Showing a reader the translation
+is [#156](https://github.com/django-mvp/django-mvp-compliance/issues/156).
 
 Serves G4.
 
@@ -195,9 +200,13 @@ Genuine wants whose absence never makes the package incomplete.
 
 A person can ask a site for a copy of what it holds about them, or ask for their account and data to
 be deleted. Both requests start from the account area, on pages this package puts there, so a
-project does not build or style its own. What happens once a request is made is the project's code,
-connected through a hook, because only the project knows where its data lives. The package does not
-gather or delete anything itself, and a deletion leaves the acceptances in place as the evidence of
-what the person agreed to.
+project does not build or style its own. Only the project knows where its data lives, so it
+declares each kind of record it holds. The package copies or deletes only what is declared, plus
+the account itself, and a deletion leaves the acceptances in place as the evidence of what the
+person agreed to, unless the project has set otherwise.
+
+Delivered: the copy of a person's data and the deletion of their account, for the kinds a project
+declares. A copy made in the background, for a site that holds a great deal, is
+[#116](https://github.com/django-mvp/django-mvp-compliance/issues/116).
 
 Serves G9.

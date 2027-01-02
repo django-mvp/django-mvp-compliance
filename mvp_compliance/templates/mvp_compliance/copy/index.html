@@ -31,7 +31,7 @@
           </div>
         </nav>
       {% else %}
-        <p>{% translate "This copy holds no records about you." %}</p>
+        <p data-empty>{% translate "This copy holds no records about you." %}</p>
       {% endif %}
       {% for section in sections %}
         <section id="{{ section.slug }}" data-section="{{ section.slug }}" aria-labelledby="{{ section.slug }}-heading" class="card bg-base-100 shadow-sm">
@@ -48,6 +48,19 @@
                       <span class="font-medium">{% blocktranslate with document=entry.document number=entry.version %}{{ document }}, v{{ number }}{% endblocktranslate %}</span>
                       <span class="text-sm tabular-nums">{% blocktranslate with when=entry.accepted_at|date:"DATETIME_FORMAT" %}Agreed on {{ when }}{% endblocktranslate %}</span>
                     </div>
+                    {% if entry.language %}
+                      <p class="mt-1 text-sm">{% translate "Language you were shown" %}: <span data-field="language">{{ entry.language.text }}</span></p>
+                      {% if entry.translated_summary %}
+                        <p class="mt-1 text-sm" lang="{{ entry.language.value }}" data-field="translated_summary">{{ entry.translated_summary }}</p>
+                      {% endif %}
+                      {% if entry.translated_wording %}
+                        <details class="mt-1">
+                          <summary class="link link-hover cursor-pointer text-sm">{% translate "The translated wording you were shown" %}</summary>
+                          <div class="prose max-w-prose py-2" lang="{{ entry.language.value }}" data-field="translated_wording">{{ entry.translated_wording|safe }}</div>
+                        </details>
+                      {% endif %}
+                      <p class="mt-1 text-sm" data-field="translation_notice">{{ entry.translation_notice }}</p>
+                    {% endif %}
                     <details class="mt-1">
                       <summary class="link link-hover cursor-pointer text-sm">{% translate "The wording you agreed to" %}</summary>
                       <div class="prose max-w-prose py-2" data-field="wording">{{ entry.wording|safe }}</div>

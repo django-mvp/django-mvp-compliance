@@ -2,11 +2,16 @@
 
 import io
 import json
+import re
 import zipfile
+from datetime import timedelta
 from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 from django.core.files.base import ContentFile
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.functional import Promise
@@ -37,10 +42,13 @@ from tests.kinds import (
     Erases,
     ErasesAgain,
     Notes,
+    Prefetching,
     StillSilent,
+    TitlesOnly,
     WithAccount,
 )
 from tests.models import Note
+from tests.wordings import NOTICE, agreed_in_german, put_live_at
 
 
 @pytest.fixture
@@ -65,6 +73,36 @@ class TestCollect:
         section = Notes().collect(user)
 
         assert column(section, "title") == ["First", "Second"]
+
+    def test_a_relation_is_read_in_the_same_queries_whatever_the_number_of_rows(
+        self, user
+    ):
+        def queries_for(count):
+            Note.objects.filter(owner=user).delete()
+            for _ in range(count):
+                NoteFactory(owner=user, topic=TopicFactory())
+            with CaptureQueriesContext(connection) as captured:
+                Notes().collect(user)
+            return len(captured)
+
+        queries_for(1)
+
+        assert queries_for(3) == queries_for(1)
+
+    def test_a_queryset_that_prefetches_is_read_as_it_is(self, user):
+        NoteFactory(owner=user, title="Heron", topic=TopicFactory(name="Birds"))
+
+        section = Prefetching().collect(user)
+
+        assert column(section, "title") == ["Heron"]
+
+    def test_a_kind_listing_no_relation_joins_none(self, user):
+        NoteFactory(owner=user)
+
+        with CaptureQueriesContext(connection) as captured:
+            TitlesOnly().collect(user)
+
+        assert "JOIN" not in captured[0]["sql"]
 
     def test_the_section_carries_the_kinds_own_description_of_itself(self, user):
         kind = Notes()
@@ -582,3 +620,192 @@ class TestPersonalDataCopy:
         open_copy(user, "tests.kinds.Notes")
 
         assert (Note.objects.count(), Acceptance.objects.count()) == before
+
+
+def page_of(archive) -> str:
+    return archive.read("index.html").decode()
+
+
+@pytest.mark.django_db
+class TestHowKindsAreDrawnAndNamed:
+    def test_a_single_kind_is_drawn_as_pairs_and_a_list_kind_as_a_table(self, user):
+        NoteFactory(owner=user)
+        NoteFactory(owner=user)
+
+        single = page_of(open_copy(user, "tests.kinds.Single"))
+        several = page_of(open_copy(user, "tests.kinds.Notes"))
+
+        single_section = single[single.index('data-section="single"') :]
+        assert "<dl" in single_section.split("</section>")[0]
+        several_section = several[several.index('data-section="notes"') :]
+        assert "<table" in several_section.split("</section>")[0]
+
+    def test_an_empty_value_is_a_dash_a_screen_reader_can_name(self, user):
+        NoteFactory(owner=user, summary="")
+
+        page = page_of(open_copy(user, "tests.kinds.Notes"))
+        cell = re.search(r'data-field="summary">(.*?)</td>', page, re.S).group(1)
+
+        assert 'aria-hidden="true">—<' in cell
+        assert 'class="sr-only"' in cell
+
+    def test_a_kind_that_sets_its_own_key_uses_it_everywhere(self, user, stored_files):
+        note = NoteFactory(
+            owner=user, attachment=ContentFile(b"bytes", name="report.txt")
+        )
+
+        archive = open_copy(user, "tests.kinds.OwnKey")
+
+        assert 'id="own-key"' in page_of(archive)
+        assert 'href="#own-key"' in page_of(archive)
+        assert section_of(archive, "own-key")
+        assert f"files/own-key/{note.pk}/attachment/report.txt" in archive.namelist()
+
+    def test_a_converted_value_is_what_both_halves_of_the_copy_hold(self, user):
+        NoteFactory(owner=user, title="quiet title")
+
+        archive = open_copy(user, "tests.kinds.Converts")
+
+        assert section_of(archive, "converts")["records"] == [{"title": "QUIET TITLE"}]
+        assert "QUIET TITLE" in page_of(archive)
+
+    def test_the_readable_page_carries_the_stylesheet_and_asks_for_nothing_outside(
+        self, user
+    ):
+        from django.contrib.staticfiles import finders
+
+        page = page_of(open_copy(user, "tests.kinds.Notes"))
+        style = re.search(r"<style[^>]*>(.*?)</style>", page, re.S).group(1)
+
+        assert (
+            style.strip()
+            == Path(finders.find("css/django-mvp.css")).read_text().strip()
+        )
+        assert not re.findall(r'(?:src|href)="(?:https?:)?//?[^#"]', page)
+
+    def test_a_copy_that_holds_nothing_says_so_and_draws_no_contents(self, user):
+        from mvp_compliance.personal_data import PersonalDataCopy
+
+        copy = PersonalDataCopy(user, [], timezone.now(), "The site", "light")
+
+        page = copy.get_page()
+
+        assert "data-empty" in page
+        assert "contents-heading" not in page
+
+
+@pytest.mark.django_db
+class TestAgreementsGivenOnATranslation:
+    """A copy says which language the person read, the wording then and the notice."""
+
+    TRANSLATED = ("language", "translated_wording", "translated_summary")
+
+    @pytest.fixture(autouse=True)
+    def agreed(self, site_languages, user):
+        self.now = timezone.now()
+        self.version = VersionFactory(summary="What changed")
+        self.version.publish()
+        self.first = put_live_at(
+            self.version,
+            self.now - timedelta(days=10),
+            markdown="Erste Fassung",
+            summary="Erste Zusammenfassung",
+        )
+        self.second = put_live_at(
+            self.version,
+            self.now - timedelta(days=2),
+            markdown="Korrigierte Fassung",
+            summary="Korrigierte Zusammenfassung",
+        )
+        agreed_in_german(self.version, self.now - timedelta(days=5), user=user)
+        self.user = user
+
+    def names(self, section):
+        return [column[0] for column in section.columns]
+
+    def test_the_section_adds_the_four_columns_when_an_acceptance_holds_a_language(
+        self,
+    ):
+        section = AgreementsPersonalData().collect(self.user)
+
+        assert self.names(section) == [
+            "document",
+            "version",
+            "accepted_at",
+            "language",
+            "translated_wording",
+            "translated_summary",
+            "translation_notice",
+            "wording",
+        ]
+        assert column(section, "language") == [Shown("de", "German")]
+        assert column(section, "translated_wording") == [self.first.html]
+        assert column(section, "translated_summary") == ["Erste Zusammenfassung"]
+        assert column(section, "translation_notice") == [NOTICE]
+
+    def test_the_section_describes_what_is_held_including_the_language_and_notice(
+        self,
+    ):
+        kind = AgreementsPersonalData()
+
+        section = kind.collect(self.user)
+
+        assert section.description == kind.description_with_language
+
+    def test_the_address_and_the_language_are_both_described_when_both_are_held(
+        self,
+    ):
+        version = VersionFactory()
+        version.publish()
+        AcceptanceFactory(user=self.user, version=version, ip_address="192.0.2.1")
+        kind = AgreementsPersonalData()
+
+        section = kind.collect(self.user)
+
+        assert "ip_address" in self.names(section)
+        assert section.description == kind.description_with_address_and_language
+
+    def test_an_acceptance_on_the_original_beside_it_has_no_value_in_them(self):
+        version = VersionFactory()
+        version.publish()
+        AcceptanceFactory(user=self.user, version=version)
+
+        section = AgreementsPersonalData().collect(self.user)
+
+        for name in (*self.TRANSLATED, "translation_notice"):
+            assert column(section, name).count(None) == 1
+
+    def test_the_data_holds_the_code_the_wording_and_the_notice_live_then(self):
+        archive = open_copy(self.user)
+
+        (record,) = section_of(archive, "agreements")["records"]
+
+        assert record["language"] == "de"
+        assert record["translated_wording"] == self.first.html
+        assert record["translated_summary"] == "Erste Zusammenfassung"
+        assert record["translation_notice"] == NOTICE
+
+    def test_the_readable_page_draws_them_and_not_the_later_correction(self):
+        archive = open_copy(self.user)
+
+        page = page_of(archive)
+        (record,) = CopyReader(page).sections["agreements"]
+
+        assert self.first.html in page
+        assert self.second.html not in page
+        assert {*self.TRANSLATED, "translation_notice"} <= set(record)
+        assert NOTICE in record["translation_notice"]
+
+    def test_a_site_with_no_acceptance_holding_a_language_has_none_of_it(self, user):
+        someone = UserFactory()
+        version = VersionFactory()
+        version.publish()
+        AcceptanceFactory(user=someone, version=version)
+        kind = AgreementsPersonalData()
+
+        section = kind.collect(someone)
+        (record,) = CopyReader(page_of(open_copy(someone))).sections["agreements"]
+
+        assert self.names(section) == ["document", "version", "accepted_at", "wording"]
+        assert section.description == kind.description
+        assert set(record) == {"wording"}

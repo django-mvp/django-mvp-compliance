@@ -2,15 +2,25 @@
 
 import logging
 import tempfile
-from urllib.parse import unquote, urljoin, urlsplit
+from collections.abc import Callable
+from datetime import datetime
+from functools import wraps
+from typing import IO, Any, cast
+from urllib.parse import unquote, urlencode, urljoin, urlsplit
 
-from django import forms
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import logout
+from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db import DatabaseError, transaction
-from django.http import FileResponse, Http404, HttpResponseRedirect
+from django.db import DatabaseError, models, transaction
+from django.http import (
+    FileResponse,
+    Http404,
+    HttpRequest,
+    HttpResponseRedirect,
+)
+from django.http.response import HttpResponseBase
 from django.shortcuts import resolve_url
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
@@ -19,20 +29,28 @@ from django.utils.formats import date_format
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from mvp.config import MVP_CONFIG
 from mvp.views.detail import MVPDetailView
 from mvp.views.extra import MVPTemplateView
 
 from mvp_compliance.comparison import Comparison
+from mvp_compliance.conf import (
+    acceptances_survive_account_removal,
+    agreement_redirect_url,
+    site_local_time,
+)
 from mvp_compliance.deletion import delete_account
 from mvp_compliance.exceptions import AccountDeletionError, PersonalDataError
+from mvp_compliance.forms import DeleteAccountForm
 from mvp_compliance.models import (
     Acceptance,
     Document,
     RecordError,
+    Translation,
+    TranslationShown,
     Version,
-    acceptances_survive_account_removal,
 )
 from mvp_compliance.personal_data import (
     AgreementsPersonalData,
@@ -40,38 +58,182 @@ from mvp_compliance.personal_data import (
     PersonalDataCopy,
     get_personal_data,
 )
+from mvp_compliance.reading import ReaderLanguage, TranslationNotice
 from mvp_compliance.signals import account_deleted, personal_data_copied
 
-try:
-    from allauth.account.decorators import reauthentication_required
-except ImportError:
-    # Without allauth the page answers 404 before this is reached.
-    def reauthentication_required(view):
-        """Stand in for allauth's decorator, so the module still loads."""
-        return view
+
+def reauthentication_required(
+    view: Callable[..., HttpResponseBase],
+) -> Callable[..., HttpResponseBase]:
+    """Ask django-allauth to confirm who the person is before ``view`` runs.
+
+    allauth's decorator imports its models, which raises when the app is
+    installed in the environment and not in ``INSTALLED_APPS``, so it is
+    imported when a request arrives. The pages answer 404 first when the app is
+    not installed, so the import is never reached in a project without it.
+
+    Args:
+        view: The view method to wrap.
+
+    Returns:
+        The wrapped method.
+    """
+
+    @wraps(view)
+    def confirmed(*args, **kwargs):
+        from allauth.account.decorators import (
+            reauthentication_required as confirm_with_allauth,
+        )
+
+        return confirm_with_allauth(view)(*args, **kwargs)
+
+    return confirmed
 
 
 logger = logging.getLogger(__name__)
 
 
-class VersionLeadMixin:
-    """The line under a page's name: ``v2026.1 - <date>``.
+@method_decorator(login_not_required, name="dispatch")
+class DocumentView(MVPDetailView):
+    """The document's one canonical page.
 
-    Continues with ``· Agreed on <date>`` when the signed-in visitor accepted
-    that version, except on a notice, which nobody agrees to. Used by
-    the document's page, which shows any published version. A view using it
-    supplies ``get_version()``.
+    It shows the version in force by default, or any published version with
+    ``?version=<number>``. Readable by anyone (FS-004 US-1). A slug that names no
+    document, a document with nothing published, or a ``?version=`` value that
+    names no published version of it, is "not found" for everybody, signed in or
+    not (FS-004 US-1, US-2).
+    Nothing here offers a link to edit or delete: the authoring surface is the
+    admin. Remains readable under ``LoginRequiredMiddleware``, since a person
+    deciding whether to sign up has to be able to read what they would agree to.
     """
 
+    model = Document
+    template_name = "mvp_compliance/document_detail.html"
+    version: Version | None = None
+    translation: Translation | None = None
+    translation_read = False
+
+    def get_queryset(self):
+        """Return the documents with a version in force."""
+        return Document.objects.readable()
+
+    def get_context_data(self, **kwargs):
+        """Add the version shown, the documents to list and the published versions.
+
+        A reader whose language has a live translation of the version shown is
+        given it as ``reading``, with the ``notice`` that it is a translation and
+        ``original_url`` to the original. ``?original=1`` gives no ``reading``, and
+        a ``notice`` with ``translation_url`` back to the translation. Each is
+        empty when there is nothing to show.
+        """
+        context = super().get_context_data(**kwargs)
+        context["version"] = self.get_version()
+        context["documents"] = Document.objects.readable().order_by("name")
+        context["versions"] = self.object.versions.published().order_by("-published_at")
+        context.update(self.get_reading())
+        return context
+
+    def get_reading(self) -> dict[str, Any]:
+        """Work out what the page offers a reader who has a translation.
+
+        Returns:
+            The context ``reading``, ``notice``, ``original_url`` and
+            ``translation_url``, all empty for a reader with no translation of
+            the version shown.
+        """
+        reading: dict[str, Any] = {
+            "reading": None,
+            "notice": None,
+            "original_url": "",
+            "translation_url": "",
+        }
+        translation = self.get_translation()
+        if translation is None:
+            return reading
+        reader = ReaderLanguage.active()
+        if self.request.GET.get("original") == "1":
+            reading["notice"] = TranslationNotice.for_original(
+                reader, translation.language
+            )
+            reading["translation_url"] = self.get_address()
+        else:
+            reading["reading"] = translation
+            reading["notice"] = TranslationNotice.for_document(reader)
+            reading["original_url"] = self.get_address(original=True)
+        return reading
+
+    def get_translation(self) -> Translation | None:
+        """Return the live translation that serves this reader, if there is one.
+
+        One query when the site offers a language the reader can be served in,
+        and none otherwise. Read once for a request, and read when the original
+        is asked for too, so the page can lead back to it.
+
+        Returns:
+            The wording of the version shown in the reader's language.
+        """
+        if not self.translation_read:
+            version = self.get_version()
+            found = ReaderLanguage.active().lookup([version])
+            self.translation = found.get(version.pk)
+            self.translation_read = True
+        return self.translation
+
+    def get_address(self, original: bool = False) -> str:
+        """Return this page's address for the version shown.
+
+        Args:
+            original: Whether to ask for the original rather than a translation.
+
+        Returns:
+            The document's address, with ``?version=`` when the request gave
+            one, and ``original=1`` beside it when the original is asked for.
+        """
+        query: dict[str, Any] = {}
+        if "version" in self.request.GET:
+            query["version"] = self.get_version().number
+        if original:
+            query["original"] = "1"
+        address = reverse("mvp_compliance:document", args=[self.object.slug])
+        return f"{address}?{urlencode(query)}" if query else address
+
     def get_version(self) -> Version:
-        """The version the line describes."""
-        raise NotImplementedError
+        """Return the version shown: named by ``?version=``, or the one in force.
+
+        One query over ``published().with_replaced_at()``, so the query count
+        stays the same whether or not the parameter is given (FS-004 US-2).
+        Read once for a request.
+        """
+        if self.version is not None:
+            return self.version
+        number = self.request.GET.get("version")
+        versions = self.object.versions.published().with_replaced_at()
+        version: Version | None
+        if number is None:
+            version = versions.filter(status=Version.Status.CURRENT).first()
+        else:
+            version = versions.filter(number=number).first()
+        if version is None:
+            raise Http404(_("No version found"))
+        self.version = version
+        return version
+
+    def get_page_title(self):
+        """Return the document's name."""
+        return self.object.name
 
     def get_page_lead(self):
+        """Say which version this is and, for a signed-in person, when they agreed.
+
+        Returns:
+            ``v2026.1 - <date>``, continued with ``· Agreed on <date>`` when the
+            signed-in visitor accepted that version, except on a notice, which
+            nobody agrees to.
+        """
         version = self.get_version()
         line = _("v%(number)s - %(date)s") % {
             "number": version.number,
-            "date": date_format(timezone.localdate(version.published_at)),
+            "date": date_format(site_local_time(cast(datetime, version.published_at))),
         }
         user = self.request.user
         if not user.is_authenticated or version.document.kind == Document.Kind.NOTICE:
@@ -86,77 +248,44 @@ class VersionLeadMixin:
             return line
         return _("%(published)s · Agreed on %(date)s") % {
             "published": line,
-            "date": date_format(timezone.localdate(agreed_at)),
+            "date": date_format(site_local_time(agreed_at)),
         }
 
-
-class DocumentView(VersionLeadMixin, MVPDetailView):
-    """The document's one canonical page: the version in force by default, or any
-    published version shown with ``?version=<number>``.
-
-    Readable by anyone (FR-005). A slug that names no document, a document with
-    nothing published, or a ``?version=`` value that names no published version
-    of it, is "not found" for everybody, signed in or not (FR-007, FR-008).
-    Nothing here offers a link to edit or delete: the authoring surface is the
-    admin.
-    """
-
-    model = Document
-    template_name = "mvp_compliance/document_detail.html"
-    directory: list[str] = []
-
-    def get_queryset(self):
-        return Document.objects.in_force()
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context["version"] = self.get_version()
-        context["documents"] = Document.objects.in_force().order_by("name")
-        context["versions"] = self.object.versions.published().order_by("-published_at")
-        return context
-
-    def get_version(self) -> Version:
-        """The version shown: named by ``?version=``, or the one in force.
-
-        One query over ``published().with_replaced_at()``, so the query count
-        stays the same whether or not the parameter is given (SC-006).
-        """
-        number = self.request.GET.get("version")
-        versions = self.object.versions.published().with_replaced_at()
-        version: Version | None
-        if number is None:
-            version = versions.filter(status=Version.Status.CURRENT).first()
-        else:
-            version = versions.filter(number=number).first()
-        if version is None:
-            raise Http404(_("No version found"))
-        return version
-
-    def get_page_title(self):
-        return self.object.name
-
     def get_breadcrumbs(self):
+        """Return the document's name as the whole trail."""
         # mvp's default builds its own trail and never reads ``breadcrumbs``.
         return [{"text": self.get_page_title()}]
 
 
+@method_decorator(login_not_required, name="dispatch")
 class ComparisonView(MVPDetailView):
-    """Two published versions of one document, compared word by word (FS-014).
+    """Two published versions of one document, compared word by word (FS-005).
 
     ``?from=`` and ``?to=`` name the two by number, in either order. Readable
     by anyone, like the document's page, and "not found" for anything that is
     not a published version of this document, for a missing number, and for a
-    document with only one published version.
+    document with only one published version. Readable under
+    ``LoginRequiredMiddleware``, like the document's page.
     """
 
     model = Document
     template_name = "mvp_compliance/comparison.html"
 
     def get_queryset(self):
-        return Document.objects.in_force()
+        """Return the documents with a version in force."""
+        return Document.objects.readable()
 
-    def get(self, request, *args, **kwargs):
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any):
         """Read the document's published versions once and compare the two named.
+
+        Args:
+            request: The current request.
+            *args: Positional arguments from the address.
+            **kwargs: Keyword arguments from the address, the document's slug
+                among them.
+
+        Returns:
+            The comparison page.
 
         Raises:
             Http404: When the document has fewer than two published versions,
@@ -174,7 +303,7 @@ class ComparisonView(MVPDetailView):
         return self.render_to_response(self.get_context_data(object=self.object))
 
     def pick(self, name: str) -> Version:
-        """The published version a parameter names.
+        """Return the published version a parameter names.
 
         Args:
             name: The query parameter, ``from`` or ``to``.
@@ -192,15 +321,18 @@ class ComparisonView(MVPDetailView):
         raise Http404(_("No version found"))
 
     def get_page_title(self):
+        """Return the document's name."""
         return self.object.name
 
     def get_page_lead(self):
+        """Say which two versions are compared."""
         return _("Changes from v%(older)s to v%(newer)s") % {
             "older": self.comparison.older.number,
             "newer": self.comparison.newer.number,
         }
 
     def get_breadcrumbs(self):
+        """Return the document, then "Compare versions"."""
         return [
             {
                 "text": self.object.name,
@@ -210,14 +342,79 @@ class ComparisonView(MVPDetailView):
         ]
 
     def get_context_data(self, **kwargs):
+        """Add the comparison, the documents to list and the two pickers' choices."""
         context = super().get_context_data(**kwargs)
         context["comparison"] = self.comparison
-        context["documents"] = Document.objects.in_force().order_by("name")
+        context["documents"] = Document.objects.readable().order_by("name")
         context["versions"] = self.versions
+        older, newer = self.comparison.older, self.comparison.newer
+        same = older.pk == newer.pk
+        # Newest first, so what is older than the newer one follows it. The two
+        # lists never offer a pair that makes no sense: a "from" at or after the
+        # "to", which the page would swap, or a version with itself unless that is
+        # what was asked for.
+        position = {version.pk: index for index, version in enumerate(self.versions)}
+        after_newer = position[newer.pk] + (0 if same else 1)
+        up_to_older = position[older.pk] + (1 if same else 0)
+        context["from_versions"] = self.versions[after_newer:]
+        context["to_versions"] = self.versions[:up_to_older]
+        context["sides"] = [("older", older), ("newer", newer)]
         return context
 
 
-class AgreedDocumentsView(LoginRequiredMixin, MVPTemplateView):
+class AccountAreaMixin(LoginRequiredMixin):
+    """What the pages in the account area share: a 404 without it, and the trail.
+
+    A page using it answers "not found" in a project that mounts no account
+    area, before the sign-in check, so an anonymous visitor to such a project is
+    told there is no page rather than sent to sign in for one. The trail is
+    "Account Center", then the page.
+
+    Attributes:
+        requires_allauth: Whether the page also answers "not found" without
+            django-allauth's account app, which it asks the person to confirm
+            who they are with.
+        page_title: The page's own title, the last step of the trail. Each
+            page sets it.
+    """
+
+    requires_allauth = False
+    page_title: Any
+
+    def dispatch(
+        self, request: HttpRequest, *args: Any, **kwargs: Any
+    ) -> HttpResponseBase:
+        """Answer "not found" without the account area, or without allauth if needed.
+
+        Args:
+            request: The request being handled.
+            *args: Passed on to the view.
+            **kwargs: Passed on to the view.
+
+        Returns:
+            The view's response.
+
+        Raises:
+            Http404: When ``account-center`` does not reverse, or the page needs
+                ``allauth.account`` and it is not installed.
+        """
+        try:
+            reverse("account-center")
+        except NoReverseMatch:
+            raise Http404(_("No account area")) from None
+        if self.requires_allauth and not apps.is_installed("allauth.account"):
+            raise Http404(_("No confirmation page"))
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_breadcrumbs(self):
+        """Return "Account Center" linking to the area, then the page's title."""
+        return [
+            {"text": _("Account Center"), "href": reverse("account-center")},
+            {"text": self.page_title},
+        ]
+
+
+class AgreedDocumentsView(AccountAreaMixin, MVPTemplateView):
     """The signed-in person's own list of what they agreed to, in the account area.
 
     One entry per document people agree to, with the versions this person
@@ -238,28 +435,8 @@ class AgreedDocumentsView(LoginRequiredMixin, MVPTemplateView):
         "Open a version to read it exactly as it was."
     )
 
-    def dispatch(self, request, *args, **kwargs):
-        """Answer "not found" when the project mounts no account area.
-
-        Runs before the sign-in check, so an anonymous visitor to such a project
-        is told there is no page rather than sent to sign in for one.
-
-        Raises:
-            Http404: When ``account-center`` does not reverse.
-        """
-        try:
-            reverse("account-center")
-        except NoReverseMatch:
-            raise Http404(_("No account area")) from None
-        return super().dispatch(request, *args, **kwargs)
-
-    def get_breadcrumbs(self):
-        return [
-            {"text": _("Account Center"), "href": reverse("account-center")},
-            {"text": self.page_title},
-        ]
-
     def get_context_data(self, **kwargs):
+        """Add the person's entries."""
         context = super().get_context_data(**kwargs)
         context["entries"] = self.get_entries()
         return context
@@ -317,12 +494,21 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
     and sends the person on to ``next`` only when the stored acceptances leave
     nothing required. A document is required when it is enforced. Opening the
     page records nothing, and the page stops nobody from going elsewhere.
+
+    A reader whose language has live translations is shown them, with one notice
+    that they are translations and the original governs, and each acceptance
+    made from such a page keeps the language and the notice (FS-016 US-2).
     """
 
     template_name = "mvp_compliance/agreement.html"
     page_title = gettext_lazy("Documents to agree to")
     #: The name of the parameter that carries the address to go on to.
     redirect_field_name = "next"
+    #: What the submitted page showed in translation: the notice and the language.
+    #: ``None`` while the page showed only the original. Set before
+    #: ``record_agreed()`` is called, so an override that does not call ``super()``
+    #: can pass it on to ``Acceptance.objects.record_many()`` itself.
+    shown: TranslationShown | None = None
 
     def get_breadcrumbs(self):
         """Show the page's own title as the whole trail."""
@@ -354,8 +540,12 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
         """
         return not document.enforced
 
-    def get_entries(self) -> list[dict]:
+    def get_entries(self, reader: ReaderLanguage | None = None) -> list[dict]:
         """Read what is outstanding for the signed-in person, required first.
+
+        Args:
+            reader: The language to show the documents in. The language the
+                request is served in when not given.
 
         Returns:
             One dict per outstanding document, in the order the document pages
@@ -364,7 +554,14 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
             published since the one the person last accepted that carry a
             summary, newest first, and the ``since`` version: the newest the
             person accepted, to compare with ``version``, ``None`` when they
-            never accepted one. Four queries whatever the number of documents.
+            never accepted one. Each also holds the live ``translation`` of the
+            ``version`` in the reader's language, or ``None``, the ``shown``
+            translations as ``{version pk: translation pk}`` for it and for each
+            of its ``changes``, and ``original_url``, the address of the original
+            while the page shows a translation somewhere, else empty. Each change
+            carries ``shown_summary``, ``summary_language`` and
+            ``summary_untranslated``. Four queries whatever the number of
+            documents, and one more while the reader has translations to read.
         """
         documents = list(
             Document.objects.outstanding_for(self.request.user)
@@ -401,7 +598,168 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
             }
             for document in documents
         ]
+        self.attach_translations(entries, reader or ReaderLanguage.active())
         return sorted(entries, key=lambda entry: entry["optional"])
+
+    def attach_translations(self, entries: list[dict], reader: ReaderLanguage) -> None:
+        """Add to each entry the translations that serve ``reader``.
+
+        One read for every version in force and every listed change together.
+
+        Args:
+            entries: The entries ``get_entries()`` is building.
+            reader: The language the documents are shown in.
+        """
+        changes = [change for entry in entries for change in entry["changes"]]
+        found = reader.lookup([entry["version"] for entry in entries] + changes)
+        for entry in entries:
+            translation = found.get(entry["version"].pk)
+            entry["translation"] = translation
+            entry["shown"] = (
+                {entry["version"].pk: translation.pk} if translation else {}
+            )
+            for change in entry["changes"]:
+                row = found.get(change.pk)
+                translated = row if row is not None and row.summary else None
+                summary = cast(Any, change)
+                summary.shown_summary = (
+                    translated.summary if translated else change.summary
+                )
+                summary.summary_language = translated.language if translated else ""
+                if translated:
+                    entry["shown"][change.pk] = translated.pk
+        shows = self.shows_translation(entries)
+        for entry in entries:
+            entry["original_url"] = self.get_original_address(entry) if shows else ""
+            for change in entry["changes"]:
+                cast(Any, change).summary_untranslated = (
+                    shows and not change.summary_language
+                )
+
+    @staticmethod
+    def shows_translation(entries: list[dict]) -> bool:
+        """Say whether a page listing ``entries`` shows translated text.
+
+        Args:
+            entries: The entries the page draws.
+
+        Returns:
+            Whether the link to any version in force leads to a translation, or
+            any listed change has a translated summary.
+        """
+        return any(bool(entry["shown"]) for entry in entries)
+
+    @staticmethod
+    def get_original_address(entry: dict) -> str:
+        """Return the address of the original of an entry's version in force.
+
+        Args:
+            entry: An entry from ``get_entries()``.
+
+        Returns:
+            The document's page for that version, asking for the original.
+        """
+        address = reverse("mvp_compliance:document", args=[entry["document"].slug])
+        query = urlencode({"version": entry["version"].number, "original": "1"})
+        return f"{address}?{query}"
+
+    @staticmethod
+    def sign(entries: list[dict]) -> str:
+        """Write down which translations a page drew, for the page to submit.
+
+        Args:
+            entries: The entries the page draws.
+
+        Returns:
+            ``<version pk>:<translation pk>`` pairs joined by commas, empty while
+            the page shows only the original.
+        """
+        return ",".join(
+            f"{version}:{row}"
+            for entry in entries
+            for version, row in entry["shown"].items()
+        )
+
+    @staticmethod
+    def read_signature(text: str) -> dict[int, int] | None:
+        """Read the translations a submitted page says it drew.
+
+        Args:
+            text: The submitted ``shown`` value.
+
+        Returns:
+            The translation's primary key by version primary key, and ``None``
+            when the text is not a list of such pairs.
+        """
+        pairs: dict[int, int] = {}
+        for part in text.split(",") if text else []:
+            version, _, row = part.partition(":")
+            if not (version.isdecimal() and row.isdecimal()):
+                return None
+            try:
+                pairs[int(version)] = int(row)
+            except ValueError:
+                # A run of digits too long for int() is not a primary key either.
+                return None
+        return pairs
+
+    @staticmethod
+    def is_changed(entry: dict, drawn: dict[int, int] | None) -> bool:
+        """Say whether an entry's translations differ from those a page drew.
+
+        Args:
+            entry: An entry from ``get_entries()``.
+            drawn: What the submitted page says it drew, ``None`` when that
+                cannot be read.
+
+        Returns:
+            Whether the version in force or a listed change is now shown in a
+            different translation, or in none where one was drawn or the other
+            way round.
+        """
+        if drawn is None:
+            return True
+        own = {entry["version"].pk, *(change.pk for change in entry["changes"])}
+        shown: dict[int, int] = entry["shown"]
+        return {pk: row for pk, row in drawn.items() if pk in own} != shown
+
+    @staticmethod
+    def get_shown(
+        entries: list[dict], reader: ReaderLanguage, drew_translation: bool = False
+    ) -> TranslationShown | None:
+        """Work out what a page listing ``entries`` showed in translation.
+
+        Args:
+            entries: The entries the page draws, in the order it draws them.
+            reader: The language the page was drawn in.
+            drew_translation: Whether the page the person submitted drew any
+                translation, including one of an entry left out of ``entries``
+                because it has since changed. Such a page carried the notice for
+                every document on it.
+
+        Returns:
+            The notice and the language of the first translated text, with the
+            language of each version whose own text was translated, and ``None``
+            while the page showed only the original. When the only translation
+            it drew has since changed, the language is the one the page was
+            drawn in.
+        """
+        languages: dict[int, str] = {}
+        first = ""
+        for entry in entries:
+            if entry["translation"]:
+                language = entry["translation"].language
+                languages[entry["version"].pk] = language
+                first = first or language
+            for change in entry["changes"]:
+                first = first or change.summary_language
+        if not first and drew_translation and reader.candidates:
+            first = reader.candidates[0]
+        if not first:
+            return None
+        return TranslationShown(
+            TranslationNotice.for_agreement(reader).text, first, languages
+        )
 
     def get_destination(self) -> str:
         """Return the address to send the person on to.
@@ -421,9 +779,7 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
             require_https=self.request.is_secure(),
         ) and not self.is_own_address(destination):
             return destination
-        return resolve_url(
-            getattr(settings, "MVP_COMPLIANCE_AGREEMENT_REDIRECT_URL", "/")
-        )
+        return resolve_url(agreement_redirect_url())
 
     def is_own_address(self, destination: str) -> bool:
         """Say whether ``destination``, read from this page, is this page.
@@ -449,11 +805,15 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
         The one place the page writes, and the one a project's own view
         overrides to change how an agreement is stored.
 
+        The language and the notice the page showed, ``self.shown``, are recorded
+        with each acceptance. An override that does not call ``super()`` passes
+        ``shown=self.shown`` to ``Acceptance.objects.record_many()`` itself.
+
         Args:
             versions: The versions the person agreed to.
         """
         Acceptance.objects.record_many(
-            self.request.user, versions, request=self.request
+            self.request.user, versions, request=self.request, shown=self.shown
         )
 
     def get(self, request, *args, **kwargs):
@@ -483,17 +843,38 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
         is logged and the page is drawn again with the toggles that were on.
         When a version was replaced, or a document published, since the page
         was drawn, the page is drawn again as ``changed`` rather than
-        ``missing``.
+        ``missing``. So it is for a document whose translation, or the
+        translation of one of its listed summaries, is not the one the page
+        drew: nothing is recorded for it. The ``reading`` and ``shown`` fields
+        say what the page drew, and a page that submits neither is taken to have
+        shown the original. Only the language and notice the server works out
+        from them are recorded, never the values submitted.
         """
         submitted = set(request.POST.getlist("agree"))
         listed = set(request.POST.getlist("listed"))
-        self.entries = self.get_entries()
-        changed = any(str(entry["version"].pk) not in listed for entry in self.entries)
+        reader = ReaderLanguage.submitted(request.POST.get("reading", ""))
+        drawn = self.read_signature(request.POST.get("shown", "")) if reader else None
+        self.entries = self.get_entries(reader or ReaderLanguage.active())
+        unchanged = [
+            entry for entry in self.entries if not self.is_changed(entry, drawn)
+        ]
+        changed = len(unchanged) < len(self.entries) or any(
+            str(entry["version"].pk) not in listed for entry in self.entries
+        )
         agreed = [
             entry["version"]
-            for entry in self.entries
+            for entry in unchanged
             if str(entry["version"].pk) in submitted
         ]
+        on_page = {
+            pk
+            for entry in self.entries
+            for pk in (entry["version"].pk, *(change.pk for change in entry["changes"]))
+        }
+        drew_translation = any(pk in on_page for pk in drawn or {})
+        self.shown = (
+            self.get_shown(unchanged, reader, drew_translation) if reader else None
+        )
         if agreed:
             try:
                 with transaction.atomic():
@@ -502,8 +883,21 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
                 logger.exception(
                     "The agreement of user %s was not recorded", request.user.pk
                 )
+                self.entries = self.get_entries()
                 return self.render_to_response(self.get_context_data(failed=True))
         self.entries = self.get_entries()
+        # A database that ignores conflicts can drop a row without raising, so what
+        # was agreed to is asked for again rather than assumed written.
+        unrecorded = [
+            entry["version"].pk for entry in self.entries if entry["version"] in agreed
+        ]
+        if unrecorded:
+            logger.error(
+                "The agreement of user %s was not recorded for versions %s",
+                request.user.pk,
+                unrecorded,
+            )
+            return self.render_to_response(self.get_context_data(failed=True))
         if all(entry["optional"] for entry in self.entries):
             return HttpResponseRedirect(self.get_destination())
         return self.render_to_response(
@@ -528,16 +922,24 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
                 entry["field"]["data-required"] = True
             if str(entry["version"].pk) in kept:
                 entry["field"]["checked"] = True
+        reader = ReaderLanguage.active()
+        shows = self.shows_translation(self.entries)
         context["entries"] = self.entries
+        context["shows_translation"] = shows
+        context["notice"] = TranslationNotice.for_agreement(reader) if shows else None
+        context["reading_code"] = reader.served
+        context["shown_signature"] = self.sign(self.entries)
         context["required_count"] = sum(not entry["optional"] for entry in self.entries)
         context["destination"] = self.get_destination()
         context["redirect_field_name"] = self.redirect_field_name
         return context
 
 
+@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(never_cache, name="dispatch")
 @method_decorator(reauthentication_required, name="get")
 @method_decorator(reauthentication_required, name="post")
-class PersonalDataView(LoginRequiredMixin, MVPTemplateView):
+class PersonalDataView(AccountAreaMixin, MVPTemplateView):
     """The signed-in person's own page for downloading a copy of their data.
 
     Says what the download is and gathers nothing until the person asks for
@@ -548,37 +950,14 @@ class PersonalDataView(LoginRequiredMixin, MVPTemplateView):
     """
 
     template_name = "mvp_compliance/personal_data.html"
+    requires_allauth = True
     page_title = gettext_lazy("Your data")
     page_lead = gettext_lazy(
-        "Download a copy of what this site holds about you, as a single file."
+        "Download a copy of the records this site lists about you, as a single file."
     )
 
     #: How large a copy grows in memory before it is spooled to disk.
     spool_bytes = 10 * 1024 * 1024
-
-    def dispatch(self, request, *args, **kwargs):
-        """Answer "not found" without the account area or allauth's account app.
-
-        Runs before the sign-in check, so an anonymous visitor to such a project
-        is told there is no page rather than sent to sign in for one.
-
-        Raises:
-            Http404: When ``account-center`` does not reverse, or
-                ``allauth.account`` is not installed.
-        """
-        try:
-            reverse("account-center")
-        except NoReverseMatch:
-            raise Http404(_("No account area")) from None
-        if not apps.is_installed("allauth.account"):
-            raise Http404(_("No confirmation page"))
-        return super().dispatch(request, *args, **kwargs)
-
-    def get_breadcrumbs(self):
-        return [
-            {"text": _("Account Center"), "href": reverse("account-center")},
-            {"text": self.page_title},
-        ]
 
     def get_kinds(self) -> list[PersonalData]:
         """Return the kinds a copy holds: the project's, then the package's own.
@@ -587,6 +966,35 @@ class PersonalDataView(LoginRequiredMixin, MVPTemplateView):
             The declared kinds in order, ending with the agreements.
         """
         return [*(get_personal_data() or []), AgreementsPersonalData()]
+
+    def get_context_data(self, **kwargs):
+        """Add whether any declared kind holds files, which the page promises."""
+        context = super().get_context_data(**kwargs)
+        context["holds_files"] = any(
+            isinstance(field, models.FileField)
+            for kind in get_personal_data() or []
+            if kind.model is not None
+            for field in (kind.model._meta.get_field(name) for name in kind.fields)
+        )
+        return context
+
+    def copy_failed(self, file: IO[Any], kind: str):
+        """Close the half-made copy, log what failed and draw the page again.
+
+        Args:
+            file: The temporary file the copy was being written to.
+            kind: The kind that failed, or ``"the copy"`` for anything else.
+
+        Returns:
+            The page with its alert, as a ``500``.
+        """
+        file.close()
+        logger.exception(
+            "The copy for user %s could not be made: %s failed",
+            self.request.user.pk,
+            kind,
+        )
+        return self.render_to_response(self.get_context_data(failed=True), status=500)
 
     def post(self, request, *args, **kwargs):
         """Make the person's copy and hand it over as a download.
@@ -606,20 +1014,16 @@ class PersonalDataView(LoginRequiredMixin, MVPTemplateView):
             )
             copy.write(file)
         except PersonalDataError as error:
-            file.close()
-            logger.exception(
-                "The copy for user %s could not be made: %s failed",
-                request.user.pk,
-                error.kind,
-            )
-            return self.render_to_response(
-                self.get_context_data(failed=True), status=500
-            )
+            return self.copy_failed(file, error.kind)
+        except Exception:
+            # Whatever else fails, the person gets the same alert and no half-made file.
+            return self.copy_failed(file, "the copy")
         file.seek(0)
+        made_on = site_local_time(made_at).date()
         response = FileResponse(
             file,
             as_attachment=True,
-            filename=f"copy-of-your-data-{timezone.localdate(made_at):%Y-%m-%d}.zip",
+            filename=f"copy-of-your-data-{made_on:%Y-%m-%d}.zip",
             content_type="application/zip",
         )
         # A receiver that fails is the project's own fault and never costs the
@@ -639,55 +1043,12 @@ class PersonalDataView(LoginRequiredMixin, MVPTemplateView):
         return response
 
 
-class DeleteAccountForm(forms.Form):
-    """The person typing their own email address to say they mean it."""
-
-    confirmation = forms.CharField(
-        strip=True,
-        widget=forms.TextInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
-        error_messages={
-            "required": gettext_lazy("Type your email address to confirm."),
-        },
-    )
-
-    def __init__(self, *args, expected: str, asks_username: bool = False, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.expected = expected
-        self.asks_username = asks_username
-        label = (
-            _("To confirm, type your username, %(expected)s")
-            if asks_username
-            else _("To confirm, type your email address, %(expected)s")
-        )
-        self.fields["confirmation"].label = label % {"expected": expected}
-        # Read by delete_account.js to enable the button once it matches.
-        self.fields["confirmation"].widget.attrs["data-expected"] = expected
-        if asks_username:
-            self.fields["confirmation"].error_messages["required"] = _(
-                "Type your username to confirm."
-            )
-
-    def clean_confirmation(self):
-        """Refuse anything but the expected text, ignoring case.
-
-        Raises:
-            ValidationError: With the code ``mismatch``.
-        """
-        value = self.cleaned_data["confirmation"]
-        if value.casefold() != self.expected.casefold():
-            message = (
-                _("That is not your username. Type it exactly as shown.")
-                if self.asks_username
-                else _("That is not your email address. Type it exactly as shown.")
-            )
-            raise forms.ValidationError(message, code="mismatch")
-        return value
-
-
 @method_decorator(csrf_protect, name="dispatch")
+@method_decorator(never_cache, name="dispatch")
+@method_decorator(transaction.non_atomic_requests, name="dispatch")
 @method_decorator(reauthentication_required, name="get")
 @method_decorator(reauthentication_required, name="post")
-class DeleteAccountView(LoginRequiredMixin, MVPTemplateView):
+class DeleteAccountView(AccountAreaMixin, MVPTemplateView):
     """The signed-in person's own page for deleting their account.
 
     Lists what will be deleted and what is kept, and asks the person to type
@@ -698,32 +1059,9 @@ class DeleteAccountView(LoginRequiredMixin, MVPTemplateView):
     """
 
     template_name = "mvp_compliance/delete_account.html"
+    requires_allauth = True
     page_title = gettext_lazy("Delete your account")
-    page_lead = gettext_lazy("Remove your account and what this site holds about you.")
-
-    def dispatch(self, request, *args, **kwargs):
-        """Answer "not found" without the account area or allauth's account app.
-
-        Runs before the sign-in check, so an anonymous visitor to such a project
-        is told there is no page rather than sent to sign in for one.
-
-        Raises:
-            Http404: When ``account-center`` does not reverse, or
-                ``allauth.account`` is not installed.
-        """
-        try:
-            reverse("account-center")
-        except NoReverseMatch:
-            raise Http404(_("No account area")) from None
-        if not apps.is_installed("allauth.account"):
-            raise Http404(_("No confirmation page"))
-        return super().dispatch(request, *args, **kwargs)
-
-    def get_breadcrumbs(self):
-        return [
-            {"text": _("Account Center"), "href": reverse("account-center")},
-            {"text": self.page_title},
-        ]
+    page_lead = gettext_lazy("Delete your account and the records listed below.")
 
     def get_context_data(self, **kwargs):
         """Add what is deleted, what is kept and the form.
@@ -768,7 +1106,7 @@ class DeleteAccountView(LoginRequiredMixin, MVPTemplateView):
         kinds = get_personal_data() or []
         subject = Acceptance.subject_of(user)
         try:
-            delete_account(user, kinds)
+            deleted = delete_account(user, kinds)
         except AccountDeletionError as error:
             logger.exception(
                 "The account of user %s could not be deleted: %s failed",
@@ -779,11 +1117,12 @@ class DeleteAccountView(LoginRequiredMixin, MVPTemplateView):
                 self.get_context_data(failed=True), status=500
             )
         logout(request)
-        # After the commit, so a project's receiver never hears of a deletion
-        # that an outer transaction later rolls back.
-        transaction.on_commit(
-            lambda: self.announce(user, subject, [kind.key for kind in kinds])
-        )
+        if deleted:
+            # After the commit, so a project's receiver never hears of a deletion
+            # that an outer transaction later rolls back.
+            transaction.on_commit(
+                lambda: self.announce(user, subject, [kind.key for kind in kinds])
+            )
         return HttpResponseRedirect(reverse("mvp_compliance:account-deleted"))
 
     def announce(self, user, subject: str, kinds: list[str]) -> None:
@@ -803,8 +1142,19 @@ class DeleteAccountView(LoginRequiredMixin, MVPTemplateView):
                 )
 
 
+@method_decorator(login_not_required, name="dispatch")
 class AccountDeletedView(MVPTemplateView):
-    """The page a person sees once their account has been deleted."""
+    """The page a person sees once their account has been deleted.
+
+    Public, since the person who reaches it no longer has an account, and it
+    stays so under ``LoginRequiredMiddleware``.
+    """
 
     template_name = "mvp_compliance/account_deleted.html"
     page_title = gettext_lazy("Your account has been deleted")
+
+    def get_context_data(self, **kwargs):
+        """Add where the link back to the site goes."""
+        context = super().get_context_data(**kwargs)
+        context["site_url"] = resolve_url(settings.LOGOUT_REDIRECT_URL or "/")
+        return context

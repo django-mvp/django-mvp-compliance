@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from mvp_compliance.comparison import Comparison
 from mvp_compliance.models import Version
-from tests.factories import DocumentFactory, VersionFactory
+from tests.factories import published
 
 VOID = {"br", "hr", "img", "input", "wbr"}
 MARKS = {"ins", "del"}
@@ -74,13 +74,6 @@ class Reading(HTMLParser):
         return [m["text"].strip() for m in self.marks if m["tag"] == tag]
 
 
-def published(document, markdown: str) -> Version:
-    """A version of the document published from Markdown, so its html is real."""
-    version = VersionFactory(document=document, markdown=markdown)
-    version.publish()
-    return version
-
-
 def stored(document, html: str, minutes: int = 0) -> Version:
     """A published version whose html is written directly, bypassing the renderer."""
     return Version.objects.create(
@@ -96,11 +89,6 @@ def stored(document, html: str, minutes: int = 0) -> Version:
 def tags_of(html: str) -> set[tuple[str, tuple]]:
     """The tags a text holds, with their attributes."""
     return Reading(html).tags
-
-
-@pytest.fixture
-def document():
-    return DocumentFactory()
 
 
 @pytest.mark.django_db
@@ -489,3 +477,28 @@ class TestWordlessElements:
 
         assert "<ul>" in html
         assert html.index("<ul>") < html.index("<li>") < html.index("</ul>")
+
+
+@pytest.mark.django_db
+class TestAMovedParagraph:
+    def test_it_is_removed_where_it_was_and_added_where_it_is_now(self, document):
+        paragraphs = [
+            "The first paragraph says one thing entirely.",
+            "The second paragraph says another thing.",
+            "The third paragraph says a different thing.",
+            "The fourth paragraph says something else again.",
+        ]
+        older = published(document, "\n\n".join(paragraphs))
+        moved = [*paragraphs[1:], paragraphs[0]]
+        newer = published(document, "\n\n".join(moved))
+
+        html = Comparison.of(older, newer).html()
+
+        reading = Reading(html)
+        removed = reading.words("del")
+        added = reading.words("ins")
+        assert any("first paragraph" in text for text in removed)
+        assert any("first paragraph" in text for text in added)
+        assert html.index("<del") < html.index("second paragraph")
+        assert html.rindex("<ins") > html.index("fourth paragraph")
+        assert not any("second paragraph" in text for text in removed + added)

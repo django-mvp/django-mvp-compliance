@@ -8,10 +8,16 @@ field error (docs/adr/0003-refusals-raise-package-exceptions.md).
 class AccountDeletionError(Exception):
     """Raised when an account cannot be deleted, and nothing was.
 
+    Args:
+        kind: The dotted path of the kind whose erasing failed, or
+            ``"account"`` when the account itself could not be removed.
+
     Attributes:
         kind: The dotted path of the kind whose erasing failed, or
             ``"account"`` when the account itself could not be removed.
     """
+
+    kind: str
 
     def __init__(self, kind: str) -> None:
         super().__init__(f"The account could not be deleted: {kind} failed.")
@@ -25,9 +31,14 @@ class DeclaredDocumentError(Exception):
 class PersonalDataError(Exception):
     """Raised when one kind of record cannot be put into a person's copy.
 
+    Args:
+        kind: The dotted path of the kind that failed.
+
     Attributes:
         kind: The dotted path of the kind that failed.
     """
+
+    kind: str
 
     def __init__(self, kind: str) -> None:
         super().__init__(f"{kind} could not be put into the copy.")

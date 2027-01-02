@@ -58,8 +58,16 @@ The package checks for the account area on each request, by looking for django-m
 |---|---|---|---|
 | `mvp_compliance:agree` | none | `<prefix>/agree/` | `mvp_compliance.views.AgreementView` |
 | `mvp_compliance:agreed` | none | `<prefix>/agreed/` | `mvp_compliance.views.AgreedDocumentsView` |
+| `mvp_compliance:personal-data` | none | `<prefix>/data/` | `mvp_compliance.views.PersonalDataView` |
+| `mvp_compliance:delete-account` | none | `<prefix>/delete/` | `mvp_compliance.views.DeleteAccountView` |
+| `mvp_compliance:account-deleted` | none | `<prefix>/deleted/` | `mvp_compliance.views.AccountDeletedView` |
 | `mvp_compliance:comparison` | `slug` | `<prefix>/<slug>/compare/?from=<number>&to=<number>` | `mvp_compliance.views.ComparisonView` |
 | `mvp_compliance:document` | `slug` | `<prefix>/<slug>/` | `mvp_compliance.views.DocumentView` |
+
+`personal-data` exists while `MVP_COMPLIANCE_PERSONAL_DATA` is set, an empty list included.
+`delete-account` and `account-deleted` exist while every declared kind says how it is deleted
+(`deletion_offered()`, see [how to delete an account](how-to/delete-an-account.md)). A project
+that has not said gets neither, and its account menu has no entry for them.
 
 The addresses of the list, of the page that asks, of the page a person downloads their data from,
 and of the pages for deleting an account and after it are checked ahead of the slug route, so no
@@ -121,9 +129,26 @@ before it became a notice, and on an earlier `?version=` address as on the plain
 rest of the page is the same as any document's, and the list beside the wording names it
 along with the documents people agree to.
 
-The page builds this line with `mvp_compliance.views.VersionLeadMixin`. A project
-view that shows a version and wants the same line mixes it in ahead of the django-mvp
-detail view and defines `get_version()`.
+The page builds this line in `DocumentView.get_page_lead()`. A project view that shows a
+version and wants the same line subclasses `mvp_compliance.views.DocumentView`.
+
+**Title, language and announcements.** Each page names itself in its title: a document's page by
+the document, an earlier version's as `Privacy policy, v2026.2 (replaced)`, and a comparison as
+`Changes from v2026.2 to v2026.3, Privacy policy`. The three account pages, "Documents you agreed
+to", "Your data" and "Delete your account", are titled by their own names. A version's wording is
+written in the site's main language (`LANGUAGE_CODE`), whatever language the page is drawn in for
+the visitor, so the element that holds it, on the document and comparison pages and the summaries
+on the page that asks, carries `lang="<that language>"`. A template of your own that draws a
+version's wording does the same with the tag `{% load mvp_compliance %}` and
+`{% wording_language %}`, which prints the code. The notices that are part of the page as it is
+served, such as "This version has been replaced", are drawn with `role="note"`, so a screen
+reader does not read them out as alerts. Only the alerts that report the result of a submission
+keep `role="alert"`.
+
+**Public under `LoginRequiredMiddleware`.** Django 5.1 added `LoginRequiredMiddleware`. The
+document pages, the comparison and the page shown after an account is deleted are marked
+`login_not_required`, so they stay public when a project turns it on. A person deciding whether
+to sign up has to be able to read what they would agree to.
 
 The wording is the `html` stored on the version when it was published, written out
 as it is stored. Nothing renders Markdown while the page is served. That HTML is what the
@@ -161,6 +186,42 @@ of a document outstanding for that person is recorded. Any other value in the su
 as a replaced version, a draft, a notice's version or text that names no version, is passed
 over and records nothing. Opening the page records nothing, and neither does a submission with
 no toggle on. Submitting the same agreement again records nothing new.
+
+**In the reader's language.** On a site that [offers other languages](#reading-in-your-own-language),
+a row's link opens the version's page in the reader's language when a translation of it is live,
+and each summary under "What changed since you last agreed" is the translated one, marked with its
+own `lang`. A version whose translation has no summary of its own shows the original summary,
+marked "Not translated", in the main language. The mark is drawn only on a page that shows
+translated text somewhere. A page shows translated text when the version in force of any row has a
+live translation in the reader's language, which includes a person agreeing for the first time,
+who sees no summaries, or when any listed summary is translated. Then the page draws one notice
+above the list, saying the documents are shown in translation, that the original is what the
+person agrees to and in which language it is written, and every row gets a "Read the original"
+link to the version's page with `?original=1`. For a reader no translation fits, the page is as it
+was, with no notice and no link. A site that offers only its main language, and a reader in the
+main language, make no extra query either. Otherwise the page makes one more query, for the
+translations of every row and every listed summary together, whether or not it finds one.
+
+**What a translated page records.** Every acceptance made by submitting a page that showed
+translated text keeps the notice, as the words the page printed, and a language: the language of
+the version's own translation when the page linked to one, and otherwise the language of the first
+translated text on the page. An acceptance from a page that showed only the original keeps
+neither, and reads as given on the original. The acceptance is of the version in every case. The
+fields are described under [The language and notice shown](models.md#the-language-and-notice-shown).
+
+**When a translation changed while the page was open.** While the reader's language has
+translations that fit, the page submits two hidden fields: `reading`, the language code it was
+drawn in, and `shown`, the translations it drew as `<version id>:<translation id>` pairs joined by
+commas, for each version in force and each listed summary that was translated. A document whose
+translations are not the ones the page drew, because one was corrected, put live or taken away,
+records nothing, and the page is drawn again with the message saying a document changed, as for a
+replaced version. A submission whose other documents leave nothing required goes on as it always
+does, and the document left out stays outstanding. What is recorded comes from the language the
+submitted page was drawn in, never from the person's language at the moment of submitting, and
+nothing in the two fields is stored: the server works out the language and the notice itself. A
+submission with neither field is taken to have shown the original. So is one whose `reading` is
+the main language. A `reading` that is neither the main language nor an offered language, and a
+`shown` that cannot be read, count as every row having changed.
 
 **Where the person goes.** After the write the page asks again what is outstanding, from the
 stored acceptances and never from the submission. When no enforced document is left, the person
@@ -365,7 +426,10 @@ appear in navigation is your decision. It adds three entries to django-mvp's acc
 menu, `AccountCenterMenu`, under a heading of their own, "Privacy": "Agreements", which leads to
 the list above and is the selected one on it, "Your data" and "Delete account". An entry whose
 address does not resolve is left out, and the heading is not drawn when nothing is left under it.
-So a project that does not mount the package's URLs gets no heading and no entries. If it does
+So a project that does not mount the package's URLs gets no heading and no entries. "Your data"
+and "Delete account" are offered under the same conditions their pages are mounted: "Your data"
+while `MVP_COMPLIANCE_PERSONAL_DATA` is set, and "Delete account" while `deletion_offered()` is
+true. Without them the menu does not try to reach those pages, so it logs nothing about them. If it does
 not mount django-mvp's URLs, there is no account area menu to hold them; see
 [Mounting the addresses](#mounting-the-addresses).
 
@@ -393,8 +457,8 @@ same trail as the plain one. The list's trail is the account area, then the list
 Every document page carries a version switcher among its actions: a primary button,
 labelled with the version shown and a dropdown caret, listing every published version of
 the document, newest first, each as `v2026.1 - 26 September 2026` linking to the same
-page with `?version=` and that number. The version shown is marked. The switcher is there
-even when the document has only one published version, and drafts are never listed.
+page with `?version=` and that number. The version shown is marked. The button's accessible name is "Version shown: v2026.1", not the number alone. The switcher is
+there even when the document has only one published version, and drafts are never listed.
 
 ## A superseded version
 
@@ -407,13 +471,82 @@ the version now in force. The version in
 force shows no such alert, whether it is reached with no parameter or with its own number
 as `?version=`.
 
+## Reading in your own language
+
+A document page and the page that asks a person to agree show a translation where one is live
+for the reader's language. The package adds no switcher and no middleware: the reader's
+language is the one Django has active for the request, which your project sets with
+`LocaleMiddleware` or its own means.
+
+`mvp_compliance.reading.ReaderLanguage` works out which translation serves a reader. Its
+`candidates` are the languages the site offers that fit the reader, the reader's own code first
+and its general language second, so a reader in `de-at` is served a `de` translation when no
+`de-at` one is live. The site's main language is never a candidate, because a version's own
+wording is in it. A site that sets no `LANGUAGES`, or offers only its main language, has no
+candidates, and every page is as it was.
+
+`mvp_compliance.reading.TranslationNotice` holds the words that tell a reader that the text is a
+translation, that the original governs, and how to reach the original. It is built once in the
+reader's language, so the words a page prints are the words kept with an acceptance given on it.
+
+### What the document page serves
+
+When a translation is live for the version shown, in a language that fits the reader, the page
+serves the translation's stored HTML in place of the version's, in an element marked with the
+translation's own `lang`. Nothing is rendered from Markdown while the page is served. The version's
+own wording keeps the main language as its `lang`. This holds for the version in force and for
+every replaced version, and a replaced version still carries its "replaced" alert above the
+translation. A translation is served only when it is live, belongs to a published version, and is in
+a language the site offers besides its main language. When a wording has been corrected, the one
+live now is served. A notice is served like any other document.
+
+A reader with no translation in a language that fits is served the original with no notice, as
+before. So is every reader of a site that sets no `LANGUAGES` or offers only its main language,
+and that site's page makes no query it did not make before. A site that offers other languages
+makes one more read for a reader whose language it offers, whether or not a translation is found.
+
+### The notice and the way to the original
+
+A page that serves a translation draws a notice above the text. It says the text is a translation,
+names the language of the original, says the original is the text that governs, and links to it.
+The link is the page's own address with `?original=1`, beside `?version=` when the page was asked
+for a version:
+
+```python
+from django.urls import reverse
+
+address = reverse("mvp_compliance:document", args=["privacy-policy"])
+original = f"{address}?original=1"
+replaced_original = f"{address}?version=2&original=1"
+```
+
+`?original=1` serves the version's own stored HTML. When a translation exists for the reader, the
+page draws a notice saying this is the original, with a link back to the translation: the same
+address without `original`. Without a translation there is nothing to link to, and no notice is
+drawn.
+
+Both notices are built by `TranslationNotice`, in the reader's language, and drawn by the
+component `compliance/translation_notice`. Every string is translatable, and none states or implies
+that a site or a person is compliant.
+
+### The page that asks
+
+The page that asks a person to agree shows translated summaries, draws one notice for the whole
+list and keeps the language and the notice with each acceptance. What it draws, what it records
+and what a project's own page template or `record_agreed()` must keep is described under
+[Asking a person to agree](#asking-a-person-to-agree) and
+[Changing how an agreement is stored](#changing-how-an-agreement-is-stored).
+
 ## Comparing two versions
 
 The comparison page shows the wording of two published versions of one document as a single
 text: words the newer version added are marked as added, and words it removed are marked as
 removed. Everything else reads as it does on the document's page. Above the text, both
 versions are named with the dates they were in force and a link to each one's page, and two
-dropdowns choose the older and the newer version. When the two read the same, a notice says so
+dropdowns choose the older and the newer version: "From" lists only versions older than the one
+"To" shows, and "To" only versions newer than the one "From" shows, so a choice never makes a
+pair that reads as nonsense. An address that names a version twice still answers, since a person
+may follow a link they were given. When the two read the same, a notice says so
 and the text is shown unmarked.
 
 Anyone can read it, signed in or not. The address names the two versions by number, in either
@@ -484,6 +617,16 @@ The page answers 404, to every visitor whether signed in, staff or anonymous, wh
 
 Nothing on the page links to editing or deleting a document. That is done in the admin.
 
+## The pages of the account area
+
+"Documents you agreed to", "Your data" and "Delete your account" share
+`mvp_compliance.views.AccountAreaMixin`: each answers 404 in a project that mounts no account area
+(`account-center` does not reverse), before the sign-in check, so an anonymous visitor is told there
+is no page rather than sent to sign in for one, and each draws the trail "Account Center", then
+the page. "Your data" and "Delete your account" set `requires_allauth`, so they also answer 404 when
+`allauth.account` is not installed. A project view that adds a page to the account area uses the
+mixin the same way, naming its `page_title`.
+
 ## Overriding a template
 
 Every page has one template under `mvp_compliance/`. The document page extends django-mvp's
@@ -498,10 +641,13 @@ package needs no other change, and you do not fork it.
 
 | Template path | Page | Receives |
 |---|---|---|
-| `mvp_compliance/document_detail.html` | `mvp_compliance:document` | `document`, `version`, the version shown, carrying `replaced_at`: the date the next version was published, or `None` for the version in force, and `versions`, every published version of the document newest first, and `documents`, every document that has a version in force in name order |
+| `mvp_compliance/document_detail.html` | `mvp_compliance:document` | `document`, `version`, the version shown, carrying `replaced_at`: the date the next version was published, or `None` for the version in force, and `versions`, every published version of the document newest first, and `documents`, every document that has a version in force in name order; `reading`, the translation served in place of the version, or `None`; `notice`, the `TranslationNotice` drawn above the text, or `None`; `original_url`, the address of the original when `reading` is set, otherwise empty; and `translation_url`, the address of the translation when the original was asked for and a translation exists, otherwise empty |
 | `mvp_compliance/agreement.html` | `mvp_compliance:agree` | `entries`, one per outstanding document, required first, each with `document`, `version`, `optional`, `field`, the attributes of its toggle, `changes`, the summaries of what changed, and `since`, the newest version the person accepted, for the link to the comparison, or `None`; `required_count`, the number of entries that are not optional; `destination`, the address to go on to; `redirect_field_name`, the name to send it under; `failed` after a submission whose acceptances could not be stored; `missing` after one that leaves something required; and `changed` after one made from a list in which a version was replaced or a document published |
 | `mvp_compliance/agreed_documents.html` | `mvp_compliance:agreed` | `entries`, one per document in name order. Each has `document`, `shown`, the person's acceptances drawn in the table, `earlier`, the acceptances folded under the count, `newer`, the version in force when the person has not accepted it, otherwise `None`, and `since`, the newest version they accepted, for the link to the comparison whenever `newer` is set. Each acceptance carries its `version` and `accepted_at` |
-| `mvp_compliance/comparison.html` | `mvp_compliance:comparison` | `comparison`, a `Comparison` of the two versions named by `from` and `to`, with `older` and `newer`; `versions`, every published version of the document newest first; `document`; and `documents`, every document that has a version in force in name order |
+| `mvp_compliance/personal_data.html` | `mvp_compliance:personal-data` | `failed` after a copy that could not be made, and `holds_files`, whether a declared kind has a file field. Extends `mvp/account/base.html` and fills `account.content`. The form posts to the page's own address with the CSRF field |
+| `mvp_compliance/delete_account.html` | `mvp_compliance:delete-account` | `sections`, each with `key`, `heading` and `description`, what will be deleted; `kept`, the agreements' section while acceptances outlive the account, otherwise absent; `form`, with one field, `confirmation`, which carries `data-expected`; `account_center_url`; `copy_url`, the address of the copy page or `None` when it is not mounted; and `failed` after a deletion that could not be done. Extends `mvp/account/base.html` and fills `extra_js` and `account.content` |
+| `mvp_compliance/account_deleted.html` | `mvp_compliance:account-deleted` | `site_url`, where the link back to the site goes, and django-mvp's `page` context. Extends `page_view.html` and fills `page.content-wrapper` |
+| `mvp_compliance/comparison.html` | `mvp_compliance:comparison` | `comparison`, a `Comparison` of the two versions named by `from` and `to`, with `older` and `newer`; `versions`, every published version of the document newest first; `from_versions` and `to_versions`, the versions the two pickers offer; `sides`, the older and the newer version as `(name, version)` pairs; `document`; and `documents`, every document that has a version in force in name order |
 
 Every page also receives django-mvp's `page` context: its title and breadcrumbs.
 
@@ -515,9 +661,26 @@ A project's own `mvp_compliance/document_detail.html`, for example:
 ```
 
 `version.html` is the sanitised HTML stored at publication, so write it out with `|safe`
-and render nothing else from Markdown. Put your template's directory in
+and render nothing else from Markdown. A template that does not use `reading` still renders, and
+shows the original to every reader. To serve translations in your own template, print
+`reading.html|safe` in an element with `lang="{{ reading.language }}"` when `reading` is set, and
+draw `notice` with a link to `original_url` above it, so the reader is told it is a translation
+and can reach the original. Put your template's directory in
 `TEMPLATES["DIRS"]`, or in an app listed before `mvp_compliance` in `INSTALLED_APPS`.
 Strings you add are yours to translate.
+
+### Replacing the page for deleting an account
+
+A project's own `mvp_compliance/delete_account.html` takes the place of the package's. The
+deletion is done by the view, so the template only has to send what the view reads: a `POST` to
+the page's own address with the CSRF field and one field, `confirmation`, holding the email address
+of the account, or its username when it has none. Case and surrounding spaces do not matter, and
+`form.expected` is the text to match. Three hooks belong to the package's script,
+`mvp_compliance/delete_account.js`, which keeps the button disabled until the typed text matches:
+the form's id, `delete-account-form`, the input's `data-expected` attribute and the button's
+`type="submit"`. Load the script with `{% static 'mvp_compliance/delete_account.js' %}` and keep
+those three, or leave it out: the server refuses a text that does not match whatever the page does.
+A correct submission sends the person to `mvp_compliance:account-deleted`.
 
 ### Replacing the page that asks
 
@@ -531,9 +694,14 @@ and the template only has to send it what it reads. The form must send:
   which message is drawn when something required is left, so a submission without it is always
   drawn as `changed`;
 - `redirect_field_name`, as a field of that name carrying `destination`;
+- `reading` and `shown`, as hidden fields carrying `reading_code` and `shown_signature`, drawn
+  only while `reading_code` is not empty (the site offers a language the reader can be served in).
+  A submission without them is taken to have shown the original, so a template that leaves them
+  out records no language and no notice, and a translated row it drew is not checked against
+  a change made while the page was open;
 - the CSRF token.
 
-```html
+```html+django
 {% extends "page_view.html" %}
 {% block page.content %}
   {% if failed or missing or changed %}<p role="alert">...</p>{% endif %}
@@ -558,8 +726,18 @@ and the template only has to send it what it reads. The form must send:
 `data-required` on a required entry and `checked` when the toggle was on in a submission that
 failed. Hyphenated keys cannot be read in a template, so to draw all of them pass the whole
 `entry.field` to a component's `attrs`, as the package's own row does:
-`<c-compliance.outstanding :document="entry.document" :version="entry.version" :field="entry.field" :optional="entry.optional" />`
-draws one row, hidden `listed` field included, for use inside a `<ul class="list">`.
+`<c-compliance.outstanding :document="entry.document" :version="entry.version" :field="entry.field" :optional="entry.optional" :changes="entry.changes" :since="entry.since" :translation="entry.translation" :original="entry.original_url" />`
+draws one row, hidden `listed` field included, for use inside a `<ul class="list">`. Leave
+`changes` and `since` out and the row shows no summary of what changed and no "See what's
+changed" link, which the package's own page passes. `translation` and `original` are optional:
+pass `entry.translation` and the link to the document names the language it leads to, pass
+`entry.original_url` and the row draws "Read the original". A summary is drawn from the
+`shown_summary`, `summary_language` and `summary_untranslated` the view sets on each item of
+`entry.changes`, and from its `summary` when they are missing.
+
+To tell the reader that the text is a translation, draw the page's `notice` once above the list
+when it is set, with `<c-compliance.translation_notice :notice="notice" />`. `shows_translation`
+says whether the page shows translated text.
 
 The package's script, `mvp_compliance/agreement.js`, keeps the submit button disabled until
 every `data-required` toggle is on. It finds the form by the id `agreement`, the toggles by
@@ -608,6 +786,26 @@ class ProjectAgreementView(AgreementView):
     def record_agreed(self, versions):
         super().record_agreed(versions)
         AuditEntry.objects.create(user=self.request.user, versions=len(versions))
+```
+
+The view sets `self.shown` before it calls `record_agreed()`: a `mvp_compliance.models.TranslationShown`
+holding the notice and language the page showed, or `None` when it showed only the original. The
+package's `record_agreed()` passes it on, so an override that calls `super()` keeps recording the
+language and the notice. An override that writes the acceptances itself has to read `self.shown`
+and pass it as `shown=` to `Acceptance.objects.record_many()` or `record()`; without it nothing
+about the language and the notice is recorded for a person who was shown a translation:
+
+```python
+# views.py
+from mvp_compliance.models import Acceptance
+from mvp_compliance.views import AgreementView
+
+
+class ProjectAgreementView(AgreementView):
+    def record_agreed(self, versions):
+        Acceptance.objects.record_many(
+            self.request.user, versions, request=self.request, shown=self.shown
+        )
 ```
 
 Mount it ahead of the package's include, at the address the package would have answered, so every

@@ -6,6 +6,7 @@ holds about a person. Reading a kind for one user gives a section.
 """
 
 import json
+import logging
 import os
 import shutil
 import zipfile
@@ -15,7 +16,6 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import IO, Any
 
-from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser
 from django.contrib.staticfiles import finders
 from django.core.exceptions import ImproperlyConfigured
@@ -23,7 +23,6 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
 from django.db.models.fields.files import FieldFile
 from django.template.loader import render_to_string
-from django.utils import timezone
 from django.utils.formats import date_format
 from django.utils.functional import Promise
 from django.utils.module_loading import import_string
@@ -31,8 +30,14 @@ from django.utils.text import get_valid_filename
 from django.utils.translation import gettext_lazy as _
 
 from mvp_compliance import records
+from mvp_compliance.conf import personal_data_paths, site_local_time
 from mvp_compliance.exceptions import PersonalDataError
 from mvp_compliance.models import Acceptance
+
+logger = logging.getLogger(__name__)
+
+#: The load failures ``deletion_offered()`` has already logged in this process.
+logged_failures: set[str] = set()
 
 #: The key of the package's own section, always the copy's last.
 AGREEMENTS = "agreements"
@@ -76,12 +81,12 @@ class PersonalDataSection:
     Attributes:
         key: The kind's key: its anchor in the copy and its folder for files.
         heading: What the section is called.
+        columns: ``(name, label)`` for each field, in order.
+        rows: One tuple of values per record, in the order of ``columns``.
         description: A sentence saying what is in it.
         single: Whether a person has one record of the kind, not a list.
         template_name: The template that draws the section, or ``None`` for
             the standard table.
-        columns: ``(name, label)`` for each field, in order.
-        rows: One tuple of values per record, in the order of ``columns``.
         kind: The dotted path of the kind that produced it, set when a copy
             collects it and used to name the kind when it fails.
     """
@@ -104,6 +109,10 @@ class PersonalData:
     queryset.
 
     Attributes:
+        DELETE: The ``erasure`` that deletes the rows ``get_queryset`` returns
+            for the person.
+        WITH_ACCOUNT: The ``erasure`` for rows the account's own deletion
+            removes, so nothing more is done.
         heading: What the kind is called to the person.
         description: A sentence saying what the kind holds.
         model: The model the rows come from.
@@ -118,9 +127,7 @@ class PersonalData:
             override of ``erase``.
     """
 
-    #: Delete the rows ``get_queryset`` returns for the person.
     DELETE = "delete"
-    #: The account's own deletion removes the rows, so nothing more is done.
     WITH_ACCOUNT = "with-account"
 
     heading: str | Promise = ""
@@ -190,6 +197,13 @@ class PersonalData:
             self.model._meta.get_field(name)  # type: ignore[union-attr]
             for name in self.fields
         ]
+        relations = [
+            field.name
+            for field in fields
+            if field.is_relation and (field.many_to_one or field.one_to_one)
+        ]
+        if relations and not queryset.query.select_related:
+            queryset = queryset.select_related(*relations)
         return PersonalDataSection(
             key=self.key,
             heading=self.heading,
@@ -199,7 +213,7 @@ class PersonalData:
             columns=tuple((field.name, field.verbose_name) for field in fields),
             rows=tuple(
                 tuple(self.get_value(record, field) for field in fields)
-                for record in queryset
+                for record in queryset.iterator(chunk_size=1000)
             ),
         )
 
@@ -266,6 +280,21 @@ class AgreementsPersonalData(PersonalData):
         "Each version of this site's documents you agreed to, when you agreed, "
         "and the wording you were shown."
     )
+    description_with_address = _(
+        "Each version of this site's documents you agreed to, when you agreed, "
+        "the address you agreed from and the wording you were shown."
+    )
+    description_with_language = _(
+        "Each version of this site's documents you agreed to, when you agreed, "
+        "the language you were shown it in, the translated wording and the "
+        "notice you were shown, and the wording of the original."
+    )
+    description_with_address_and_language = _(
+        "Each version of this site's documents you agreed to, when you agreed, "
+        "the address you agreed from, the language you were shown it in, the "
+        "translated wording and the notice you were shown, and the wording of "
+        "the original."
+    )
 
     @property
     def key(self) -> str:
@@ -279,21 +308,65 @@ class AgreementsPersonalData(PersonalData):
             user: The person whose acceptances are wanted.
 
         Returns:
-            One row per acceptance: document, version, time and wording.
+            One row per acceptance: document, version, time and wording, the
+            address agreed from when any acceptance holds one, and, when any
+            acceptance was given on a translated page, the language shown
+            (a ``Shown`` holding its code and name), the translated wording
+            and summary live at that moment and the notice shown. These are
+            ``None`` for an acceptance given on the original. The section is
+            read by its key, so another kind of record joining the answer
+            changes nothing here.
         """
-        (section,) = records.produce(Acceptance.subject_of(user)).sections
+        record = records.produce(Acceptance.subject_of(user))
+        section = next(s for s in record.sections if s.key == records.ACCEPTANCES)
+        with_address = any(entry.ip_address for entry in section.entries)
+        with_language = any(entry.language for entry in section.entries)
+        columns = [
+            ("document", _("Document")),
+            ("version", _("Version")),
+            ("accepted_at", _("Agreed on")),
+        ]
+        if with_address:
+            columns.append(("ip_address", _("Address you agreed from")))
+        if with_language:
+            columns += [
+                ("language", _("Language you were shown")),
+                ("translated_wording", _("The translated wording you were shown")),
+                ("translated_summary", _("The translated summary you were shown")),
+                ("translation_notice", _("The notice you were shown")),
+            ]
+        columns.append(("wording", _("The wording you agreed to")))
+        descriptions = {
+            (False, False): self.description,
+            (True, False): self.description_with_address,
+            (False, True): self.description_with_language,
+            (True, True): self.description_with_address_and_language,
+        }
         return PersonalDataSection(
             key=self.key,
             heading=self.heading,
-            description=self.description,
-            columns=(
-                ("document", _("Document")),
-                ("version", _("Version")),
-                ("accepted_at", _("Agreed on")),
-                ("wording", _("The wording you agreed to")),
-            ),
+            description=descriptions[with_address, with_language],
+            columns=tuple(columns),
             rows=tuple(
-                (entry.document, entry.version, entry.accepted_at, entry.wording)
+                (
+                    entry.document,
+                    entry.version,
+                    entry.accepted_at,
+                    *((entry.ip_address,) if with_address else ()),
+                    *(
+                        (
+                            Shown(entry.language, entry.language_name)
+                            if entry.language
+                            else None,
+                            entry.translated_wording or None,
+                            entry.translated_summary or None,
+                            entry.notice or None,
+                        )
+                        if with_language
+                        else ()
+                    ),
+                    entry.wording,
+                )
                 for entry in section.entries
             ),
         )
@@ -307,7 +380,7 @@ def get_personal_data() -> list[PersonalData] | None:
         ``MVP_COMPLIANCE_PERSONAL_DATA``: ``None`` while the setting is absent
         and ``[]`` when it is empty.
     """
-    paths = getattr(settings, "MVP_COMPLIANCE_PERSONAL_DATA", None)
+    paths = personal_data_paths()
     if paths is None:
         return None
     return [import_string(path)() for path in paths]
@@ -325,13 +398,24 @@ def kind_path(kind: PersonalData) -> str:
     return f"{type(kind).__module__}.{type(kind).__qualname__}"
 
 
+def personal_data_declared() -> bool:
+    """Say whether the project declares what it holds about a person.
+
+    Returns:
+        ``True`` while ``MVP_COMPLIANCE_PERSONAL_DATA`` is set, an empty list
+        included, and ``False`` while it is absent. Nothing declared is imported.
+    """
+    return personal_data_paths() is not None
+
+
 def deletion_offered() -> bool:
     """Say whether the project has declared how every kind it holds is deleted.
 
     Returns:
         ``True`` when ``MVP_COMPLIANCE_PERSONAL_DATA`` lists at least one kind
         and every kind says how it is erased. ``False`` otherwise, including
-        when a kind cannot be imported: the system check reports that.
+        when a kind cannot be imported, which is logged and which the system
+        check reports.
     """
     try:
         kinds = get_personal_data()
@@ -339,12 +423,28 @@ def deletion_offered() -> bool:
             isinstance(kind, PersonalData) and kind.says_how_erased
             for kind in kinds  # type: ignore[union-attr]
         )
-    except Exception:
+    except Exception as failure:
+        # The menu asks on every request, so a failure is logged once for each
+        # distinct message, with its traceback, and not again.
+        message = repr(failure)
+        if message not in logged_failures:
+            logged_failures.add(message)
+            logger.exception(
+                "A kind declared in MVP_COMPLIANCE_PERSONAL_DATA cannot be loaded, "
+                "so the delete page is not offered"
+            )
         return False
 
 
 class PersonalDataCopy:
     """A person's copy: a readable page, the same records as data, and their files.
+
+    Args:
+        user: The person the copy is for.
+        sections: What each kind holds about them, in the order they appear.
+        made_at: When the copy was made.
+        site_name: What the readable page calls the site.
+        theme: The theme the readable page is drawn in.
 
     Attributes:
         user: The person the copy is for.
@@ -353,6 +453,12 @@ class PersonalDataCopy:
         site_name: What the readable page calls the site.
         theme: The theme the readable page is drawn in.
     """
+
+    user: AbstractBaseUser
+    sections: list[PersonalDataSection]
+    made_at: datetime
+    site_name: str
+    theme: str
 
     def __init__(
         self,
@@ -375,7 +481,8 @@ class PersonalDataCopy:
         """Read every kind's records about ``user``, before anything is written.
 
         A kind the person has no records of is left out, so the copy holds only
-        what is held about them.
+        what is held about them. A kind that cannot read its records fails as
+        ``PersonalDataError``, naming that kind.
 
         Args:
             user: The person whose records are wanted.
@@ -383,18 +490,33 @@ class PersonalDataCopy:
 
         Returns:
             One section per kind holding at least one record, in the same order.
-
-        Raises:
-            PersonalDataError: When a kind cannot read its records.
         """
         sections = []
         for kind in kinds:
             path = kind_path(kind)
             with PersonalDataCopy.guard(path):
                 section = kind.collect(user)
+                PersonalDataCopy.check(section)
             if section.rows:
                 sections.append(replace(section, kind=path))
         return sections
+
+    @staticmethod
+    def check(section: Any) -> None:
+        """Refuse a section no copy can be drawn from.
+
+        Args:
+            section: What a kind's ``collect()`` returned.
+
+        Raises:
+            TypeError: It is not a ``PersonalDataSection``.
+            ValueError: A row does not have a value for each column.
+        """
+        if not isinstance(section, PersonalDataSection):
+            raise TypeError(f"collect() returned {type(section).__name__}")
+        for row in section.rows:
+            if len(row) != len(section.columns):
+                raise ValueError("a row is not as long as the columns")
 
     @staticmethod
     @contextmanager
@@ -439,16 +561,24 @@ class PersonalDataCopy:
     def get_json(self) -> str:
         """Return ``data.json``, each section encoded under its kind's guard.
 
-        A value a kind hands back that JSON cannot hold fails as that kind.
+        A value a kind hands back that JSON cannot hold fails as that kind, with
+        ``PersonalDataError``.
 
         Returns:
             The JSON text.
+
+        Raises:
+            Exception: The encoding failed and no single kind's section is the
+                cause; the original error is raised again.
         """
         data = self.get_data()
-        for section, encoded in zip(self.sections, data["sections"], strict=True):
-            with self.guard(section.kind):
-                json.dumps(encoded, cls=DjangoJSONEncoder)
-        return json.dumps(data, cls=DjangoJSONEncoder, indent=2, ensure_ascii=False)
+        try:
+            return json.dumps(data, cls=DjangoJSONEncoder, indent=2, ensure_ascii=False)
+        except Exception:
+            for section, encoded in zip(self.sections, data["sections"], strict=True):
+                with self.guard(section.kind):
+                    json.dumps(encoded, cls=DjangoJSONEncoder)
+            raise
 
     def get_data(self) -> dict[str, Any]:
         """Return the copy as data: each kind it holds, each record keyed by field name.
@@ -459,30 +589,40 @@ class PersonalDataCopy:
         return {
             "made_at": self.made_at,
             "person": self.user.get_username(),
-            "sections": [
-                {
-                    "key": section.key,
-                    "heading": str(section.heading),
-                    "fields": {name: str(label) for name, label in section.columns},
-                    "records": [
-                        {
-                            name: self.get_stored(value)
-                            for (name, _label), value in zip(
-                                section.columns, row, strict=True
-                            )
-                        }
-                        for row in section.rows
-                    ],
-                }
-                for section in self.sections
-            ],
+            "sections": [self.get_encodable(section) for section in self.sections],
         }
+
+    def get_encodable(self, section: PersonalDataSection) -> dict[str, Any]:
+        """Describe one section as data, failing as its kind when it cannot.
+
+        Args:
+            section: What one kind holds.
+
+        Returns:
+            The section's entry in ``data.json``.
+        """
+        with self.guard(section.kind):
+            return {
+                "key": section.key,
+                "heading": str(section.heading),
+                "fields": {name: str(label) for name, label in section.columns},
+                "records": [
+                    {
+                        column[0]: self.get_stored(value)
+                        for column, value in zip(section.columns, row, strict=True)
+                    }
+                    for row in section.rows
+                ],
+            }
 
     def get_page(self) -> str:
         """Draw the readable page, with the site's stylesheet inline.
 
         Returns:
             The page's HTML.
+
+        Raises:
+            ImproperlyConfigured: django-mvp's stylesheet cannot be found.
         """
         path = finders.find("css/django-mvp.css")
         if not isinstance(path, str):
@@ -497,9 +637,23 @@ class PersonalDataCopy:
                 "site_name": self.site_name,
                 "made_at": self.made_at,
                 "person": self.user.get_username(),
-                "sections": [self.get_section(section) for section in self.sections],
+                "sections": [
+                    self.get_guarded_section(section) for section in self.sections
+                ],
             },
         )
+
+    def get_guarded_section(self, section: PersonalDataSection) -> dict[str, Any]:
+        """Describe one section for the readable page, failing as its kind.
+
+        Args:
+            section: What one kind holds.
+
+        Returns:
+            The result of ``get_section``.
+        """
+        with self.guard(section.kind):
+            return self.get_section(section)
 
     def get_section(self, section: PersonalDataSection) -> dict[str, Any]:
         """Describe one section for the readable page.
@@ -578,7 +732,9 @@ class PersonalDataCopy:
         if value is None or value == "":
             return {"text": None}
         if isinstance(value, datetime):
-            return {"text": date_format(timezone.localtime(value), "DATETIME_FORMAT")}
+            # A naive value is shown as it is: it belongs to a site with USE_TZ off.
+            local = site_local_time(value)
+            return {"text": date_format(local, "DATETIME_FORMAT")}
         if isinstance(value, date):
             return {"text": date_format(value)}
         return {"text": value}

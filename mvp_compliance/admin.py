@@ -1,28 +1,34 @@
 """The admin pages for writing, previewing and publishing documents, and for disclosure."""
 
+from collections.abc import Callable
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, cast
+
 from django.contrib import admin, messages
+from django.contrib.admin.utils import unquote
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, F, Prefetch, Q
-from django.http import Http404, HttpResponseRedirect
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 
+from mvp_compliance.conf import declared_documents
 from mvp_compliance.exceptions import PublishError
 from mvp_compliance.forms import DisclosureForm, TranslationForm, VersionForm
 from mvp_compliance.models import (
     Disclosure,
     Document,
     Translation,
+    TranslationQuerySet,
     Version,
-    declared_documents,
     language_name,
     offered_languages,
 )
 from mvp_compliance.records import produce, resolve_subject
-from mvp_compliance.rendering import get_renderer
+from mvp_compliance.rendering import render_markdown
 
 
 class MissingTranslationFilter(admin.SimpleListFilter):
@@ -35,7 +41,7 @@ class MissingTranslationFilter(admin.SimpleListFilter):
     title = _("Missing a translation")
     parameter_name = "missing_translation"
 
-    def lookups(self, request, model_admin):
+    def lookups(self, request: HttpRequest, model_admin: admin.ModelAdmin) -> list:
         """Offer any offered language, and one choice for a gap in any of them.
 
         Args:
@@ -50,7 +56,7 @@ class MissingTranslationFilter(admin.SimpleListFilter):
             return []
         return [("any", _("Any language")), *languages]
 
-    def queryset(self, request, queryset):
+    def queryset(self, request: HttpRequest, queryset: Any):
         """Keep the versions lacking a translation in the chosen language.
 
         Args:
@@ -66,6 +72,195 @@ class MissingTranslationFilter(admin.SimpleListFilter):
         if choice in dict(offered_languages()):
             return queryset.missing_translation(choice)
         return queryset
+
+
+class RowPagesMixin:
+    """The pages the version and translation admins serve for one row.
+
+    A page that shows the row, a preview of what a reader is served, and a
+    confirmation page for each act that cannot be taken back: all of them do
+    the same things in the same order, so they are written once.
+
+    Attributes:
+        preview_template: The template of the preview page.
+    """
+
+    preview_template = ""
+
+    if TYPE_CHECKING:
+        # Supplied by the ModelAdmin this is mixed into.
+        admin_site: admin.AdminSite
+        opts: Any
+        get_object: Callable[..., Any]
+        has_view_permission: Callable[..., bool]
+
+    def holds_stored_html(self, row: Any) -> bool:
+        """Say whether the row's stored ``html`` is what a reader is served."""
+        raise NotImplementedError
+
+    def output_for(self, row: Any):
+        """Return the HTML a reader would be served for this row.
+
+        The stored ``html`` of a row that has been put live is the evidence of
+        what somebody was shown, so it is read rather than produced again: a
+        fresh rendering can differ after a library upgrade or a change to the
+        allow list (Article XII). Anything else is rendered here, as
+        publication will.
+
+        Args:
+            row: The version or wording to show.
+
+        Returns:
+            The stored HTML, or a fresh rendering.
+        """
+        if self.holds_stored_html(row):
+            return row.html
+        return render_markdown(row.markdown)
+
+    def row_page(
+        self,
+        request: HttpRequest,
+        row: Any,
+        template: str,
+        title: Any,
+        **extra: Any,
+    ) -> TemplateResponse:
+        """Render one of this admin's own pages for a single row.
+
+        Args:
+            request: The current request.
+            row: The row the page is about.
+            template: The template to render.
+            title: The page title.
+            **extra: More for the template's context.
+
+        Returns:
+            The rendered page.
+        """
+        context = {
+            **self.admin_site.each_context(request),
+            "title": title,
+            "opts": self.opts,
+            "original": row,
+            "html": self.output_for(row),
+            **extra,
+        }
+        return TemplateResponse(request, template, context)
+
+    def get_allowed_row(
+        self, request: HttpRequest, object_id: str, permission: str | None = None
+    ):
+        """Find the row a page is about, once the caller may see it.
+
+        The permission is asked first, so an account without it learns nothing
+        of which rows exist, then the row is found, then the caller must be
+        allowed to view it: acting on a row is no reason to read a draft.
+
+        Args:
+            request: The current request.
+            object_id: The primary key of the row.
+            permission: The permission the page needs besides viewing, or
+                ``None`` for the preview.
+
+        Returns:
+            The row.
+
+        Raises:
+            PermissionDenied: The caller lacks ``permission`` or may not view the row.
+            Http404: No row has that primary key.
+        """
+        if permission is not None and not request.user.has_perm(permission):
+            raise PermissionDenied
+        # Before the lookup, so a caller who may view none of them cannot tell
+        # which ids exist from a 403 against a 404.
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        row = self.get_object(request, object_id)
+        if row is None:
+            raise Http404
+        if not self.has_view_permission(request, row):
+            raise PermissionDenied
+        return row
+
+    def preview_view(self, request: HttpRequest, object_id: str) -> HttpResponse:
+        """Show the rendering a reader will be served.
+
+        This is not the editor's inline display, which approximates while
+        somebody writes and knows nothing about the allow list. What this page
+        shows is what publication stores. ``get_allowed_row`` answers 404 when
+        no row has that primary key and 403 when the caller may not view it.
+
+        Args:
+            request: The current request.
+            object_id: The primary key of the row to preview.
+
+        Returns:
+            The preview page.
+        """
+        row = self.get_allowed_row(request, object_id)
+        return self.row_page(request, row, self.preview_template, _("Preview"))
+
+    def confirm_view(
+        self,
+        request: HttpRequest,
+        object_id: str,
+        *,
+        permission: str,
+        act: Callable[[Any, Any], object],
+        allowed: Callable[[Any], Any],
+        template: str,
+        title: Any,
+        done: Any,
+    ) -> HttpResponse:
+        """Confirm on GET and act on POST.
+
+        Writing and making something binding are different levels of trust, so
+        the page checks ``permission`` itself rather than relying on the model
+        or the ordinary change permission. A refusal is shown as a message on
+        the row's own page, whether it comes when the page is asked for or when
+        the act is. ``get_allowed_row`` answers 404 when no row has that primary
+        key and 403 when the caller lacks ``permission`` or may not view the row.
+
+        Args:
+            request: The current request.
+            object_id: The primary key of the row.
+            permission: The permission the act needs.
+            act: Called with the row and the caller to make the change.
+            allowed: Called with the row, returns what to say when the row's
+                state does not allow the act, or ``None`` when it does.
+            template: The confirmation template.
+            title: The page title.
+            done: The message shown when the change was made.
+
+        Returns:
+            The confirmation page on GET, or a redirect to the row's page.
+        """
+        row = self.get_allowed_row(request, object_id, permission)
+        row_page = HttpResponseRedirect(
+            reverse(
+                f"admin:{self.opts.app_label}_{self.opts.model_name}_change",
+                args=[row.pk],
+            )
+        )
+        refusal = allowed(row)
+        if refusal is not None:
+            messages.error(request, refusal)
+            return row_page
+        if request.method == "POST":
+            try:
+                act(row, request.user)
+            except PublishError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, done(row) if callable(done) else done)
+            return row_page
+        return self.row_page(
+            request, row, template, title, **self.get_confirmation_context(row)
+        )
+
+    def get_confirmation_context(self, row: Any) -> dict:
+        """Return what the confirmation page says about the act, beyond the row."""
+        return {}
 
 
 @admin.register(Document)
@@ -85,16 +280,39 @@ class DocumentAdmin(admin.ModelAdmin):
         "published_by",
         "published_version_count",
     ]
-    search_fields = ["name"]
+    list_filter = ["kind", "enforced"]
+    search_fields = ["name", "slug"]
     prepopulated_fields = {"slug": ("name",)}
 
+    def fixes_slug(self, document: Any) -> bool:
+        """Say whether the document's slug can no longer change.
+
+        Asked more than once while a page is built, so the answer is kept on the
+        instance for the request.
+
+        Args:
+            document: The document the page shows.
+
+        Returns:
+            Whether it is declared or has a published version.
+        """
+        if not hasattr(document, "slug_is_fixed"):
+            document.slug_is_fixed = (
+                document.slug in declared_documents()
+                or document.versions.published().exists()
+            )
+        return bool(document.slug_is_fixed)
+
     def get_readonly_fields(self, request, obj=None):
-        """Show the slug read-only for a declared document or a published one."""
+        """Show the slug read-only when it is fixed, and ``enforced`` on a notice.
+
+        A notice is never enforced, so the field means nothing there.
+        """
         readonly = list(super().get_readonly_fields(request, obj))
-        if obj is not None and (
-            obj.slug in declared_documents() or obj.versions.published().exists()
-        ):
+        if obj is not None and self.fixes_slug(obj):
             readonly.append("slug")
+        if obj is not None and obj.kind == Document.Kind.NOTICE:
+            readonly.append("enforced")
         return readonly
 
     def get_prepopulated_fields(self, request, obj=None):
@@ -130,7 +348,7 @@ class DocumentAdmin(admin.ModelAdmin):
             )
         )
 
-    def version_in_force(self, document):
+    def version_in_force(self, document: Any) -> Version | None:
         """Return the document's current version from the prefetch in ``get_queryset``.
 
         Args:
@@ -143,7 +361,7 @@ class DocumentAdmin(admin.ModelAdmin):
         return versions[0] if versions else None
 
     @admin.display(description=_("Current version"))
-    def current_version(self, document):
+    def current_version(self, document: Document):
         """Link to the version in force, or say that there is none.
 
         Args:
@@ -163,7 +381,7 @@ class DocumentAdmin(admin.ModelAdmin):
         )
 
     @admin.display(description=_("In force since"))
-    def in_force_since(self, document):
+    def in_force_since(self, document: Document) -> datetime | None:
         """Return when the version in force was published.
 
         Args:
@@ -176,7 +394,7 @@ class DocumentAdmin(admin.ModelAdmin):
         return version.published_at if version else None
 
     @admin.display(description=_("Published by"))
-    def published_by(self, document):
+    def published_by(self, document: Document) -> str | None:
         """Return who published the version in force.
 
         Args:
@@ -192,7 +410,7 @@ class DocumentAdmin(admin.ModelAdmin):
     @admin.display(
         description=_("Published versions"), ordering="published_version_count"
     )
-    def published_version_count(self, document):
+    def published_version_count(self, document: Any):
         """Count the current and superseded versions. A draft has no legal standing.
 
         Args:
@@ -205,7 +423,7 @@ class DocumentAdmin(admin.ModelAdmin):
 
 
 @admin.register(Version)
-class VersionAdmin(admin.ModelAdmin):
+class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
     """Writing, previewing and publishing versions (FS-002).
 
     A version is only added from a document, a published version has no
@@ -220,7 +438,7 @@ class VersionAdmin(admin.ModelAdmin):
         "status",
         "published_at",
         "published_by",
-        "html",
+        "stored_wording",
         "translation_list",
     ]
     list_display = [
@@ -242,17 +460,31 @@ class VersionAdmin(admin.ModelAdmin):
         translation to keep.
         """
         fields = list(super().get_fields(request, obj))
+        if obj is None or not obj.is_published:
+            fields = [name for name in fields if name != "stored_wording"]
         shown = (
             obj is not None
-            and obj.status != Version.Status.DRAFT
+            and not obj.is_draft
             and (offered_languages() or obj.translations.exists())
         )
         if not shown and "translation_list" in fields:
             fields.remove("translation_list")
         return fields
 
+    @admin.display(description=_("Wording a reader is served"))
+    def stored_wording(self, version: Version) -> str:
+        """Show the HTML stored when this version was published, as a reader sees it.
+
+        Args:
+            version: The published version the page shows.
+
+        Returns:
+            The stored HTML, which the renderer sanitised when it was stored.
+        """
+        return mark_safe(version.html)  # noqa: S308 - sanitised when stored
+
     @admin.display(description=_("Translations"))
-    def translation_list(self, version):
+    def translation_list(self, version: Version) -> str:
         """List each offered language with its translation or a way to add one.
 
         A translation in a language the site no longer offers, or that has
@@ -290,7 +522,14 @@ class VersionAdmin(admin.ModelAdmin):
             format_html_join("", "{}", [(row,) for row in rows]),
         )
 
-    def translation_row(self, version, code, name, translation, kept):
+    def translation_row(
+        self,
+        version: Version,
+        code: str,
+        name: str,
+        translation: Translation | None,
+        kept: bool,
+    ) -> str:
         """Build the row for one language.
 
         Args:
@@ -338,7 +577,7 @@ class VersionAdmin(admin.ModelAdmin):
         )
 
     @admin.display(description=_("number"), ordering="published_at")
-    def version_number(self, version):
+    def version_number(self, version: Version):
         """Return the number a version was published under, or "Draft" until it has one.
 
         Args:
@@ -350,7 +589,7 @@ class VersionAdmin(admin.ModelAdmin):
         return version.number or _("Draft")
 
     @admin.display(description=_("Published by"))
-    def published_by(self, version):
+    def published_by(self, version: Version) -> str | None:
         """Return who published this version.
 
         Args:
@@ -367,12 +606,12 @@ class VersionAdmin(admin.ModelAdmin):
             return False
         return super().has_delete_permission(request, obj)
 
-    def get_deleted_objects(self, objs, request):
+    def get_deleted_objects(self, objs: Any, request: HttpRequest):
         """Leave a version's translations out of the permissions a discard needs.
 
         Discarding a draft or pending version takes its translations with it,
         and that is the version's own permission: a translation put live on it
-        cannot be deleted by itself (FR-006).
+        cannot be deleted by itself (FS-003 US-3, US-13).
 
         Args:
             objs: The versions being deleted.
@@ -390,14 +629,60 @@ class VersionAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         """Refuse changing a published or pending version, so Django serves its read-only page."""
-        if obj is not None and (
-            obj.is_published or obj.status == Version.Status.PENDING
-        ):
+        if obj is not None and not obj.is_draft:
             return False
         return super().has_change_permission(request, obj)
 
+    def changeform_view(
+        self,
+        request: HttpRequest,
+        object_id: str | None = None,
+        form_url: str = "",
+        extra_context: dict[str, Any] | None = None,
+    ) -> HttpResponse:
+        """Turn a save of a version locked or published meanwhile into a message.
+
+        Somebody who is typing while another editor locks or publishes the draft
+        would otherwise be answered with a bare 403 and lose their text. They are
+        sent to the version's own page with a message and what they typed.
+
+        Args:
+            request: The current request.
+            object_id: The primary key of the version, ``None`` when adding.
+            form_url: Passed on to Django.
+            extra_context: Passed on to Django.
+
+        Returns:
+            The response Django gives, or a redirect to the read-only page.
+        """
+        if request.method == "POST" and object_id is not None:
+            version = self.get_object(request, unquote(object_id))
+            if (
+                version is not None
+                and not version.is_draft
+                and self.has_view_permission(request, version)
+                and request.user.has_perm("mvp_compliance.change_version")
+            ):
+                messages.error(
+                    request,
+                    format_html(
+                        "{} <pre>{}</pre>",
+                        _(
+                            "This version was locked for translation or published "
+                            "while you were editing, so your changes were not "
+                            "saved. What you wrote, as far as a message can hold "
+                            "it, is below."
+                        ),
+                        request.POST.get("markdown", "")[:1500],
+                    ),
+                )
+                return HttpResponseRedirect(
+                    reverse("admin:mvp_compliance_version_change", args=[version.pk])
+                )
+        return super().changeform_view(request, object_id, form_url, extra_context)
+
     def has_add_permission(self, request):
-        """Allow adding only when the query string names an existing document (FS-002)."""
+        """Allow adding only when the query string names a document (FS-002 US-8)."""
         if not super().has_add_permission(request):
             return False
         return self.document_from(request.GET.get("document")) is not None
@@ -407,7 +692,7 @@ class VersionAdmin(admin.ModelAdmin):
     ):
         """Hide Save and add another."""
         # Its redirect drops the query string naming the document, landing on a
-        # form has_add_permission() refuses (FS-002).
+        # form has_add_permission() refuses (FS-002 US-8).
         context["show_save_and_add_another"] = False
         return super().render_change_form(
             request, context, add=add, change=change, form_url=form_url, obj=obj
@@ -421,7 +706,7 @@ class VersionAdmin(admin.ModelAdmin):
             initial["markdown"] = document.current.markdown
         return initial
 
-    def document_from(self, document_id):
+    def document_from(self, document_id: Any) -> Document | None:
         """Return the document a query string names.
 
         The value comes straight off the query string, so it can be anything.
@@ -468,168 +753,68 @@ class VersionAdmin(admin.ModelAdmin):
         ]
         return urls + super().get_urls()
 
-    def output_for(self, version):
-        """Return the HTML a reader would be served for this version.
+    preview_template = "admin/mvp_compliance/version/preview.html"
 
-        A draft has never been rendered, so it is rendered here. A published
-        version's stored ``html`` is the evidence of what somebody was shown,
-        so it is read rather than produced again: a fresh rendering can differ
-        after a library upgrade or a change to the allow list (Article XII).
+    def holds_stored_html(self, version):
+        """Read the stored HTML of a published version, never a fresh rendering."""
+        return version.is_published
 
-        Args:
-            version: The version to show.
-
-        Returns:
-            The stored HTML of a published version, or a fresh rendering of a
-            draft.
-        """
-        if version.is_published:
-            return version.html
-        return get_renderer()().render(version.markdown)
-
-    def version_page(self, request, version, template, title):
-        """Render one of this admin's own pages for a single version.
+    def get_confirmation_context(self, version: Version) -> dict:
+        """Say what publishing, locking or returning this version will do.
 
         Args:
-            request: The current request.
             version: The version the page is about.
-            template: The template to render.
-            title: The page title.
 
         Returns:
-            The rendered page.
+            ``replaces``: the version in force it would replace, ``asks_everyone``:
+            whether publishing it stops every signed-in person who has not
+            agreed to it, on a site that has switched the check on, and
+            ``live_languages``: the languages with a wording put live on it,
+            which go live with it when it is pending.
         """
-        context = {
-            **self.admin_site.each_context(request),
-            "title": title,
-            "opts": self.opts,
-            "original": version,
-            "html": self.output_for(version),
-        }
-        return TemplateResponse(request, template, context)
-
-    def preview_view(self, request, object_id):
-        """Show the rendering a reader will be served.
-
-        This is not the editor's inline display, which approximates while
-        somebody writes and knows nothing about the allow list. What this page
-        shows is what publication stores.
-
-        Args:
-            request: The current request.
-            object_id: The primary key of the version to preview.
-
-        Returns:
-            The preview page.
-
-        Raises:
-            Http404: No version has that primary key.
-            PermissionDenied: The caller may not view the version.
-        """
-        version = self.get_object(request, object_id)
-        if version is None:
-            raise Http404
-        if not self.has_view_permission(request, version):
-            raise PermissionDenied
-
-        return self.version_page(
-            request,
-            version,
-            "admin/mvp_compliance/version/preview.html",
-            _("Preview"),
+        document = version.document
+        replaces = document.versions.current().exclude(pk=version.pk).first()
+        live = (
+            version.translations.filter(status=Translation.Status.CURRENT)
+            .order_by("language")
+            .values_list("language", flat=True)
         )
+        return {
+            "replaces": replaces,
+            "asks_everyone": document.enforced
+            and document.kind == Document.Kind.AGREED,
+            "live_languages": [language_name(code) for code in live],
+        }
 
-    def publish_view(self, request, object_id):
-        """Confirm on GET and publish on POST.
-
-        Writing a draft and making something legally binding are different
-        levels of trust, so this checks ``publish_version`` itself rather than
-        relying on the model or the ordinary change permission. A refused
-        publication is reported as an error message.
+    def publish_view(self, request: HttpRequest, object_id: str) -> HttpResponse:
+        """Confirm on GET and publish on POST, behind ``publish_version``.
 
         Args:
             request: The current request.
             object_id: The primary key of the version to publish.
 
         Returns:
-            The confirmation page on GET, or a redirect to the version's page
-            on POST.
-
-        Raises:
-            Http404: No version has that primary key.
-            PermissionDenied: The caller does not hold ``publish_version``.
+            The confirmation page on GET, or a redirect to the version's page.
         """
-        version = self.get_object(request, object_id)
-        if version is None:
-            raise Http404
-        if not request.user.has_perm("mvp_compliance.publish_version"):
-            raise PermissionDenied
-
-        if request.method == "POST":
-            try:
-                version.publish(publisher=request.user)
-            except PublishError as exc:
-                messages.error(request, str(exc))
-            else:
-                messages.success(
-                    request,
-                    _("Version %(number)s of %(document)s is now published.")
-                    % {"number": version.number, "document": version.document},
-                )
-            return HttpResponseRedirect(
-                reverse("admin:mvp_compliance_version_change", args=[version.pk])
-            )
-
-        return self.version_page(
+        return self.confirm_view(
             request,
-            version,
-            "admin/mvp_compliance/version/publish_confirmation.html",
-            _("Publish"),
+            object_id,
+            permission="mvp_compliance.publish_version",
+            act=lambda version, user: version.publish(publisher=user),
+            allowed=lambda version: (
+                _("This version has already been published.")
+                if version.is_published
+                else None
+            ),
+            template="admin/mvp_compliance/version/publish_confirmation.html",
+            title=_("Publish"),
+            done=lambda version: (
+                _("Version %(number)s of %(document)s is now published.")
+                % {"number": version.number, "document": version.document}
+            ),
         )
 
-    def transition_view(self, request, object_id, action, template, title, done):
-        """Confirm on GET and apply a change of standing on POST.
-
-        Locking for translation and returning to draft share this shape with
-        publishing, and the same permission: each decides what a reader may
-        come to be served.
-
-        Args:
-            request: The current request.
-            object_id: The primary key of the version.
-            action: The name of the version method to call, with the caller.
-            template: The confirmation template.
-            title: The page title.
-            done: The message shown when the change was made.
-
-        Returns:
-            The confirmation page on GET, or a redirect to the version's page
-            on POST.
-
-        Raises:
-            Http404: No version has that primary key.
-            PermissionDenied: The caller does not hold ``publish_version``.
-        """
-        version = self.get_object(request, object_id)
-        if version is None:
-            raise Http404
-        if not request.user.has_perm("mvp_compliance.publish_version"):
-            raise PermissionDenied
-
-        if request.method == "POST":
-            try:
-                getattr(version, action)(request.user)
-            except PublishError as exc:
-                messages.error(request, str(exc))
-            else:
-                messages.success(request, done)
-            return HttpResponseRedirect(
-                reverse("admin:mvp_compliance_version_change", args=[version.pk])
-            )
-
-        return self.version_page(request, version, template, title)
-
-    def lock_view(self, request, object_id):
+    def lock_view(self, request: HttpRequest, object_id: str) -> HttpResponse:
         """Confirm on GET and lock the draft for translation on POST.
 
         Args:
@@ -639,16 +824,24 @@ class VersionAdmin(admin.ModelAdmin):
         Returns:
             The confirmation page or a redirect to the version's page.
         """
-        return self.transition_view(
+        return self.confirm_view(
             request,
             object_id,
-            "lock_for_translation",
-            "admin/mvp_compliance/version/lock_confirmation.html",
-            _("Lock for translation"),
-            _("The version is locked for translation."),
+            permission="mvp_compliance.publish_version",
+            act=lambda version, user: version.lock_for_translation(user),
+            allowed=lambda version: (
+                None
+                if version.is_draft
+                else _("Only a draft can be locked for translation.")
+            ),
+            template="admin/mvp_compliance/version/lock_confirmation.html",
+            title=_("Lock for translation"),
+            done=_("The version is locked for translation."),
         )
 
-    def return_to_draft_view(self, request, object_id):
+    def return_to_draft_view(
+        self, request: HttpRequest, object_id: str
+    ) -> HttpResponse:
         """Confirm on GET and return the version to a draft on POST.
 
         Args:
@@ -658,18 +851,24 @@ class VersionAdmin(admin.ModelAdmin):
         Returns:
             The confirmation page or a redirect to the version's page.
         """
-        return self.transition_view(
+        return self.confirm_view(
             request,
             object_id,
-            "return_to_draft",
-            "admin/mvp_compliance/version/return_to_draft_confirmation.html",
-            _("Return to draft"),
-            _("The version is a draft again."),
+            permission="mvp_compliance.publish_version",
+            act=lambda version, user: version.return_to_draft(user),
+            allowed=lambda version: (
+                None
+                if version.status == Version.Status.PENDING
+                else _("Only a version locked for translation can return.")
+            ),
+            template="admin/mvp_compliance/version/return_to_draft_confirmation.html",
+            title=_("Return to draft"),
+            done=_("The version is a draft again."),
         )
 
 
 @admin.register(Translation)
-class TranslationAdmin(admin.ModelAdmin):
+class TranslationAdmin(RowPagesMixin, admin.ModelAdmin):
     """Writing, previewing and putting live a wording of a version in a language.
 
     Modelled on :class:`VersionAdmin`. A wording is only added from a pending
@@ -699,10 +898,12 @@ class TranslationAdmin(admin.ModelAdmin):
 
     def get_queryset(self, request):
         """Annotate when each wording was replaced, so the list reads one query for all."""
-        return super().get_queryset(request).with_replaced_at()
+        return cast(
+            TranslationQuerySet, super().get_queryset(request)
+        ).with_replaced_at()
 
     @admin.display(description=_("Translating"))
-    def translating(self, translation):
+    def translating(self, translation: Translation) -> str:
         """Say which version and language this wording is for.
 
         Args:
@@ -717,7 +918,7 @@ class TranslationAdmin(admin.ModelAdmin):
         }
 
     @admin.display(description=_("Live since"))
-    def live_since(self, translation):
+    def live_since(self, translation: Translation):
         """Return when a reader could first have been served this wording.
 
         Args:
@@ -729,7 +930,7 @@ class TranslationAdmin(admin.ModelAdmin):
         return translation.live_since
 
     @admin.display(description=_("Put live by"))
-    def put_live_by(self, translation):
+    def put_live_by(self, translation: Translation) -> str | None:
         """Return who put this wording live.
 
         Args:
@@ -741,7 +942,7 @@ class TranslationAdmin(admin.ModelAdmin):
         return translation.publisher_display
 
     @admin.display(description=_("Wording a reader is served"))
-    def stored_wording(self, translation):
+    def stored_wording(self, translation: Translation) -> str:
         """Show the HTML stored when this wording was put live.
 
         Args:
@@ -781,7 +982,7 @@ class TranslationAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         """Refuse changing a wording that is not a draft, so Django serves its read-only page."""
-        if obj is not None and obj.status != Translation.Status.DRAFT:
+        if obj is not None and obj.is_frozen:
             return False
         return super().has_change_permission(request, obj)
 
@@ -799,7 +1000,7 @@ class TranslationAdmin(admin.ModelAdmin):
             request.GET.get("version")
         ) is not None and request.GET.get("language") in dict(offered_languages())
 
-    def version_from(self, version_id):
+    def version_from(self, version_id: Any) -> Version | None:
         """Return the pending or published version a query string names.
 
         The value comes straight off the query string, so it can be anything.
@@ -831,7 +1032,7 @@ class TranslationAdmin(admin.ModelAdmin):
             initial["summary"] = current.summary
         return initial
 
-    def current_wording(self, request):
+    def current_wording(self, request: HttpRequest) -> Translation | None:
         """Return the wording in force for the version and language the address names.
 
         Args:
@@ -877,120 +1078,41 @@ class TranslationAdmin(admin.ModelAdmin):
         ]
         return urls + super().get_urls()
 
-    def output_for(self, translation):
-        """Return the HTML a reader would be served for this wording.
+    preview_template = "admin/mvp_compliance/translation/preview.html"
 
-        A draft is rendered here, as publication will. A wording that has been
-        put live is read as it was stored, never rendered again.
+    def holds_stored_html(self, translation):
+        """Read the stored HTML of a wording that has been put live."""
+        return translation.is_frozen
 
-        Args:
-            translation: The wording to show.
-
-        Returns:
-            The stored HTML, or a fresh rendering of a draft.
-        """
-        if translation.status != Translation.Status.DRAFT:
-            return translation.html
-        return get_renderer()().render(translation.markdown)
-
-    def translation_page(self, request, translation, template, title):
-        """Render one of this admin's own pages for a single wording.
-
-        Args:
-            request: The current request.
-            translation: The wording the page is about.
-            template: The template to render.
-            title: The page title.
-
-        Returns:
-            The rendered page.
-        """
-        context = {
-            **self.admin_site.each_context(request),
-            "title": title,
-            "opts": self.opts,
-            "original": translation,
-            "html": self.output_for(translation),
-        }
-        return TemplateResponse(request, template, context)
-
-    def preview_view(self, request, object_id):
-        """Show the rendering a reader will be served.
-
-        Args:
-            request: The current request.
-            object_id: The primary key of the wording to preview.
-
-        Returns:
-            The preview page.
-
-        Raises:
-            Http404: No wording has that primary key.
-            PermissionDenied: The caller may not view the wording.
-        """
-        translation = self.get_object(request, object_id)
-        if translation is None:
-            raise Http404
-        if not self.has_view_permission(request, translation):
-            raise PermissionDenied
-
-        return self.translation_page(
-            request,
-            translation,
-            "admin/mvp_compliance/translation/preview.html",
-            _("Preview"),
-        )
-
-    def publish_view(self, request, object_id):
-        """Confirm on GET and put the wording live on POST.
-
-        Checks ``publish_translation`` itself: writing a translation and making
-        it what readers are served are different levels of trust. A refused
-        publication is reported as an error message.
+    def publish_view(self, request: HttpRequest, object_id: str) -> HttpResponse:
+        """Confirm on GET and put the wording live on POST, behind its own permission.
 
         Args:
             request: The current request.
             object_id: The primary key of the wording to put live.
 
         Returns:
-            The confirmation page on GET, or a redirect to the wording's page
-            on POST.
-
-        Raises:
-            Http404: No wording has that primary key.
-            PermissionDenied: The caller does not hold ``publish_translation``.
+            The confirmation page on GET, or a redirect to the wording's page.
         """
-        translation = self.get_object(request, object_id)
-        if translation is None:
-            raise Http404
-        if not request.user.has_perm("mvp_compliance.publish_translation"):
-            raise PermissionDenied
-
-        if request.method == "POST":
-            try:
-                translation.publish(publisher=request.user)
-            except PublishError as exc:
-                messages.error(request, str(exc))
-            else:
-                messages.success(
-                    request,
-                    _("The %(language)s wording of %(version)s is now live.")
-                    % {
-                        "language": translation.language_name,
-                        "version": translation.version,
-                    },
-                )
-            return HttpResponseRedirect(
-                reverse(
-                    "admin:mvp_compliance_translation_change", args=[translation.pk]
-                )
-            )
-
-        return self.translation_page(
+        return self.confirm_view(
             request,
-            translation,
-            "admin/mvp_compliance/translation/publish_confirmation.html",
-            _("Put live"),
+            object_id,
+            permission="mvp_compliance.publish_translation",
+            act=lambda translation, user: translation.publish(publisher=user),
+            allowed=lambda translation: (
+                _("This wording has already been put live.")
+                if translation.is_frozen
+                else None
+            ),
+            template="admin/mvp_compliance/translation/publish_confirmation.html",
+            title=_("Put live"),
+            done=lambda translation: (
+                _("The %(language)s wording of %(version)s is now live.")
+                % {
+                    "language": translation.language_name,
+                    "version": translation.version,
+                }
+            ),
         )
 
 
@@ -1026,7 +1148,8 @@ class DisclosureAdmin(admin.ModelAdmin):
     def get_urls(self):
         """Serve the one page and nothing else."""
         # super() is never called: Django's change view loads the row before any
-        # permission check, so its addresses would read any acceptance by pk (FS-004).
+        # permission check, so its addresses would read any acceptance by pk
+        # (FS-010 US-4).
         return [
             path(
                 "",
@@ -1038,7 +1161,8 @@ class DisclosureAdmin(admin.ModelAdmin):
     def changelist_view(self, request, extra_context=None):
         """Produce the answer for the person the form names."""
         # No ChangeList and no queryset over acceptances, and the refusal comes
-        # before anything about the person is read, the same for everybody (FS-004).
+        # before anything about the person is read, the same for everybody
+        # (FS-010 US-4).
         if not self.has_view_permission(request):
             raise PermissionDenied
 
