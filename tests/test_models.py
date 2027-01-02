@@ -15,7 +15,7 @@ from django.db.models import ProtectedError, QuerySet
 from django.test import RequestFactory, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
-from django.utils import timezone
+from django.utils import timezone, translation
 
 from mvp_compliance.exceptions import (
     DeclaredDocumentError,
@@ -31,6 +31,7 @@ from mvp_compliance.models import (
     AcceptanceManager,
     AcceptanceQuerySet,
     Document,
+    Shown,
     Translation,
     Version,
     VersionManager,
@@ -1358,6 +1359,8 @@ class TestAcceptance:
             "version",
             "accepted_at",
             "ip_address",
+            "language",
+            "translation_notice",
         }
 
     def test_no_way_to_accept_a_document(self, user, document):
@@ -1652,6 +1655,152 @@ class TestRecording:
             ).count()
             == 1
         )
+
+
+class TestShown:
+    def test_a_version_has_its_own_language_else_the_pages_default(self):
+        shown = Shown("The original governs.", "de", {7: "fr"})
+
+        assert shown.language_for(7) == "fr"
+        assert shown.language_for(8) == "de"
+
+    @pytest.mark.parametrize(
+        ("notice", "language", "languages"),
+        [
+            ("", "de", {}),
+            ("The original governs.", "", {}),
+            ("The original governs.", "de", {7: ""}),
+        ],
+    )
+    def test_an_empty_notice_or_language_is_refused(self, notice, language, languages):
+        with pytest.raises(RecordError):
+            Shown(notice, language, languages)
+
+
+@pytest.mark.django_db
+class TestAcceptanceShown:
+    shown = Shown("This is a translation. The original governs.", "de")
+
+    @staticmethod
+    def published_versions(count):
+        return TestRecordMany.published_versions(count)
+
+    def test_record_keeps_the_language_and_notice_it_is_given(
+        self, user, published_version
+    ):
+        Acceptance.objects.record(user, published_version, shown=self.shown)
+
+        stored = Acceptance.objects.get()
+        assert stored.language == "de"
+        assert stored.translation_notice == self.shown.notice
+
+    def test_record_keeps_the_language_of_the_translation_shown_for_that_version(
+        self, user, published_version
+    ):
+        shown = Shown(self.shown.notice, "de", {published_version.pk: "fr"})
+
+        Acceptance.objects.record(user, published_version, shown=shown)
+
+        assert Acceptance.objects.get().language == "fr"
+
+    def test_record_keeps_none_by_default(self, user, published_version):
+        Acceptance.objects.record(user, published_version)
+
+        stored = Acceptance.objects.get()
+        assert (stored.language, stored.translation_notice) == ("", "")
+
+    def test_an_existing_acceptance_is_returned_untouched_by_a_different_shown(
+        self, user, published_version
+    ):
+        first = Acceptance.objects.record(user, published_version, shown=self.shown)
+
+        again = Acceptance.objects.record(
+            user, published_version, shown=Shown("Another notice.", "fr")
+        )
+
+        assert again.pk == first.pk
+        stored = Acceptance.objects.get()
+        assert (stored.language, stored.translation_notice) == (
+            "de",
+            self.shown.notice,
+        )
+
+    def test_record_many_keeps_the_language_of_each_versions_own_translation(
+        self, user
+    ):
+        first, second = self.published_versions(2)
+        shown = Shown(self.shown.notice, "de", {second.pk: "fr"})
+
+        Acceptance.objects.record_many(user, [first, second], shown=shown)
+
+        held = {a.version_id: a for a in Acceptance.objects.all()}
+        assert held[first.pk].language == "de"
+        assert held[second.pk].language == "fr"
+        assert {a.translation_notice for a in held.values()} == {self.shown.notice}
+
+    def test_record_many_keeps_none_by_default(self, user):
+        versions = self.published_versions(2)
+
+        Acceptance.objects.record_many(user, versions)
+
+        assert {
+            (a.language, a.translation_notice) for a in Acceptance.objects.all()
+        } == {("", "")}
+
+    def test_record_many_leaves_an_existing_acceptance_untouched(self, user):
+        accepted, other = self.published_versions(2)
+        Acceptance.objects.record(user, accepted, shown=self.shown)
+
+        Acceptance.objects.record_many(
+            user, [accepted, other], shown=Shown("Another notice.", "fr")
+        )
+
+        assert Acceptance.objects.get(version=accepted).language == "de"
+        assert Acceptance.objects.get(version=other).language == "fr"
+
+    @pytest.mark.parametrize(
+        "held", [{"language": "de"}, {"translation_notice": "Only the notice."}]
+    )
+    def test_the_database_refuses_a_language_without_its_notice_or_the_reverse(
+        self, user, published_version, held
+    ):
+        row = Acceptance(
+            user=user,
+            subject=str(user.pk),
+            version=published_version,
+            accepted_at=timezone.now(),
+            **held,
+        )
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Acceptance.objects.bulk_create([row])
+
+        assert not Acceptance.objects.exists()
+
+    def test_a_recorded_notice_is_unchanged_when_the_catalogue_is_reworded(
+        self, user, published_version
+    ):
+        catalogue = translation.trans_real.translation("de")._catalog
+        with translation.override("de"):
+            wording = translation.gettext(
+                "This is the original, written in %(language)s. A translation in "
+                "%(translation)s is available."
+            )
+        Acceptance.objects.record(user, published_version, shown=Shown(wording, "de"))
+        key = (
+            "This is the original, written in %(language)s. A translation in "
+            "%(translation)s is available."
+        )
+        catalogue[key] = "Reworded since."
+        try:
+            with translation.override("de"):
+                assert translation.gettext(key) == "Reworded since."
+            stored = Acceptance.objects.get()
+        finally:
+            catalogue[key] = wording
+
+        assert stored.translation_notice == wording
+        assert stored.translation_notice != "Reworded since."
 
 
 @pytest.mark.django_db
