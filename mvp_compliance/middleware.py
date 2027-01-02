@@ -77,7 +77,8 @@ class AgreementMiddleware:
         Returns:
             The response of the rest of the stack, or an answer that takes the
             person to the page that asks: for an htmx request a ``200`` with an
-            ``HX-Redirect`` header, otherwise a redirect. A ``GET`` or ``HEAD``,
+            ``HX-Redirect`` header, for a request a script made a ``403``
+            naming the page, otherwise a redirect. A ``GET`` or ``HEAD``,
             and a boosted link, carry the address asked for as ``next``; a
             request that visiting an address would not repeat carries none.
             Only a finding that nothing stops the person is written to the
@@ -213,10 +214,15 @@ class AgreementMiddleware:
             address: The address of the page that asks.
 
         Returns:
-            For an htmx request a ``200`` with an ``HX-Redirect`` header,
-            otherwise a redirect.
+            For an htmx request a ``200`` with an ``HX-Redirect`` header. For a
+            request a script made, which the browser marks with a
+            ``Sec-Fetch-Mode`` other than ``navigate``, a ``403`` with an
+            ``Agreement-Page`` header naming the page: a script follows a
+            redirect to a ``200`` page and would take the answer for success.
+            Otherwise a redirect.
         """
         returning = f"{address}?{urlencode({'next': request.get_full_path()})}"
+        mode = request.headers.get("Sec-Fetch-Mode")
         if request.headers.get("HX-Request") == "true":
             boosted = request.method == "GET" and (
                 request.headers.get("HX-Boosted") == "true"
@@ -224,10 +230,15 @@ class AgreementMiddleware:
             response = HttpResponse()
             response["HX-Redirect"] = returning if boosted else address
             patch_vary_headers(response, ["HX-Request"])
+        elif mode is not None and mode != "navigate":
+            response = HttpResponse(status=403)
+            response["Agreement-Page"] = address
         elif request.method in ("GET", "HEAD"):
             response = HttpResponseRedirect(returning)
         else:
             response = HttpResponseRedirect(address)
+        if mode is not None:
+            patch_vary_headers(response, ["Sec-Fetch-Mode"])
         add_never_cache_headers(response)
         return response
 

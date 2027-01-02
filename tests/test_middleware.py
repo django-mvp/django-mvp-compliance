@@ -307,6 +307,29 @@ class TestAgreementCheck:
         assert "Location" not in response
         assert called == []
 
+    @pytest.mark.parametrize("method", ["get", "post"])
+    @pytest.mark.parametrize("mode", ["cors", "same-origin", "no-cors"])
+    def test_a_script_request_is_refused_naming_the_page_that_asks(
+        self, client, stopped, method, mode
+    ):
+        response = getattr(client, method)(
+            "/elsewhere/", headers={"Sec-Fetch-Mode": mode}
+        )
+
+        assert response.status_code == 403
+        assert response["Agreement-Page"] == agreement_address()
+        assert "Location" not in response
+        assert "Sec-Fetch-Mode" in response["Vary"]
+        assert "no-store" in response["Cache-Control"]
+        assert called == []
+
+    def test_a_page_load_the_browser_marks_as_a_navigation_is_redirected(
+        self, client, stopped
+    ):
+        response = client.get("/elsewhere/", headers={"Sec-Fetch-Mode": "navigate"})
+
+        assert sent_to_the_page_that_asks(response)
+
     def test_a_boosted_link_keeps_its_return_address(self, client, stopped):
         response = client.get(
             "/elsewhere/?tab=2",
