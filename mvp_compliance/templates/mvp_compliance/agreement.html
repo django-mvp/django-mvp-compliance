@@ -28,8 +28,13 @@
 {% block page.content-wrapper %}
   <c-mvp.page.content gap=4 class="py-4 max-w-3xl mx-auto w-full">
     <c-mvp.page.title :title="page.title_args.title" :lead="page.title_args.lead" />
+    {% if notice %}<c-compliance.translation_notice :notice="notice" original="" />{% endif %}
     <c-mvp.form method="post" id="agreement" class="flex flex-col gap-4">
       <input type="hidden" name="{{ redirect_field_name }}" value="{{ destination }}" />
+      {% if reading_code %}
+        <input type="hidden" name="reading" value="{{ reading_code }}" />
+        <input type="hidden" name="shown" value="{{ shown_signature }}" />
+      {% endif %}
       <c-card only><c-card.body tight>
         <ul class="list">
           {% for entry in entries %}
@@ -38,7 +43,9 @@
                                       :field="entry.field"
                                       :optional="entry.optional"
                                       :changes="entry.changes"
-                                      :since="entry.since" />
+                                      :since="entry.since"
+                                      :translation="entry.translation"
+                                      :original="entry.original_url" />
           {% endfor %}
         </ul>
       </c-card.body></c-card>
