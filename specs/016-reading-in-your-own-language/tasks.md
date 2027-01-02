@@ -85,5 +85,5 @@ everything held about the person and download their copy: both show the wording 
 
 ## Phase 5: Polish (no story)
 
-- [ ] T019 Record the decisions that graduate (D1, D8, D9, D11) as `docs/adr/0033-a-recorded-notice-is-text-on-the-acceptance.md`, and give each decision in `decisions.md` its ADR verdict.
-- [ ] T020 Run `makemessages` over the package and check it picks up every added string (SC-007); build the documentation; run the whole suite.
+- [ ] T019 [US3] Record the decisions that graduate (D1, D8, D9, D11) as `docs/adr/0033-a-recorded-notice-is-text-on-the-acceptance.md`, and give each decision in `decisions.md` its ADR verdict.
+- [ ] T020 [US3] Run `makemessages` over the package and check it picks up every added string (SC-007); build the documentation; run the whole suite.
