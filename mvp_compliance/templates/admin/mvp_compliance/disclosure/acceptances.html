@@ -16,6 +16,22 @@
         {# Only where the site had turned address recording on for this acceptance. #}
         <p>{% translate "Recorded from" %} {{ entry.ip_address }}</p>
       {% endif %}
+      {% if entry.language %}
+        {# Given on a translated page: what was shown then, found from the history of the wording. #}
+        <div data-translation>
+          <p>{% translate "Shown in" %} {{ entry.language_name }}</p>
+          {% if entry.translated_summary %}
+            <p lang="{{ entry.language }}">{{ entry.translated_summary }}</p>
+          {% endif %}
+          {% if entry.translated_wording %}
+            <details>
+              <summary>{% translate "The translated wording shown" %}</summary>
+              <div lang="{{ entry.language }}">{{ entry.translated_wording|safe }}</div>
+            </details>
+          {% endif %}
+          <p>{% translate "The notice shown" %}: {{ entry.notice }}</p>
+        </div>
+      {% endif %}
       {# Folded, so the page reads as the list of acceptances. The wording is still all here. #}
       <details>
         <summary>{% translate "The wording accepted" %}</summary>

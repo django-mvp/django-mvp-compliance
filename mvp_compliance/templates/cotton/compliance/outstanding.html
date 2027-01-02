@@ -4,9 +4,11 @@
 {# @prop field:object | description:"The attributes of the toggle: name, value, id, data-required and aria-required on a required entry, aria-invalid and aria-describedby on a required entry left off in a submission, and checked when it was on." #}
 {# @prop since:object | description:"The newest version of this document the reader accepted, offered for comparison with the one asked about; empty when they never accepted one." #}
 {# @prop optional:boolean | description:"The reader may continue without agreeing to this document." #}
-{# @prop changes:list | description:"The versions published since the one the reader last agreed to that carry a summary, newest first. Empty for a reader who never agreed to the document." #}
+{# @prop changes:list | description:"The versions published since the one the reader last agreed to that carry a summary, newest first. Empty for a reader who never agreed to the document. Each may carry shown_summary (the text to show), summary_language (the code of the translation it is in, empty for the original) and summary_untranslated (an original summary on a page that shows a translation, which is marked)." #}
+{# @prop translation:object | description:"The live translation of the version in force in the reader's language, which the link to the document leads to. Empty when the original is shown." #}
+{# @prop original:string | description:"The address of the original of the version in force. The link to it is drawn only when this is given." #}
 {% load i18n mvp_compliance %}
-<c-vars document version field optional changes since />
+<c-vars document version field optional changes since translation="" original="" />
 <li class="list-row items-center">
   {# The growing column has to be the row's first child: the list sizes its columns by position, and that is what holds every toggle at the end of its row. #}
   <div class="list-col-grow min-w-0 flex flex-col gap-1">
@@ -22,9 +24,17 @@
     </div>
     <a class="link text-sm w-fit"
        href="{% url 'mvp_compliance:document' document.slug %}?version={{ version.number }}"
+       {% if translation %}hreflang="{{ translation.language }}"{% endif %}
        target="_blank"
        rel="noopener"
        aria-describedby="document-{{ document.slug }}">{% translate "View document in full" %}<span class="sr-only"> {% translate "(opens in a new tab)" %}</span></a>
+    {% if original %}
+      <a class="link text-sm w-fit"
+         href="{{ original }}"
+         target="_blank"
+         rel="noopener"
+         aria-describedby="document-{{ document.slug }}">{% translate "Read the original" %}<span class="sr-only"> {% translate "(opens in a new tab)" %}</span></a>
+    {% endif %}
     {% if since %}
       <a class="link text-sm w-fit"
          href="{% url 'mvp_compliance:comparison' document.slug %}?from={{ since.number }}&amp;to={{ version.number }}"
@@ -38,8 +48,11 @@
         <dl class="flex flex-col gap-2">
           {% for change in changes %}
             <div>
-              <dt class="opacity-70">{% blocktranslate with number=change.number %}v{{ number }}{% endblocktranslate %}</dt>
-              <dd lang="{% wording_language %}">{{ change.summary|linebreaksbr }}</dd>
+              <dt class="flex flex-wrap items-center gap-2 opacity-70">
+                {% blocktranslate with number=change.number %}v{{ number }}{% endblocktranslate %}
+                {% if change.summary_untranslated %}<c-badge size="sm" variant="neutral" text="{% translate "Not translated" %}" />{% endif %}
+              </dt>
+              <dd lang="{% if change.summary_language %}{{ change.summary_language }}{% else %}{% wording_language %}{% endif %}">{{ change.shown_summary|default:change.summary|linebreaksbr }}</dd>
             </div>
           {% endfor %}
         </dl>

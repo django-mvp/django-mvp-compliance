@@ -14,7 +14,7 @@
         <span>{% translate "Your account was not deleted. What you typed did not match. Check it below and try again." %}</span>
       </c-alert>
     {% endif %}
-    <c-mvp.page.title :title="page.title_args.title" :lead="page.title_args.lead" />
+    <c-mvp.page.title :title="page.title_args.title"><c-slot name="lead">{{ page.title_args.lead }}</c-slot></c-mvp.page.title>
     <div id="delete-account" class="flex flex-col gap-4 max-w-3xl">
       <c-card only><c-card.header title="{% translate "What will be deleted" %}" /><c-card.body>
         <ul class="list">

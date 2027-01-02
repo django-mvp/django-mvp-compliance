@@ -7,8 +7,19 @@ from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.management import call_command
 from django.urls import reverse
+from django.utils import timezone
 
-from mvp_compliance.models import Acceptance, Document, Version
+from mvp_compliance.models import (
+    Acceptance,
+    Document,
+    Translation,
+    Version,
+    language_name,
+    main_language,
+    offered_languages,
+)
+from mvp_compliance.personal_data import AgreementsPersonalData, PersonalDataCopy
+from mvp_compliance.reading import ReaderLanguage, TranslationNotice
 from tests_demo.conftest import person
 
 pytestmark = pytest.mark.django_db
@@ -141,6 +152,89 @@ def test_the_documentation_is_mounted_and_its_menu_leads_to_a_legal_document(cli
     assert 'href="/legal/privacy-policy/"' in root.content.decode()
 
 
+def read_in(client, language, row):
+    """Open the page showing ``row``'s version as a reader in ``language``."""
+    address = reverse("mvp_compliance:document", args=[row.version.document.slug])
+    if row.version.status != Version.Status.CURRENT:
+        address = f"{address}?version={row.version.number}"
+    return client.get(address, HTTP_ACCEPT_LANGUAGE=language)
+
+
+def test_every_live_translation_is_served_to_a_reader_in_its_language(client):
+    offered = {language[0] for language in offered_languages()}
+    live = Translation.objects.live().select_related("version__document")
+    served = [row for row in live if row.language in offered]
+    failures = []
+
+    for row in served:
+        response = read_in(client, row.language, row)
+        content = response.content.decode()
+        if not (row.html in content and response.context["notice"]):
+            failures.append(f"{row} is not served to a reader in {row.language}")
+
+        translated = {t.language for t in live if t.version_id == row.version_id}
+        others = ({*offered, main_language()} - translated) or set()
+        for language in others:
+            response = read_in(client, language, row)
+            content = response.content.decode()
+            if not (
+                row.version.html in content
+                and row.html not in content
+                and response.context["notice"] is None
+            ):
+                failures.append(f"{row} is not the original for a reader in {language}")
+
+    assert served
+    assert not failures, failures
+
+
+def test_a_person_asked_to_agree_reads_the_german_summary_under_the_notice(signed_in):
+    client = signed_in("returning.user")
+
+    response = client.get(reverse("mvp_compliance:agree"), HTTP_ACCEPT_LANGUAGE="de")
+
+    assert response.context["shows_translation"]
+    assert response.context["notice"] == TranslationNotice.for_agreement(
+        ReaderLanguage("de")
+    )
+    (privacy,) = [
+        entry
+        for entry in response.context["entries"]
+        if entry["document"].name == "Privacy policy"
+    ]
+    (change,) = privacy["changes"]
+    assert change.summary_language == "de"
+    assert change.shown_summary != change.summary
+
+
+def test_a_person_asked_to_agree_in_english_is_shown_the_original_with_no_notice(
+    signed_in,
+):
+    client = signed_in("returning.user")
+
+    response = client.get(reverse("mvp_compliance:agree"), HTTP_ACCEPT_LANGUAGE="en")
+
+    assert response.context["notice"] is None
+    assert not response.context["shows_translation"]
+
+
+def test_a_translation_in_a_language_the_demo_does_not_offer_is_never_served(client):
+    offered = {language[0] for language in offered_languages()}
+    unserved = [
+        row for row in Translation.objects.live() if row.language not in offered
+    ]
+
+    served_anyway = [
+        row
+        for row in unserved
+        for language in (row.language, *offered, main_language())
+        if row.html in read_in(client, language, row).content.decode()
+    ]
+
+    assert unserved
+    assert not served_anyway
+
+
 def test_every_account_the_seed_makes_is_in_the_guide():
     from pathlib import Path
 
@@ -153,9 +247,62 @@ def test_every_account_the_seed_makes_is_in_the_guide():
         *seed_demo.ACCOUNTS,
         *seed_demo.ACCEPTORS,
         *seed_demo.ASKED,
+        *seed_demo.ACCEPTED_IN_GERMAN,
         seed_demo.LEAVING,
         seed_demo.LEAVING_NAMELESS,
         seed_demo.UNDELETED,
     }
 
     assert sorted(email for email in emails if email not in guide) == []
+
+
+def test_every_acceptance_given_on_a_translated_page_produces_what_was_shown(
+    signed_in,
+):
+    given = list(
+        Acceptance.objects.exclude(language="").select_related("version", "user")
+    )
+    staff = signed_in("disclosure.user")
+    url = reverse("admin:mvp_compliance_disclosure_changelist")
+
+    assert given
+    for acceptance in given:
+        live_then = (
+            Translation.objects.frozen()
+            .filter(
+                version=acceptance.version,
+                language=acceptance.language,
+                published_at__lte=acceptance.accepted_at,
+            )
+            .order_by("-published_at")
+            .first()
+        )
+        current = Translation.objects.live().get(
+            version=acceptance.version, language=acceptance.language
+        )
+        user = acceptance.user
+        kind = AgreementsPersonalData()
+        copy = PersonalDataCopy(
+            user,
+            PersonalDataCopy.collect(user, [kind]),
+            timezone.now(),
+            "The demo",
+            "light",
+        )
+        pages = {
+            "the staff page": staff.get(
+                url, {"subject": user.username}
+            ).content.decode(),
+            "the person's copy": copy.get_page(),
+        }
+
+        assert live_then is not None
+        assert live_then != current
+        for name, page in pages.items():
+            assert language_name(acceptance.language) in page, name
+            assert live_then.html in page, name
+            assert current.html not in page, name
+            assert acceptance.translation_notice in page, name
+        assert {
+            record["language"] for record in copy.get_data()["sections"][0]["records"]
+        } >= {acceptance.language}

@@ -56,5 +56,18 @@
       </div>
     </c-alert>
   {% endif %}
-  <div class="prose max-w-none" lang="{% wording_language %}">{{ version.html|safe }}</div>
+  {% if notice %}
+    {% if reading %}
+      <c-compliance.translation_notice :notice="notice" :original="original_url" />
+    {% else %}
+      <c-alert variant="info" icon="info">
+        <span>{{ notice.text }} <a class="link" href="{{ translation_url }}">{{ notice.link_label }}</a></span>
+      </c-alert>
+    {% endif %}
+  {% endif %}
+  {% if reading %}
+    <div class="prose max-w-none" lang="{{ reading.language }}">{{ reading.html|safe }}</div>
+  {% else %}
+    <div class="prose max-w-none" lang="{% wording_language %}">{{ version.html|safe }}</div>
+  {% endif %}
 {% endblock page.content %}

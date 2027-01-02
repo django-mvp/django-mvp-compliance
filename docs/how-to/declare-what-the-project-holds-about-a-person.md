@@ -119,7 +119,9 @@ to none. The copy holds:
   section for each kind the person has records of, in the order you declared them (a kind with `single = True` as pairs of
   label and value, any other as a table), and the package's own section, the documents the
   person agreed to, last. Each acceptance shows the document, version and time, with the
-  wording as it stood at publication folded away. A missing value shows as a dash.
+  wording as it stood at publication folded away. An acceptance given on a translated page
+  also shows the language, the translated summary, the translated wording folded away and the
+  notice. A missing value shows as a dash.
 - `data.json`, the same records for use in other software: `made_at`, `person` and a list of
   sections, each with its `key`, `heading`, `fields` (name to label) and `records`. Every record
   is keyed by field name, and a file's value is its path inside the zip.
@@ -161,6 +163,15 @@ The page's lead says what it is: a copy of the records the site lists about the 
 page names the files only on a site that declares a kind with a file field. The copy's own
 section for the documents a person agreed to adds a column, "Address you agreed from", when any
 of them holds an address, and says so in its description.
+
+It adds four more columns when any acceptance was given on a page shown in a translation, and
+says so in its description: the language the person was shown (`language`, the code `de` in
+`data.json` and the language's name on the page), the translated wording (`translated_wording`)
+and summary (`translated_summary`) that were live at the moment they agreed, and the notice
+they were shown (`translation_notice`). The wording is found from the translation's history, so
+a correction made after they agreed is never shown as what they read. Each is empty for an
+acceptance given on the original, and a site with no acceptance given on a translation has none
+of the four columns, and the description it had before.
 
 ## What a value becomes
 

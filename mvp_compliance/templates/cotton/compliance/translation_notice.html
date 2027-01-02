@@ -1,0 +1,7 @@
+{# @description The notice that a text is a translation: an info alert with the notice's words and, when the original is at hand, a link to it. #}
+{# @prop notice:object | description:"The TranslationNotice to draw: its text and the words of the link." #}
+{# @prop original:string | description:"The address of the original. Empty when the page has no link to give." #}
+<c-vars notice original />
+<c-alert variant="info" icon="info">
+  <span>{{ notice.text }}{% if original %} <a class="link" href="{{ original }}">{{ notice.link_label }}</a>{% endif %}</span>
+</c-alert>

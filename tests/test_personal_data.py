@@ -4,6 +4,7 @@ import io
 import json
 import re
 import zipfile
+from datetime import timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from unittest import mock
@@ -49,6 +50,7 @@ from tests.kinds import (
     WithAccount,
 )
 from tests.models import Note
+from tests.wordings import NOTICE, agreed_in_german, put_live_at
 
 
 @pytest.fixture
@@ -736,3 +738,120 @@ class TestHowKindsAreDrawnAndNamed:
 
         assert "data-empty" in page
         assert "contents-heading" not in page
+
+
+@pytest.mark.django_db
+class TestAgreementsGivenOnATranslation:
+    """A copy says which language the person read, the wording then and the notice."""
+
+    TRANSLATED = ("language", "translated_wording", "translated_summary")
+
+    @pytest.fixture(autouse=True)
+    def agreed(self, site_languages, user):
+        self.now = timezone.now()
+        self.version = VersionFactory(summary="What changed")
+        self.version.publish()
+        self.first = put_live_at(
+            self.version,
+            self.now - timedelta(days=10),
+            markdown="Erste Fassung",
+            summary="Erste Zusammenfassung",
+        )
+        self.second = put_live_at(
+            self.version,
+            self.now - timedelta(days=2),
+            markdown="Korrigierte Fassung",
+            summary="Korrigierte Zusammenfassung",
+        )
+        agreed_in_german(self.version, self.now - timedelta(days=5), user=user)
+        self.user = user
+
+    def names(self, section):
+        return [column[0] for column in section.columns]
+
+    def test_the_section_adds_the_four_columns_when_an_acceptance_holds_a_language(
+        self,
+    ):
+        section = AgreementsPersonalData().collect(self.user)
+
+        assert self.names(section) == [
+            "document",
+            "version",
+            "accepted_at",
+            "language",
+            "translated_wording",
+            "translated_summary",
+            "translation_notice",
+            "wording",
+        ]
+        assert column(section, "language") == [Shown("de", "German")]
+        assert column(section, "translated_wording") == [self.first.html]
+        assert column(section, "translated_summary") == ["Erste Zusammenfassung"]
+        assert column(section, "translation_notice") == [NOTICE]
+
+    def test_the_section_describes_what_is_held_including_the_language_and_notice(
+        self,
+    ):
+        kind = AgreementsPersonalData()
+
+        section = kind.collect(self.user)
+
+        assert section.description == kind.description_with_language
+
+    def test_the_address_and_the_language_are_both_described_when_both_are_held(
+        self,
+    ):
+        version = VersionFactory()
+        version.publish()
+        AcceptanceFactory(user=self.user, version=version, ip_address="192.0.2.1")
+        kind = AgreementsPersonalData()
+
+        section = kind.collect(self.user)
+
+        assert "ip_address" in self.names(section)
+        assert section.description == kind.description_with_address_and_language
+
+    def test_an_acceptance_on_the_original_beside_it_has_no_value_in_them(self):
+        version = VersionFactory()
+        version.publish()
+        AcceptanceFactory(user=self.user, version=version)
+
+        section = AgreementsPersonalData().collect(self.user)
+
+        for name in (*self.TRANSLATED, "translation_notice"):
+            assert column(section, name).count(None) == 1
+
+    def test_the_data_holds_the_code_the_wording_and_the_notice_live_then(self):
+        archive = open_copy(self.user)
+
+        (record,) = section_of(archive, "agreements")["records"]
+
+        assert record["language"] == "de"
+        assert record["translated_wording"] == self.first.html
+        assert record["translated_summary"] == "Erste Zusammenfassung"
+        assert record["translation_notice"] == NOTICE
+
+    def test_the_readable_page_draws_them_and_not_the_later_correction(self):
+        archive = open_copy(self.user)
+
+        page = page_of(archive)
+        (record,) = CopyReader(page).sections["agreements"]
+
+        assert self.first.html in page
+        assert self.second.html not in page
+        assert {*self.TRANSLATED, "translation_notice"} <= set(record)
+        assert NOTICE in record["translation_notice"]
+
+    def test_a_site_with_no_acceptance_holding_a_language_has_none_of_it(self, user):
+        someone = UserFactory()
+        version = VersionFactory()
+        version.publish()
+        AcceptanceFactory(user=someone, version=version)
+        kind = AgreementsPersonalData()
+
+        section = kind.collect(someone)
+        (record,) = CopyReader(page_of(open_copy(someone))).sections["agreements"]
+
+        assert self.names(section) == ["document", "version", "accepted_at", "wording"]
+        assert section.description == kind.description
+        assert set(record) == {"wording"}

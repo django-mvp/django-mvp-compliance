@@ -60,7 +60,9 @@ A person with two enforced documents outstanding is sent once, to the one page, 
 The page also lists the documents that are not enforced and are outstanding for them, and sends
 them on once the enforced ones are agreed to, so the page and the check let a person go at the
 same moment. See [Asking a person to agree](pages.md#asking-a-person-to-agree) for what the page
-does with a person who has only such documents outstanding.
+does with a person who has only such documents outstanding, and for what it shows and records
+when the reader's language has translations: the summaries in translation, one notice saying the
+original governs, and the language and notice kept with each acceptance.
 
 A `GET` or `HEAD` carries the address they asked for, query string included, as `next`, so the
 page sends them back to it once they have agreed. The address is percent-encoded, and the page
