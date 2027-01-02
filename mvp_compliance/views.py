@@ -48,8 +48,8 @@ from mvp_compliance.models import (
     Acceptance,
     Document,
     RecordError,
-    TranslationShown,
     Translation,
+    TranslationShown,
     Version,
 )
 from mvp_compliance.personal_data import (
@@ -696,7 +696,11 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
             version, _, row = part.partition(":")
             if not (version.isdecimal() and row.isdecimal()):
                 return None
-            pairs[int(version)] = int(row)
+            try:
+                pairs[int(version)] = int(row)
+            except ValueError:
+                # A run of digits too long for int() is not a primary key either.
+                return None
         return pairs
 
     @staticmethod
@@ -862,7 +866,15 @@ class AgreementView(LoginRequiredMixin, MVPTemplateView):
             for entry in unchanged
             if str(entry["version"].pk) in submitted
         ]
-        self.shown = self.get_shown(unchanged, reader, bool(drawn)) if reader else None
+        on_page = {
+            pk
+            for entry in self.entries
+            for pk in (entry["version"].pk, *(change.pk for change in entry["changes"]))
+        }
+        drew_translation = any(pk in on_page for pk in drawn or {})
+        self.shown = (
+            self.get_shown(unchanged, reader, drew_translation) if reader else None
+        )
         if agreed:
             try:
                 with transaction.atomic():

@@ -43,6 +43,7 @@ from mvp_compliance.models import (
 )
 from mvp_compliance.personal_data import PersonalData
 from mvp_compliance.reading import ReaderLanguage, TranslationNotice
+from mvp_compliance.records import produce
 from mvp_compliance.rendering import MarkdownRenderer
 from mvp_compliance.signals import account_deleted, personal_data_copied
 from mvp_compliance.views import AgreementView
@@ -3314,6 +3315,31 @@ class TestAgreementInTheReadersLanguage:
         assert acceptance.language == "de"
         assert acceptance.translation_notice == opened.context["notice"].text
 
+    def test_a_recorded_notice_is_unchanged_when_the_catalogue_is_reworded(
+        self, signed_in, user
+    ):
+        german_version(DocumentFactory())
+        opened = self.open_in(signed_in)
+        printed = opened.context["notice"].text
+        drawn_as(signed_in, opened)
+        key = (
+            "Some of the documents below are shown in translation. What you agree to "
+            "is the original, written in %(language)s. Use “%(link)s” beside a "
+            "document to read it."
+        )
+        catalogue = translation.trans_real.translation("de")._catalog
+        kept = catalogue[key]
+        catalogue[key] = "Reworded since."
+        try:
+            reworded = self.notice().text
+            held = produce(Acceptance.subject_of(user)).sections[0].entries
+        finally:
+            catalogue[key] = kept
+
+        assert reworded == "Reworded since."
+        assert [entry.notice for entry in held] == [printed]
+        assert Acceptance.objects.get().translation_notice == printed
+
     def test_an_acceptance_on_a_page_showing_the_original_records_neither(
         self, signed_in
     ):
@@ -3460,7 +3486,9 @@ class TestAgreementInTheReadersLanguage:
         assert response.context["changed"]
         assert not Acceptance.objects.exists()
 
-    @pytest.mark.parametrize("shown", ["garbled", "1:", ":1", "1:2:3", "a:b"])
+    @pytest.mark.parametrize(
+        "shown", ["garbled", "1:", ":1", "1:2:3", "a:b", "1" * 5000 + ":1"]
+    )
     def test_a_signature_that_cannot_be_read_counts_as_a_change(self, signed_in, shown):
         german_version(DocumentFactory())
         opened = self.open_in(signed_in)
@@ -3470,6 +3498,19 @@ class TestAgreementInTheReadersLanguage:
         assert response.status_code == 200
         assert response.context["changed"]
         assert not Acceptance.objects.exists()
+
+    def test_a_translation_claimed_for_a_version_not_on_the_page_records_nothing(
+        self, signed_in
+    ):
+        published(DocumentFactory())
+        opened = self.open_in(signed_in)
+        assert not opened.context["shown_signature"]
+
+        drawn_as(signed_in, opened, shown="999999:1")
+
+        acceptance = Acceptance.objects.get()
+        assert acceptance.language == ""
+        assert acceptance.translation_notice == ""
 
     def test_a_reader_in_the_main_language_is_served_and_recorded_as_the_original(
         self, signed_in

@@ -19,6 +19,7 @@ from mvp_compliance.models import (
     offered_languages,
 )
 from mvp_compliance.personal_data import AgreementsPersonalData, PersonalDataCopy
+from mvp_compliance.reading import ReaderLanguage, TranslationNotice
 from tests_demo.conftest import person
 
 pytestmark = pytest.mark.django_db
@@ -193,7 +194,9 @@ def test_a_person_asked_to_agree_reads_the_german_summary_under_the_notice(signe
     response = client.get(reverse("mvp_compliance:agree"), HTTP_ACCEPT_LANGUAGE="de")
 
     assert response.context["shows_translation"]
-    assert response.context["notice"] is not None
+    assert response.context["notice"] == TranslationNotice.for_agreement(
+        ReaderLanguage("de")
+    )
     (privacy,) = [
         entry
         for entry in response.context["entries"]

@@ -197,10 +197,10 @@ live translation in the reader's language, which includes a person agreeing for 
 who sees no summaries, or when any listed summary is translated. Then the page draws one notice
 above the list, saying the documents are shown in translation, that the original is what the
 person agrees to and in which language it is written, and every row gets a "Read the original"
-link to the version's page with `?original=1`. For a reader in the main language, a reader no
-translation fits, and a site that offers only its main language, the page is as it was, with no
-notice, no link and no extra query. Otherwise it makes one more query, for the translations of
-every row and every listed summary together.
+link to the version's page with `?original=1`. For a reader no translation fits, the page is as it
+was, with no notice and no link. A site that offers only its main language, and a reader in the
+main language, make no extra query either. Otherwise the page makes one more query, for the
+translations of every row and every listed summary together, whether or not it finds one.
 
 **What a translated page records.** Every acceptance made by submitting a page that showed
 translated text keeps the notice, as the words the page printed, and a language: the language of

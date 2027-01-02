@@ -165,8 +165,9 @@ When a submission carries a translation that no longer matches (D5), the entry i
 agreed. `AgreementView.get_shown()` is given the entries that still match, so a change under one
 document never puts a language on an acceptance for a translation the person was not shown. The
 submitted page still counts as one that carried the notice: an acceptance of an original-only document,
-made in a submission where another document's translation was put live after the page was drawn, records
-the notice and the language the page was drawn in (FR-010).
+made in a submission where another document's translation was corrected after the page was drawn,
+records the notice and the language the page was drawn in (FR-010). A translation first put live after
+the page was drawn leaves nothing drawn to count, and the page showed only the original (FR-012).
 
 **ADR:** none — a detail of one page, sealed inside one view.
 

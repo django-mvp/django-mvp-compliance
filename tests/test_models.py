@@ -1777,33 +1777,6 @@ class TestAcceptanceShown:
 
         assert not Acceptance.objects.exists()
 
-    def test_a_recorded_notice_is_unchanged_when_the_catalogue_is_reworded(
-        self, user, published_version
-    ):
-        catalogue = translation.trans_real.translation("de")._catalog
-        with translation.override("de"):
-            wording = translation.gettext(
-                "This is the original, written in %(language)s. A translation in "
-                "%(translation)s is available."
-            )
-        Acceptance.objects.record(
-            user, published_version, shown=TranslationShown(wording, "de")
-        )
-        key = (
-            "This is the original, written in %(language)s. A translation in "
-            "%(translation)s is available."
-        )
-        catalogue[key] = "Reworded since."
-        try:
-            with translation.override("de"):
-                assert translation.gettext(key) == "Reworded since."
-            stored = Acceptance.objects.get()
-        finally:
-            catalogue[key] = wording
-
-        assert stored.translation_notice == wording
-        assert stored.translation_notice != "Reworded since."
-
 
 @pytest.mark.django_db
 class TestRecordMany:
