@@ -45,8 +45,8 @@ msgid "No version in force"
 msgstr "No version in force"
 
 #: mvp_compliance/admin.py:380
-#: mvp_compliance/templates/cotton/compliance/outstanding.html:21
-#: mvp_compliance/templates/cotton/compliance/outstanding.html:41
+#: mvp_compliance/templates/cotton/compliance/outstanding.html:23
+#: mvp_compliance/templates/cotton/compliance/outstanding.html:52
 #, python-format
 msgid "Version %(number)s"
 msgstr "Version %(number)s"
@@ -457,7 +457,7 @@ msgstr "Privacy"
 msgid "Agreements"
 msgstr "Agreements"
 
-#: mvp_compliance/menus.py:31 mvp_compliance/views.py:740
+#: mvp_compliance/menus.py:31 mvp_compliance/views.py:930
 msgid "Your data"
 msgstr "Your data"
 
@@ -1021,7 +1021,7 @@ msgstr "everything held about a person"
 msgid "Can produce everything held about a person"
 msgstr "Can produce everything held about a person"
 
-#: mvp_compliance/personal_data.py:278 mvp_compliance/views.py:431
+#: mvp_compliance/personal_data.py:278 mvp_compliance/views.py:432
 msgid "Documents you agreed to"
 msgstr "Documents you agreed to"
 
@@ -1064,7 +1064,7 @@ msgstr "Documents you agreed to"
 msgid "The wording you agreed to"
 msgstr "The wording you agreed to"
 
-#: mvp_compliance/reading.py:146
+#: mvp_compliance/reading.py:156
 #, python-format
 msgid ""
 "This text is a translation. The original, written in %(language)s, is the "
@@ -1073,11 +1073,12 @@ msgstr ""
 "This text is a translation. The original, written in %(language)s, is the "
 "text that governs."
 
-#: mvp_compliance/reading.py:151 mvp_compliance/reading.py:193
+#: mvp_compliance/reading.py:161 mvp_compliance/reading.py:203
+#: mvp_compliance/templates/cotton/compliance/outstanding.html:36
 msgid "Read the original"
 msgstr "Read the original"
 
-#: mvp_compliance/reading.py:170
+#: mvp_compliance/reading.py:180
 #, python-format
 msgid ""
 "This is the original, written in %(language)s. A translation in "
@@ -1086,11 +1087,11 @@ msgstr ""
 "This is the original, written in %(language)s. A translation in "
 "%(translation)s is available."
 
-#: mvp_compliance/reading.py:176
+#: mvp_compliance/reading.py:186
 msgid "Read the translation"
 msgstr "Read the translation"
 
-#: mvp_compliance/reading.py:196
+#: mvp_compliance/reading.py:206
 #, python-format
 msgid ""
 "Some of the documents below are shown in translation. What you agree to is "
@@ -1251,35 +1252,40 @@ msgstr ""
 msgid "No value"
 msgstr "No value"
 
-#: mvp_compliance/templates/cotton/compliance/outstanding.html:17
+#: mvp_compliance/templates/cotton/compliance/outstanding.html:19
 msgid "Optional"
 msgstr "Optional"
 
-#: mvp_compliance/templates/cotton/compliance/outstanding.html:19
+#: mvp_compliance/templates/cotton/compliance/outstanding.html:21
 msgid "Required"
 msgstr "Required"
 
-#: mvp_compliance/templates/cotton/compliance/outstanding.html:27
+#: mvp_compliance/templates/cotton/compliance/outstanding.html:30
 msgid "View document in full"
 msgstr "View document in full"
 
-#: mvp_compliance/templates/cotton/compliance/outstanding.html:27
-#: mvp_compliance/templates/cotton/compliance/outstanding.html:33
+#: mvp_compliance/templates/cotton/compliance/outstanding.html:30
+#: mvp_compliance/templates/cotton/compliance/outstanding.html:36
+#: mvp_compliance/templates/cotton/compliance/outstanding.html:43
 msgid "(opens in a new tab)"
 msgstr "(opens in a new tab)"
 
-#: mvp_compliance/templates/cotton/compliance/outstanding.html:33
+#: mvp_compliance/templates/cotton/compliance/outstanding.html:43
 #: mvp_compliance/templates/mvp_compliance/agreed_documents.html:18
 #: mvp_compliance/templates/mvp_compliance/document_detail.html:41
 #: mvp_compliance/templates/mvp_compliance/document_detail.html:64
 msgid "See what's changed"
 msgstr "See what's changed"
 
-#: mvp_compliance/templates/cotton/compliance/outstanding.html:37
+#: mvp_compliance/templates/cotton/compliance/outstanding.html:47
 msgid "What changed since you last agreed"
 msgstr "What changed since you last agreed"
 
-#: mvp_compliance/templates/cotton/compliance/outstanding.html:49
+#: mvp_compliance/templates/cotton/compliance/outstanding.html:53
+msgid "Not translated"
+msgstr "Not translated"
+
+#: mvp_compliance/templates/cotton/compliance/outstanding.html:62
 msgid "I agree"
 msgstr "I agree"
 
@@ -1371,11 +1377,11 @@ msgid ""
 msgstr ""
 "A document changed while you were reading. Check the list and submit again."
 
-#: mvp_compliance/templates/mvp_compliance/agreement.html:47
+#: mvp_compliance/templates/mvp_compliance/agreement.html:54
 msgid "Agree and continue"
 msgstr "Agree and continue"
 
-#: mvp_compliance/templates/mvp_compliance/agreement.html:49
+#: mvp_compliance/templates/mvp_compliance/agreement.html:56
 msgid "Continue"
 msgstr "Continue"
 
@@ -1400,7 +1406,7 @@ msgstr "From v%(number)s"
 #: mvp_compliance/templates/mvp_compliance/comparison.html:48
 #: mvp_compliance/templates/mvp_compliance/document_detail.html:33
 #: mvp_compliance/templates/mvp_compliance/document_detail.html:50
-#: mvp_compliance/views.py:233
+#: mvp_compliance/views.py:234
 #, python-format
 msgid "v%(number)s - %(date)s"
 msgstr "v%(number)s - %(date)s"
@@ -1544,7 +1550,7 @@ msgstr ""
 "address you agreed from, on a site that records it."
 
 #: mvp_compliance/templates/mvp_compliance/delete_account.html:57
-#: mvp_compliance/views.py:849
+#: mvp_compliance/views.py:1039
 msgid "Delete your account"
 msgstr "Delete your account"
 
@@ -1692,38 +1698,38 @@ msgstr ""
 "The copy is a single .zip file. Inside it is a page you can open in any web "
 "browser, and the same records in a JSON file for use in other software."
 
-#: mvp_compliance/views.py:216 mvp_compliance/views.py:300
-#: mvp_compliance/views.py:320
+#: mvp_compliance/views.py:217 mvp_compliance/views.py:301
+#: mvp_compliance/views.py:321
 msgid "No version found"
 msgstr "No version found"
 
-#: mvp_compliance/views.py:248
+#: mvp_compliance/views.py:249
 #, python-format
 msgid "%(published)s · Agreed on %(date)s"
 msgstr "%(published)s · Agreed on %(date)s"
 
-#: mvp_compliance/views.py:328
+#: mvp_compliance/views.py:329
 #, python-format
 msgid "Changes from v%(older)s to v%(newer)s"
 msgstr "Changes from v%(older)s to v%(newer)s"
 
-#: mvp_compliance/views.py:340
+#: mvp_compliance/views.py:341
 msgid "Compare versions"
 msgstr "Compare versions"
 
-#: mvp_compliance/views.py:403
+#: mvp_compliance/views.py:404
 msgid "No account area"
 msgstr "No account area"
 
-#: mvp_compliance/views.py:405
+#: mvp_compliance/views.py:406
 msgid "No confirmation page"
 msgstr "No confirmation page"
 
-#: mvp_compliance/views.py:411
+#: mvp_compliance/views.py:412
 msgid "Account Center"
 msgstr "Account Center"
 
-#: mvp_compliance/views.py:433
+#: mvp_compliance/views.py:434
 msgid ""
 "Each version you accepted on this site, and the date you accepted it. Open a "
 "version to read it exactly as it was."
@@ -1731,11 +1737,11 @@ msgstr ""
 "Each version you accepted on this site, and the date you accepted it. Open a "
 "version to read it exactly as it was."
 
-#: mvp_compliance/views.py:499
+#: mvp_compliance/views.py:504
 msgid "Documents to agree to"
 msgstr "Documents to agree to"
 
-#: mvp_compliance/views.py:511
+#: mvp_compliance/views.py:521
 msgid ""
 "You will not be able to use the app without agreeing to all required "
 "documents."
@@ -1743,20 +1749,20 @@ msgstr ""
 "You will not be able to use the app without agreeing to all required "
 "documents."
 
-#: mvp_compliance/views.py:514
+#: mvp_compliance/views.py:524
 msgid "Agreeing is optional."
 msgstr "Agreeing is optional."
 
-#: mvp_compliance/views.py:742
+#: mvp_compliance/views.py:932
 msgid ""
 "Download a copy of the records this site lists about you, as a single file."
 msgstr "Download a copy of what this site holds about you, as a single file."
 
-#: mvp_compliance/views.py:850
+#: mvp_compliance/views.py:1040
 msgid "Delete your account and the records listed below."
 msgstr "Remove your account and what this site holds about you."
 
-#: mvp_compliance/views.py:940
+#: mvp_compliance/views.py:1130
 msgid "Your account has been deleted"
 msgstr "Your account has been deleted"
 
