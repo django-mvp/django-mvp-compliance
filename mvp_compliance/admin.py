@@ -25,10 +25,26 @@ from mvp_compliance.models import (
     TranslationQuerySet,
     Version,
     language_name,
+    main_language,
     offered_languages,
 )
 from mvp_compliance.records import produce, resolve_subject
 from mvp_compliance.rendering import render_markdown
+
+
+def kept_language_note(code: str) -> str:
+    """Say why a translation in ``code`` is kept but no longer offered (FS-003 US-16).
+
+    Args:
+        code: The language of a translation the site no longer offers.
+
+    Returns:
+        That the language became the site's main one, or that the site no
+        longer offers it.
+    """
+    if code == main_language():
+        return _("This is now the site's main language.")
+    return _("The site no longer offers this language.")
 
 
 class MissingTranslationFilter(admin.SimpleListFilter):
@@ -500,7 +516,7 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
 
         A translation in a language the site no longer offers, or that has
         become the main language, is kept and listed with a ``data-`` hook
-        marking it.
+        marking it and a note saying which of the two it is.
 
         Args:
             version: The pending or published version the page shows.
@@ -578,13 +594,16 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
                 )
             )
         return format_html(
-            '<li data-translation-language="{}"{}>{}: {}</li>',
+            '<li data-translation-language="{}"{}>{}: {}{}</li>',
             code,
             mark_safe(" data-translation-kept") if kept else "",
             name,
             format_html_join(" ", "{}", [(link,) for link in links])
             if links
             else _("No translation"),
+            format_html(' <span class="help">{}</span>', kept_language_note(code))
+            if kept
+            else "",
         )
 
     @admin.display(description=_("number"), ordering="published_at")
@@ -919,6 +938,7 @@ class TranslationAdmin(RowPagesMixin, admin.ModelAdmin):
     form = TranslationForm
     readonly_fields = [
         "translating",
+        "language_offered",
         "status",
         "live_since",
         "put_live_by",
@@ -955,6 +975,18 @@ class TranslationAdmin(RowPagesMixin, admin.ModelAdmin):
             "version": translation.version,
             "language": translation.language_name,
         }
+
+    @admin.display(description=_("Language offered"))
+    def language_offered(self, translation: Translation) -> str:
+        """Say why the site no longer offers this wording's language (FS-003 US-16).
+
+        Args:
+            translation: A wording in a language the site no longer offers.
+
+        Returns:
+            The reason, in words.
+        """
+        return kept_language_note(translation.language)
 
     @admin.display(description=_("Live since"))
     def live_since(self, translation: Translation):
@@ -1017,6 +1049,8 @@ class TranslationAdmin(RowPagesMixin, admin.ModelAdmin):
             version = obj.version
         if version is not None and not version.summary.strip():
             fields.remove("summary")
+        if obj is not None and not obj.is_offered:
+            fields.insert(fields.index("translating") + 1, "language_offered")
         return fields
 
     def has_change_permission(self, request, obj=None):

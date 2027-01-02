@@ -55,6 +55,11 @@ PO_PLURAL_ENTRY_RE = re.compile(
 PO_LINE_RE = re.compile(r'"((?:[^"\\]|\\.)*)"')
 
 
+#: What a kept translation's row and page say about its language (FS-003 US-16).
+NO_LONGER_OFFERED = "The site no longer offers this language."
+NOW_MAIN = "This is now the site&#x27;s main language."
+
+
 def catalog_entries() -> list[tuple[str, str]]:
     """Every ``(msgid, msgstr)`` pair in the shipped English catalog.
 
@@ -2146,6 +2151,37 @@ def add_translation_url(version, language="de") -> str:
 @pytest.mark.urls(__name__)
 @pytest.mark.usefixtures("site_languages")
 class TestTranslationAdmin:
+    @pytest.mark.usefixtures("site_languages")
+    @pytest.mark.parametrize(
+        ("changed", "said", "not_said"),
+        [
+            ({"LANGUAGES": [("en", "English")]}, NO_LONGER_OFFERED, NOW_MAIN),
+            ({"LANGUAGE_CODE": "de"}, NOW_MAIN, NO_LONGER_OFFERED),
+            ({}, None, None),
+        ],
+        ids=["no-longer-listed", "now-main", "offered"],
+    )
+    def test_a_translations_own_page_says_whether_its_language_is_offered(
+        self, client, translator, changed, said, not_said
+    ) -> None:
+        # FS-003 US-16, scenario 3.
+        client.force_login(translator)
+        german = put_live(locked(), "de")
+
+        with override_settings(**changed):
+            response = client.get(
+                reverse("admin:mvp_compliance_translation_change", args=[german.pk])
+            )
+
+        content = response.content.decode()
+        assert response.status_code == 200
+        if said is None:
+            assert NO_LONGER_OFFERED not in content
+            assert NOW_MAIN not in content
+        else:
+            assert said in content
+            assert not_said not in content
+
     @pytest.mark.parametrize("state", ["pending", "published"])
     def test_a_translation_is_added_from_a_pending_or_published_version(
         self, client, translator, state
@@ -2486,6 +2522,17 @@ def put_live(version, language):
     return translation
 
 
+def listed_row_text(content: bytes, language: str) -> str:
+    """The whole row a page gives one language, tags included."""
+    match = re.search(
+        rf'<li[^>]*data-translation-language="{language}"[^>]*>.*?</li>',
+        content.decode(),
+        re.DOTALL,
+    )
+    assert match, f"no row for {language}"
+    return match.group(0)
+
+
 def listed_row(content: bytes, language: str) -> str:
     """The opening tag of the row a page gives one language."""
     match = re.search(
@@ -2663,6 +2710,56 @@ class TestVersionTranslations:
 
         assert "data-translation-kept" in listed_row(response.content, "de")
         assert "data-translation-kept" not in listed_row(response.content, "en")
+
+    @pytest.mark.usefixtures("site_languages")
+    def test_a_kept_translation_says_the_site_no_longer_offers_its_language(
+        self, client, editor
+    ) -> None:
+        # FS-003 US-16, scenario 1.
+        client.force_login(editor)
+        version = locked()
+        put_live(version, "de")
+
+        with override_settings(LANGUAGES=[("en", "English")]):
+            response = client.get(
+                reverse("admin:mvp_compliance_version_change", args=[version.pk])
+            )
+
+        row = listed_row_text(response.content, "de")
+        assert NO_LONGER_OFFERED in row
+        assert NOW_MAIN not in row
+
+    @pytest.mark.usefixtures("site_languages")
+    def test_a_kept_translation_says_its_language_is_now_the_main_one(
+        self, client, editor
+    ) -> None:
+        # FS-003 US-16, scenario 2.
+        client.force_login(editor)
+        version = locked()
+        put_live(version, "de")
+
+        with override_settings(LANGUAGE_CODE="de"):
+            response = client.get(
+                reverse("admin:mvp_compliance_version_change", args=[version.pk])
+            )
+
+        row = listed_row_text(response.content, "de")
+        assert NOW_MAIN in row
+        assert NO_LONGER_OFFERED not in row
+
+    @pytest.mark.usefixtures("site_languages")
+    def test_an_offered_language_carries_no_note(self, client, editor) -> None:
+        client.force_login(editor)
+        version = locked()
+        put_live(version, "de")
+
+        response = client.get(
+            reverse("admin:mvp_compliance_version_change", args=[version.pk])
+        )
+
+        row = listed_row_text(response.content, "de")
+        assert NO_LONGER_OFFERED not in row
+        assert NOW_MAIN not in row
 
     @pytest.mark.usefixtures("site_languages")
     def test_an_offered_language_is_not_flagged_as_kept(self, client, editor) -> None:

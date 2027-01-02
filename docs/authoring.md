@@ -182,6 +182,12 @@ there is nothing fixed yet to translate. **Missing a translation** on the versio
 to the versions that lack a current translation in some offered language, or in one language when
 that is chosen.
 
+A translation in a language the site stops offering is kept. This happens when the language is
+taken out of `LANGUAGES`, or when `LANGUAGE_CODE` changes so that it becomes the main language.
+Its row is listed after the offered languages with no **Add** or **Correct** link, and says why:
+"The site no longer offers this language." or "This is now the site's main language." The
+translation's own page says the same under **Language offered**.
+
 The add page for a translation is opened from that row, and says which version and language it is
 for. A translation has a Markdown field, with the same editor as a version, and a summary field
 when the version has a summary to translate. It starts empty, or from the current wording when
