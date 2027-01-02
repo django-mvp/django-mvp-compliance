@@ -37,13 +37,12 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="acceptance",
             constraint=models.CheckConstraint(
-                condition=models.Q(
-                    models.Q(("language", ""), ("translation_notice", "")),
-                    models.Q(
-                        models.Q(("language", ""), _negated=True),
-                        models.Q(("translation_notice", ""), _negated=True),
-                    ),
-                    _connector="OR",
+                condition=(
+                    models.Q(language="", translation_notice="")
+                    | (
+                        ~models.Q(language="")
+                        & ~models.Q(translation_notice="")
+                    )
                 ),
                 name="acceptance_language_with_its_notice",
             ),

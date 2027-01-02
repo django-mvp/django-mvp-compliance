@@ -721,7 +721,7 @@ class TestAgreementsGivenOnATranslation:
         self.user = user
 
     def names(self, section):
-        return [name for name, _label in section.columns]
+        return [column[0] for column in section.columns]
 
     def test_the_section_adds_the_four_columns_when_an_acceptance_holds_a_language(
         self,

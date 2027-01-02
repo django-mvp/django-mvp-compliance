@@ -581,7 +581,7 @@ class TestDocumentInTheReadersLanguage:
         assert wrapped_in(content, "de", row.html)
 
     def test_the_notice_is_drawn_with_a_link_to_the_original(self, client):
-        version, _row = translated(DocumentFactory())
+        version = translated(DocumentFactory())[0]
         address = document_address(version.document)
         notice = TranslationNotice.for_document(ReaderLanguage("de"))
 
@@ -607,7 +607,7 @@ class TestDocumentInTheReadersLanguage:
         assert response.context["original_url"] == ""
 
     def test_the_original_leads_back_to_the_translation(self, client):
-        version, _row = translated(DocumentFactory())
+        version = translated(DocumentFactory())[0]
         address = document_address(version.document)
         notice = TranslationNotice.for_original(ReaderLanguage("de"), "de")
 
@@ -670,7 +670,7 @@ class TestDocumentInTheReadersLanguage:
 
     def test_a_version_is_served_its_own_translation_never_another(self, client):
         document = DocumentFactory()
-        first, _row = translated(document, "First wording", "Erster Text")
+        first = translated(document, "First wording", "Erster Text")[0]
         published(document, "Second wording")
 
         response = read_in(client, "de", document_address(document))
@@ -746,7 +746,7 @@ class TestDocumentInTheReadersLanguage:
     ):
         plain = DocumentFactory()
         published(plain)
-        version, _row = translated(DocumentFactory())
+        version = translated(DocumentFactory())[0]
         address = document_address(version.document)
         read_in(client, "de", document_address(plain))  # warm caches
 
@@ -3201,7 +3201,7 @@ class TestAgreementInTheReadersLanguage:
         assert response.context["notice"] == self.notice()
 
     def test_each_row_has_a_link_to_the_original_of_its_version(self, signed_in):
-        first, _row = german_version(DocumentFactory(name="A first"))
+        first = german_version(DocumentFactory(name="A first"))[0]
         second = published(DocumentFactory(name="B second"))
 
         response = self.open_in(signed_in)
@@ -3304,7 +3304,7 @@ class TestAgreementInTheReadersLanguage:
     def test_agreeing_records_the_language_and_the_notice_as_printed(
         self, signed_in, user
     ):
-        version, _row = german_version(DocumentFactory())
+        version = german_version(DocumentFactory())[0]
         opened = self.open_in(signed_in)
 
         response = drawn_as(signed_in, opened)
@@ -3355,7 +3355,7 @@ class TestAgreementInTheReadersLanguage:
     def test_every_acceptance_from_a_translated_page_carries_the_notice(
         self, signed_in
     ):
-        translated_version, _row = german_version(DocumentFactory(name="A"))
+        translated_version = german_version(DocumentFactory(name="A"))[0]
         original = published(DocumentFactory(name="B"))
         opened = self.open_in(signed_in)
 
@@ -3382,7 +3382,7 @@ class TestAgreementInTheReadersLanguage:
         assert acceptance.translation_notice == self.notice().text
 
     def test_a_translation_corrected_before_submitting_records_nothing(self, signed_in):
-        version, _row = german_version(DocumentFactory())
+        version = german_version(DocumentFactory())[0]
         opened = self.open_in(signed_in)
         corrected = TranslationFactory(
             version=version, language="de", markdown="Korrigiert", live=True
@@ -3413,7 +3413,7 @@ class TestAgreementInTheReadersLanguage:
     ):
         document = DocumentFactory()
         Acceptance.objects.record(user, published(document, "First"))
-        version, _row = german_version(document, "Change", "Änderung")
+        version = german_version(document, "Change", "Änderung")[0]
         opened = self.open_in(signed_in)
         TranslationFactory(
             version=version, language="de", summary="Korrigiert", live=True
@@ -3428,8 +3428,8 @@ class TestAgreementInTheReadersLanguage:
     def test_only_the_document_whose_translation_changed_is_left_unrecorded(
         self, signed_in
     ):
-        stale, _row = german_version(DocumentFactory(name="A"))
-        steady, _other = german_version(DocumentFactory(name="B"))
+        stale = german_version(DocumentFactory(name="A"))[0]
+        steady = german_version(DocumentFactory(name="B"))[0]
         opened = self.open_in(signed_in)
         TranslationFactory(version=stale, language="de", markdown="Neu", live=True)
 
@@ -3442,7 +3442,7 @@ class TestAgreementInTheReadersLanguage:
     def test_an_original_agreed_beside_a_changed_translation_still_records_the_notice(
         self, signed_in
     ):
-        stale, _row = german_version(DocumentFactory(name="A"))
+        stale = german_version(DocumentFactory(name="A"))[0]
         original = published(DocumentFactory(name="B"))
         opened = self.open_in(signed_in)
         TranslationFactory(version=stale, language="de", markdown="Neu", live=True)
@@ -3456,7 +3456,7 @@ class TestAgreementInTheReadersLanguage:
     def test_a_change_to_an_optional_document_alone_goes_on_as_it_does_today(
         self, signed_in, optional
     ):
-        version, _row = german_version(DocumentFactory())
+        version = german_version(DocumentFactory())[0]
         optional.add(version.document.pk)
         opened = self.open_in(signed_in)
         TranslationFactory(version=version, language="de", markdown="Neu", live=True)
@@ -3530,7 +3530,7 @@ class TestAgreementInTheReadersLanguage:
     def test_a_submission_without_the_fields_is_recorded_as_the_original(
         self, signed_in
     ):
-        version, _row = german_version(DocumentFactory())
+        version = german_version(DocumentFactory())[0]
         ids = [version.pk]
 
         with translation.override("de"):

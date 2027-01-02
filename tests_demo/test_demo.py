@@ -161,7 +161,7 @@ def read_in(client, language, row):
 
 
 def test_every_live_translation_is_served_to_a_reader_in_its_language(client):
-    offered = {code for code, _name in offered_languages()}
+    offered = {language[0] for language in offered_languages()}
     live = Translation.objects.live().select_related("version__document")
     served = [row for row in live if row.language in offered]
     failures = []
@@ -219,7 +219,7 @@ def test_a_person_asked_to_agree_in_english_is_shown_the_original_with_no_notice
 
 
 def test_a_translation_in_a_language_the_demo_does_not_offer_is_never_served(client):
-    offered = {code for code, _name in offered_languages()}
+    offered = {language[0] for language in offered_languages()}
     unserved = [
         row for row in Translation.objects.live() if row.language not in offered
     ]
