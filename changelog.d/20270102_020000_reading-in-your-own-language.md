@@ -1,3 +1,9 @@
 ### Added
 
 - A document's page is served in the reader's own language when a translation of the version shown is live in it: the translation's stored HTML, marked with its own `lang`, under a notice that says it is a translation, that the original governs, and links to the original. A regional reader (`de-at`) is served the general translation (`de`). `?original=1`, beside `?version=` where one is given, serves the version's own wording at the same address, with a link back to the translation. A site that offers no language besides its main language is served as before, with no extra query. A project's own `document_detail.html` receives `reading`, `notice`, `original_url` and `translation_url`, and still renders the original when it ignores them.
+- An acceptance given on a page that showed translated text now keeps two more pieces of data with it: the language of the translation the person read (`Acceptance.language`, for example `de`) and the words of the notice that told them it was a translation and that the original governs (`Acceptance.translation_notice`). Both are written once with the acceptance, are empty when the person was shown the original, and are never edited afterwards. The notice is kept as plain text, so rewording it later changes nothing already recorded. An acceptance recorded before this release reads as given on the original. A new migration, `0005_acceptance_language_and_notice`, adds the two columns and leaves every existing row as it was.
+- `mvp_compliance.models.Shown` holds the notice and language to keep, with the language of the translation shown for each version's own text.
+
+### Changed
+
+- `Acceptance.objects.record()` and `Acceptance.objects.record_many()` take an optional `shown` argument, a `Shown`. Called without it they record exactly what they did before.
