@@ -2088,7 +2088,7 @@ def keep_or_remove_acceptances(
 
 @dataclasses.dataclass(frozen=True)
 class Shown:
-    """What a page showed a person when they accepted: a translation notice and the language.
+    """The translation notice and language a person was shown when they accepted.
 
     Passed to ``Acceptance.objects.record()`` and ``record_many()`` so the
     acceptance keeps, as plain text, the notice that told the person the text
