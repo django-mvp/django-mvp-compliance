@@ -20,6 +20,7 @@ from django.contrib.auth.models import AbstractBaseUser
 from django.contrib.staticfiles import finders
 from django.core.exceptions import ImproperlyConfigured
 from django.core.serializers.json import DjangoJSONEncoder
+from django.core.signals import setting_changed
 from django.db import models
 from django.db.models.fields.files import FieldFile
 from django.template.loader import render_to_string
@@ -372,22 +373,113 @@ class AgreementsPersonalData(PersonalData):
         )
 
 
+class DeclaredPersonalData:
+    """What the project declares it holds about a person, read once per process.
+
+    The kinds listed in ``MVP_COMPLIANCE_PERSONAL_DATA`` are imported the first
+    time they are asked about and kept until the setting changes, so the
+    account-area menu and the URLconf ask without importing anything again.
+    Each read still hands out new instances. A kind that fails to import is
+    not kept, and is logged rather than swallowed.
+    """
+
+    #: The declared kinds' classes, once imported.
+    loaded: list[type] | None = None
+
+    @classmethod
+    def clear(cls, *, setting: str = "", **kwargs: Any) -> None:
+        """Forget the kept classes when the declaration changes.
+
+        Connected to ``setting_changed``, so ``override_settings`` is honoured.
+
+        Args:
+            setting: The name of the setting that changed.
+            **kwargs: The rest of the signal's arguments.
+        """
+        if setting in ("", "MVP_COMPLIANCE_PERSONAL_DATA"):
+            cls.loaded = None
+
+    @staticmethod
+    def declared() -> bool:
+        """Say whether the project declares what it holds about a person.
+
+        Returns:
+            ``True`` while ``MVP_COMPLIANCE_PERSONAL_DATA`` is set, an empty
+            list included, and ``False`` while it is absent. Nothing declared
+            is imported.
+        """
+        return personal_data_paths() is not None
+
+    @classmethod
+    def kinds(cls) -> list[PersonalData] | None:
+        """Return an instance of each declared kind.
+
+        Returns:
+            One instance of each kind in the order declared: ``None`` while the
+            setting is absent and ``[]`` when it is empty.
+        """
+        paths = personal_data_paths()
+        if paths is None:
+            return None
+        if cls.loaded is None:
+            cls.loaded = [import_string(path) for path in paths]
+        return [kind() for kind in cls.loaded]
+
+    @staticmethod
+    def path(kind: PersonalData) -> str:
+        """Name a kind by its dotted path.
+
+        Args:
+            kind: A declared kind.
+
+        Returns:
+            The module and qualified name of its class.
+        """
+        return f"{type(kind).__module__}.{type(kind).__qualname__}"
+
+    @classmethod
+    def deletion_offered(cls) -> bool:
+        """Say whether the project has declared how every kind it holds is deleted.
+
+        Returns:
+            ``True`` when ``MVP_COMPLIANCE_PERSONAL_DATA`` lists at least one
+            kind and every kind says how it is erased. ``False`` otherwise,
+            including when a kind cannot be imported, which is logged once for
+            each distinct failure and which the system check reports.
+        """
+        try:
+            kinds = cls.kinds()
+            return bool(kinds) and all(
+                isinstance(kind, PersonalData) and kind.says_how_erased
+                for kind in kinds  # type: ignore[union-attr]
+            )
+        except Exception as failure:
+            # The menu asks on every request, so a failure is logged once for
+            # each distinct message, with its traceback, and not again.
+            message = repr(failure)
+            if message not in logged_failures:
+                logged_failures.add(message)
+                logger.exception(
+                    "A kind declared in MVP_COMPLIANCE_PERSONAL_DATA cannot be "
+                    "loaded, so the delete page is not offered"
+                )
+            return False
+
+
+setting_changed.connect(DeclaredPersonalData.clear, weak=False)
+
+
 def get_personal_data() -> list[PersonalData] | None:
-    """Read the kinds the project declares.
+    """Read the kinds the project declares; see ``DeclaredPersonalData.kinds``.
 
     Returns:
-        An instance of each kind in the order declared in
-        ``MVP_COMPLIANCE_PERSONAL_DATA``: ``None`` while the setting is absent
-        and ``[]`` when it is empty.
+        An instance of each declared kind, ``None`` while the setting is absent.
     """
-    paths = personal_data_paths()
-    if paths is None:
-        return None
-    return [import_string(path)() for path in paths]
+    return DeclaredPersonalData.kinds()
 
 
 def kind_path(kind: PersonalData) -> str:
-    """Name a kind by its dotted path.
+    """Name a kind by its dotted path; see ``DeclaredPersonalData.path``.
 
     Args:
         kind: A declared kind.
@@ -395,45 +487,25 @@ def kind_path(kind: PersonalData) -> str:
     Returns:
         The module and qualified name of its class.
     """
-    return f"{type(kind).__module__}.{type(kind).__qualname__}"
+    return DeclaredPersonalData.path(kind)
 
 
 def personal_data_declared() -> bool:
-    """Say whether the project declares what it holds about a person.
+    """Say whether the project declares what it holds; see ``DeclaredPersonalData``.
 
     Returns:
-        ``True`` while ``MVP_COMPLIANCE_PERSONAL_DATA`` is set, an empty list
-        included, and ``False`` while it is absent. Nothing declared is imported.
+        Whether ``MVP_COMPLIANCE_PERSONAL_DATA`` is set.
     """
-    return personal_data_paths() is not None
+    return DeclaredPersonalData.declared()
 
 
 def deletion_offered() -> bool:
-    """Say whether the project has declared how every kind it holds is deleted.
+    """Say whether deletion is offered; see ``DeclaredPersonalData.deletion_offered``.
 
     Returns:
-        ``True`` when ``MVP_COMPLIANCE_PERSONAL_DATA`` lists at least one kind
-        and every kind says how it is erased. ``False`` otherwise, including
-        when a kind cannot be imported, which is logged and which the system
-        check reports.
+        Whether every declared kind says how it is erased.
     """
-    try:
-        kinds = get_personal_data()
-        return bool(kinds) and all(
-            isinstance(kind, PersonalData) and kind.says_how_erased
-            for kind in kinds  # type: ignore[union-attr]
-        )
-    except Exception as failure:
-        # The menu asks on every request, so a failure is logged once for each
-        # distinct message, with its traceback, and not again.
-        message = repr(failure)
-        if message not in logged_failures:
-            logged_failures.add(message)
-            logger.exception(
-                "A kind declared in MVP_COMPLIANCE_PERSONAL_DATA cannot be loaded, "
-                "so the delete page is not offered"
-            )
-        return False
+    return DeclaredPersonalData.deletion_offered()
 
 
 class PersonalDataCopy:

@@ -453,11 +453,7 @@ msgstr "Type your email address to confirm."
 msgid "Privacy"
 msgstr "Privacy"
 
-#: mvp_compliance/menus.py:26
-msgid "Agreements"
-msgstr "Agreements"
-
-#: mvp_compliance/menus.py:31 mvp_compliance/views.py:940
+#: mvp_compliance/menus.py:31 mvp_compliance/views.py:641
 msgid "Your data"
 msgstr "Your data"
 
@@ -1077,7 +1073,7 @@ msgstr "Agreed on"
 
 #: mvp_compliance/personal_data.py:330
 msgid "Address you agreed from"
-msgstr "Documents you agreed to"
+msgstr "Address you agreed from"
 
 #: mvp_compliance/personal_data.py:333
 #: mvp_compliance/templates/mvp_compliance/copy/index.html:52
@@ -1280,7 +1276,7 @@ msgstr ""
 #: mvp_compliance/templates/admin/mvp_compliance/version/publish_confirmation.html:33
 #, python-format
 msgid "These translations go live with it: %(languages)s."
-msgstr "The site no longer offers this language."
+msgstr "These translations go live with it: %(languages)s."
 
 #: mvp_compliance/templates/admin/mvp_compliance/version/publish_confirmation.html:37
 msgid "Summary"
@@ -1334,10 +1330,6 @@ msgstr "What changed since you last agreed"
 #: mvp_compliance/templates/cotton/compliance/outstanding.html:53
 msgid "Not translated"
 msgstr "Not translated"
-
-#: mvp_compliance/templates/cotton/compliance/outstanding.html:62
-msgid "I agree"
-msgstr "I agree"
 
 #: mvp_compliance/templates/mvp_compliance/_agreed_version_rows.html:6
 #, python-format
@@ -1438,7 +1430,7 @@ msgstr "Continue"
 #: mvp_compliance/templates/mvp_compliance/comparison.html:4
 #, python-format
 msgid "Changes from v%(older)s to v%(newer)s, %(name)s"
-msgstr "Changes from v%(older)s to v%(newer)s"
+msgstr "Changes from v%(older)s to v%(newer)s, %(name)s"
 
 #: mvp_compliance/templates/mvp_compliance/comparison.html:11
 #: mvp_compliance/templates/mvp_compliance/comparison.html:54
@@ -1628,11 +1620,11 @@ msgstr "Cancel"
 #: mvp_compliance/templates/mvp_compliance/document_detail.html:7
 #, python-format
 msgid "%(name)s, v%(number)s (replaced)"
-msgstr "%(document)s, v%(number)s"
+msgstr "%(name)s, v%(number)s (replaced)"
 
 #: mvp_compliance/templates/mvp_compliance/document_detail.html:26
 msgid "Version shown:"
-msgstr "Version history"
+msgstr "Version shown:"
 
 #: mvp_compliance/templates/mvp_compliance/document_detail.html:46
 #, python-format
@@ -1791,26 +1783,19 @@ msgstr ""
 msgid "Documents to agree to"
 msgstr "Documents to agree to"
 
-#: mvp_compliance/views.py:521
-msgid ""
-"You will not be able to use the app without agreeing to all required "
-"documents."
-msgstr ""
-"You will not be able to use the app without agreeing to all required "
-"documents."
-
-#: mvp_compliance/views.py:524
+#: mvp_compliance/views.py:415
 msgid "Agreeing is optional."
 msgstr "Agreeing is optional."
 
 #: mvp_compliance/views.py:942
 msgid ""
 "Download a copy of the records this site lists about you, as a single file."
-msgstr "Download a copy of what this site holds about you, as a single file."
+msgstr ""
+"Download a copy of the records this site lists about you, as a single file."
 
 #: mvp_compliance/views.py:1050
 msgid "Delete your account and the records listed below."
-msgstr "Remove your account and what this site holds about you."
+msgstr "Delete your account and the records listed below."
 
 #: mvp_compliance/views.py:1140
 msgid "Your account has been deleted"
@@ -1843,3 +1828,41 @@ msgstr "Link"
 #: mvp_compliance/widgets.py:27
 msgid "Quote"
 msgstr "Quote"
+
+#: mvp_compliance/admin.py:46
+msgid "This is now the site's main language."
+msgstr "This is now the site's main language."
+
+#: mvp_compliance/admin.py:1002
+msgid "Language offered"
+msgstr "Language offered"
+
+#: mvp_compliance/forms.py:28
+msgid ""
+"The wording of this version, written in Markdown. Start headings at level 2 "
+"(##): the page shows the document's name as its title."
+msgstr ""
+"The wording of this version, written in Markdown. Start headings at level 2 "
+"(##): the page shows the document's name as its title."
+
+#: mvp_compliance/forms.py:56
+msgid ""
+"The translated wording, written in Markdown. Start headings at level 2 (##):"
+" the page shows the document's name as its title."
+msgstr ""
+"The translated wording, written in Markdown. Start headings at level 2 (##):"
+" the page shows the document's name as its title."
+
+#: mvp_compliance/templates/admin/mvp_compliance/document/change_form.html:19
+#: mvp_compliance/templates/admin/mvp_compliance/version/change_list.html:8
+msgid "Write a new version"
+msgstr "Write a new version"
+
+#: mvp_compliance/templates/cotton/compliance/outstanding.html:51
+#, python-format
+msgid "I agree<span class=\"sr-only\"> to %(name)s</span>"
+msgstr "I agree<span class=\"sr-only\"> to %(name)s</span>"
+
+#: mvp_compliance/views.py:449
+msgid "Documents marked required need your agreement before you continue."
+msgstr "Documents marked required need your agreement before you continue."

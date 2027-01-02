@@ -23,6 +23,12 @@ class VersionForm(forms.ModelForm):
         model = Version
         fields = ["document", "markdown", "summary"]
         widgets = {"markdown": MarkdownEditorWidget}
+        help_texts = {
+            "markdown": _(
+                "The wording of this version, written in Markdown. Start headings "
+                "at level 2 (##): the page shows the document's name as its title."
+            )
+        }
 
 
 class TranslationForm(forms.ModelForm):
@@ -44,6 +50,12 @@ class TranslationForm(forms.ModelForm):
         widgets = {
             "version": forms.HiddenInput,
             "markdown": MarkdownEditorWidget,
+        }
+        help_texts = {
+            "markdown": _(
+                "The translated wording, written in Markdown. Start headings at "
+                "level 2 (##): the page shows the document's name as its title."
+            )
         }
 
     def __init__(self, *args, **kwargs):
@@ -139,8 +151,6 @@ class DeleteAccountForm(forms.Form):
             else translate("To confirm, type your email address, %(expected)s")
         )
         self.fields["confirmation"].label = label % {"expected": expected}
-        # Read by delete_account.js to enable the button once it matches.
-        self.fields["confirmation"].widget.attrs["data-expected"] = expected
         if asks_username:
             self.fields["confirmation"].error_messages["required"] = translate(
                 "Type your username to confirm."

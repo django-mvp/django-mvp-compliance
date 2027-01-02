@@ -709,8 +709,8 @@ personal-data = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "django-allauth" },
     { name = "django-mvp-accounts" },
+    { name = "django-mvp-compliance", extra = ["personal-data"] },
     { name = "django-mvp-sphinx" },
     { name = "mvp-shared", extra = ["dev", "test"] },
     { name = "myst-parser" },
@@ -731,8 +731,8 @@ provides-extras = ["personal-data"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "django-allauth", specifier = ">=65.19,<66" },
     { name = "django-mvp-accounts", specifier = ">=0.6.2" },
+    { name = "django-mvp-compliance", extras = ["personal-data"] },
     { name = "django-mvp-sphinx", specifier = ">=0.13.3" },
     { name = "mvp-shared", extras = ["dev", "test"], git = "https://github.com/django-mvp/shared.git?tag=v0.8.0" },
     { name = "myst-parser", specifier = ">=4.0" },

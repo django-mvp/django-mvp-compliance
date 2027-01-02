@@ -149,7 +149,7 @@ A person who is stopped by the site-wide agreement check (FS-008) is not stopped
 
 ### Confirming
 
-The page's `get` and `post` are guarded by django-allauth's `reauthentication_required`, exactly as the copy page is, so a person who has not confirmed recently confirms on allauth's own page first, and allauth's rule is followed for an account with nothing to confirm with. A deletion sent before confirming is replayed by allauth once the person has. `csrf_protect` on the view keeps the replayed request checked. The person then types their email address, or their username when the account has none, into `DeleteAccountForm`, compared ignoring case and surrounding spaces; the field carries what it expects in `data-expected`, and `mvp_compliance/delete_account.js` keeps the "Delete my account" button disabled until it matches. A refused entry, empty or different, draws the page again with an alert above the title and the field's error, `required` or `mismatch`, and deletes nothing. The email address is asked for rather than a fixed word because it needs no translation and names the account being deleted.
+The page's `get` and `post` are guarded by django-allauth's `reauthentication_required`, exactly as the copy page is, so a person who has not confirmed recently confirms on allauth's own page first, and allauth's rule is followed for an account with nothing to confirm with. A deletion sent before confirming is replayed by allauth once the person has. `csrf_protect` on the view keeps the replayed request checked. The person then types their email address, or their username when the account has none, into `DeleteAccountForm`, compared ignoring case and surrounding spaces. The "Delete my account" button is never disabled. A refused entry, empty or different, draws the page again with an alert above the title and the field's error, `required` or `mismatch`, and deletes nothing. The email address is asked for rather than a fixed word because it needs no translation and names the account being deleted.
 
 ### The deletion
 
@@ -214,7 +214,6 @@ Full reasoning, rejected alternatives and history: [decisions.md](decisions.md).
 - `mvp_compliance/menus.py` (`MenuItem` `delete-account` under the `privacy` `MenuGroup`, with its `check`)
 - `mvp_compliance/models.py` (`acceptances_survive_account_removal`)
 - `mvp_compliance/templates/mvp_compliance/delete_account.html` (block `account.content`; `c-alert` with `data-deletion-failed` and `data-not-deleted`; `c-mvp.form`), `mvp_compliance/templates/mvp_compliance/account_deleted.html`
-- `mvp_compliance/static/mvp_compliance/delete_account.js`
 - `mvp_compliance/locale/en/LC_MESSAGES/django.po`
 - `demo/personal_data.py` (`Uploads.erase`, `Profile`)
 - Docs: `docs/how-to/delete-an-account.md`, `docs/pages.md` (The menu), `README.md`, `CONTEXT.md` (**Account deletion**, **Declared kind**), `CONSTITUTION.md` (Article XIII), `docs/adr/0029-the-package-removes-the-persons-own-account.md`, `docs/adr/0008-an-acceptance-outlives-the-account-it-names.md`, `docs/adr/0015-acceptances-are-never-erased-on-request.md`

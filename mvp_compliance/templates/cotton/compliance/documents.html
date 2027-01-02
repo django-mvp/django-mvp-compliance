@@ -1,0 +1,16 @@
+{# @description The side panel listing every readable document, shared by the document page and the comparison page. The open document is marked as the current page. #}
+{# @prop documents:list | description:"The documents to list, in the order shown." #}
+{# @prop current:object | description:"The document whose page this is, marked as the current page." #}
+{% load i18n %}
+<c-vars documents current />
+<c-mvp.page.side label="{% translate "Documents" %}" id="documents" position="start" breakpoint="lg">
+  <nav id="document-list" aria-labelledby="documents-label">
+    <ul class="menu w-full p-0">
+      {% for item in documents %}
+        <li>
+          <a href="{% url 'mvp_compliance:document' item.slug %}"{% if item.pk == current.pk %} class="menu-active" aria-current="page"{% endif %}>{{ item.name }}</a>
+        </li>
+      {% endfor %}
+    </ul>
+  </nav>
+</c-mvp.page.side>

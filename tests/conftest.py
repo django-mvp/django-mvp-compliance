@@ -2,11 +2,13 @@
 
 import importlib
 from pathlib import Path
+from urllib.parse import urlencode
 
 import pytest
 from django.contrib.auth.models import Permission
+from django.core.cache import cache
 from django.test import override_settings
-from django.urls import clear_url_caches
+from django.urls import clear_url_caches, reverse
 
 from mvp_compliance.signals import version_published
 from tests.factories import (
@@ -130,9 +132,21 @@ def document(db):
     return DocumentFactory()
 
 
+@pytest.fixture(autouse=True)
+def empty_cache():
+    """Start every test with an empty cache, so no comparison is carried over."""
+    cache.clear()
+
+
 @pytest.fixture
 def draft(db):
     return VersionFactory()
+
+
+@pytest.fixture
+def pending_version(db):
+    """A version locked for translation."""
+    return VersionFactory(pending=True)
 
 
 @pytest.fixture
@@ -228,3 +242,11 @@ def announcements(connect):
 
     connect(record)
     return received
+
+
+def agreement_address(destination=None):
+    """The page that asks, carrying ``destination`` as the address to go on to."""
+    address = reverse("mvp_compliance:agree")
+    if destination is None:
+        return address
+    return f"{address}?{urlencode({'next': destination})}"

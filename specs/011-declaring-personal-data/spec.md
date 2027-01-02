@@ -129,7 +129,7 @@ A `FileField` named in `fields` puts its file into the copy. `get_copied_file()`
 
 ### Reading the declaration in code
 
-`get_personal_data()` returns an instance of each declared kind in the order declared, `None` while the setting is absent and `[]` when it is empty. `personal_data_declared()` says whether the setting is present, an empty list included, without importing any kind; it is the condition under which the copy page is mounted (FS-012). `kind_path(kind)` returns the dotted path of a kind's class. `deletion_offered()`, which asks whether every kind says how it is deleted, is FS-013's.
+`get_personal_data()` returns an instance of each declared kind in the order declared, `None` while the setting is absent and `[]` when it is empty. `personal_data_declared()` says whether the setting is present, an empty list included, without importing any kind; it is the condition under which the copy page is mounted (FS-012). `kind_path(kind)` returns the dotted path of a kind's class. `deletion_offered()`, which asks whether every kind says how it is deleted, is FS-013's. All four wrap the class methods of `DeclaredPersonalData`, which imports the declared kinds once per process and again when the setting changes, and hands out new instances on each read.
 
 ### The checks
 

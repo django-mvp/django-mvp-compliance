@@ -284,6 +284,9 @@ of a copy, `index.html`, instead of the standard table or pairs. The template re
 kind's section. A kind with no rows is not drawn with it. `data.json` keeps the standard shape
 whatever the template does, so the two always hold the same records.
 
+The readable page itself, `mvp_compliance/copy/index.html`, is not offered for replacement. A
+kind's own `template_name` is the way to change how the copy draws it.
+
 ## Hearing about each copy
 
 The package keeps no record that a copy was made. If your site needs one, connect a receiver to
@@ -335,6 +338,13 @@ from mvp_compliance.personal_data import personal_data_declared
 if personal_data_declared():
     ...
 ```
+
+All of these read the setting through `DeclaredPersonalData`, whose class methods `kinds()`,
+`declared()`, `path()` and `deletion_offered()` they wrap. It imports the declared kinds the
+first time they are asked for and keeps the classes for the life of the process, so the account
+menu asking on every request imports nothing again. Each call still hands out new instances. It
+forgets them when the setting changes, `override_settings` in a test included. A kind that fails
+to import is not kept: `deletion_offered()` logs the failure once and answers `False`.
 
 ## The checks
 

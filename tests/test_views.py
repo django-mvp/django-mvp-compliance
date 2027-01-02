@@ -47,6 +47,7 @@ from mvp_compliance.records import produce
 from mvp_compliance.rendering import MarkdownRenderer
 from mvp_compliance.signals import account_deleted, personal_data_copied
 from mvp_compliance.views import AgreementView
+from tests.conftest import agreement_address
 from tests.factories import (
     AcceptanceFactory,
     DocumentFactory,
@@ -1549,6 +1550,7 @@ class TestPageStrings:
             "copy_value.html",
             "delete_account.html",
             "document_detail.html",
+            "documents.html",
             "index.html",
             "outstanding.html",
             "personal_data.html",
@@ -1558,7 +1560,10 @@ class TestPageStrings:
     @pytest.mark.parametrize("path", PAGE_TEMPLATES, ids=lambda path: path.name)
     def test_every_string_in_a_page_template_is_in_the_english_catalog(self, path):
         msgids = template_msgids(path)
-        catalog = {msgid for msgid, _msgstr in catalog_entries() if msgid}
+        # catalog_entries() reads the file as written, so a quote is still escaped.
+        catalog = {
+            msgid.replace('\\"', '"') for msgid, _msgstr in catalog_entries() if msgid
+        }
 
         assert msgids <= catalog
 
@@ -2158,14 +2163,6 @@ class TestWithoutTheAccountArea:
         assert response.status_code == 404
 
 
-def agreement_address(destination=None):
-    """The page that asks, carrying ``destination`` as the address to go on to."""
-    address = reverse("mvp_compliance:agree")
-    if destination is None:
-        return address
-    return f"{address}?{urlencode({'next': destination})}"
-
-
 class FormControls(HTMLParser):
     """Collects the attributes of every ``<input>`` and ``<form>`` in a page."""
 
@@ -2418,20 +2415,45 @@ class TestAgreement:
         assert shown.context["destination"] == "/"
         assert sent["Location"] == "/"
 
-    def test_the_page_carries_the_hooks_the_script_depends_on(self, signed_in):
+    def test_a_required_toggle_is_marked_required_and_not_yet_invalid(self, signed_in):
         published(DocumentFactory())
         published(DocumentFactory())
 
         response = signed_in.get(agreement_address())
 
-        page = controls(response)
-        assert "agreement" in [form.get("id") for form in page.forms]
-        toggles = [field for field in page.inputs if field.get("name") == "agree"]
+        toggles = [f for f in controls(response).inputs if f.get("name") == "agree"]
         assert len(toggles) == 2
         for toggle in toggles:
             assert "data-required" in toggle
-            assert toggle["aria-describedby"] in page.ids
-        assert static("mvp_compliance/agreement.js") in response.content.decode()
+            assert toggle["aria-required"] == "true"
+            assert "aria-invalid" not in toggle
+            assert "aria-describedby" not in toggle
+
+    def test_each_toggle_is_named_for_its_document(self, signed_in):
+        published(DocumentFactory(name="Terms of use"))
+
+        content = signed_in.get(agreement_address()).content.decode()
+
+        assert 'I agree<span class="sr-only"> to Terms of use</span>' in content
+
+    def test_a_required_toggle_left_off_is_marked_invalid_and_points_at_the_message(
+        self, signed_in
+    ):
+        agreed = published(DocumentFactory())
+        left_off = published(DocumentFactory())
+        listed = [agreed.pk, left_off.pk]
+
+        response = signed_in.post(
+            agreement_address(), {"agree": [agreed.pk], "listed": listed}
+        )
+
+        assert response.context["missing"]
+        page = controls(response)
+        assert "agreement-missing" in page.ids
+        (toggle,) = [f for f in page.inputs if f.get("name") == "agree"]
+        assert toggle["value"] == str(left_off.pk)
+        assert toggle["aria-invalid"] == "true"
+        assert toggle["aria-describedby"] == "agreement-missing"
 
     def test_a_document_created_under_the_slug_agree_does_not_take_the_address(
         self, signed_in
@@ -4936,13 +4958,13 @@ class TestDeleteAccountSubmit:
         assert "data-not-deleted" in response.content.decode()
         assert type(leaving).objects.filter(pk=leaving.pk).exists()
 
-    def test_the_button_waits_for_the_expected_text(self, client, leaving):
+    def test_opening_the_page_asks_for_confirmation_and_deletes_nothing(
+        self, client, leaving
+    ):
         response = client.get(delete_address())
 
         page = controls(response)
-        (field,) = [f for f in page.inputs if f.get("name") == "confirmation"]
-        assert field["data-expected"] == leaving.email
-        assert static("mvp_compliance/delete_account.js") in response.content.decode()
+        assert [f for f in page.inputs if f.get("name") == "confirmation"]
         assert "data-not-deleted" not in response.content.decode()
         assert Note.objects.filter(owner=leaving).count() == 1
 
@@ -5230,13 +5252,6 @@ class TestPageLead:
         self.assert_lead_drawn(client.get(delete_address()))
 
 
-def pending(document, markdown="Pending wording"):
-    """Lock a new version of ``document`` for translation and return it."""
-    version = VersionFactory(document=document, markdown=markdown)
-    version.lock_for_translation()
-    return version
-
-
 @pytest.mark.django_db
 class TestPendingIsNotPublishedToReaders:
     """A pending version is invisible to readers, as a draft is (FS-003 US-5)."""
@@ -5245,7 +5260,7 @@ class TestPendingIsNotPublishedToReaders:
         self, client, django_user_model
     ):
         document = DocumentFactory()
-        pending(document)
+        VersionFactory(document=document, markdown="Pending wording", pending=True)
         signed_in = django_user_model.objects.create_user("reader", password="pw")
         staff = django_user_model.objects.create_user(
             "editor", password="pw", is_staff=True, is_superuser=True
@@ -5262,7 +5277,7 @@ class TestPendingIsNotPublishedToReaders:
     ):
         document = DocumentFactory()
         first = published(document, "Published wording")
-        pending(document)
+        VersionFactory(document=document, markdown="Pending wording", pending=True)
 
         response = client.get(version_address(document, first.number))
 
@@ -5276,7 +5291,7 @@ class TestPendingIsNotPublishedToReaders:
     def test_a_pending_version_is_not_listed_in_the_switcher(self, client):
         document = DocumentFactory()
         published(document)
-        pending(document)
+        VersionFactory(document=document, markdown="Pending wording", pending=True)
 
         content = client.get(document_address(document)).content.decode()
 
@@ -5286,7 +5301,7 @@ class TestPendingIsNotPublishedToReaders:
     def test_a_pending_version_is_not_offered_for_comparison(self, client):
         document = DocumentFactory()
         published(document, "First wording")
-        pending(document)
+        VersionFactory(document=document, markdown="Pending wording", pending=True)
 
         content = client.get(document_address(document)).content.decode()
 
@@ -5297,7 +5312,7 @@ class TestPendingIsNotPublishedToReaders:
     ):
         document = DocumentFactory()
         current = published(document, "In force wording")
-        pending(document, "Pending wording")
+        VersionFactory(document=document, markdown="Pending wording", pending=True)
 
         response = client.get(document_address(document))
 
@@ -5307,7 +5322,11 @@ class TestPendingIsNotPublishedToReaders:
     def test_a_pending_only_document_is_absent_from_the_side_list(self, client):
         shown = DocumentFactory(name="Privacy policy")
         published(shown)
-        pending(DocumentFactory(name="Pending only"))
+        VersionFactory(
+            document=DocumentFactory(name="Pending only"),
+            markdown="Pending wording",
+            pending=True,
+        )
 
         response = client.get(document_address(shown))
 
@@ -5316,7 +5335,7 @@ class TestPendingIsNotPublishedToReaders:
 
     def test_a_notice_with_only_a_pending_version_is_not_found(self, client):
         notice = DocumentFactory(name="Impressum", kind=Document.Kind.NOTICE)
-        pending(notice)
+        VersionFactory(document=notice, markdown="Pending wording", pending=True)
 
         assert client.get(document_address(notice)).status_code == 404
 
@@ -5328,7 +5347,9 @@ class TestPendingIsNotAgreedTo:
     def test_a_document_with_only_a_pending_version_is_not_listed_to_agree_to(
         self, signed_in
     ):
-        pending(DocumentFactory())
+        VersionFactory(
+            document=DocumentFactory(), markdown="Pending wording", pending=True
+        )
         outstanding = DocumentFactory()
         published(outstanding)
 
@@ -5341,7 +5362,9 @@ class TestPendingIsNotAgreedTo:
         self, signed_in, user
     ):
         listed = published(DocumentFactory())
-        locked = pending(DocumentFactory())
+        locked = VersionFactory(
+            document=DocumentFactory(), markdown="Pending wording", pending=True
+        )
 
         response = signed_in.post(
             agreement_address(), {"agree": [locked.pk], "listed": [listed.pk]}
@@ -6005,16 +6028,3 @@ class TestProjectTemplatesForTheAccountPages:
         assert page.context["form"].expected == user.email
         assert response["Location"] == reverse("mvp_compliance:account-deleted")
         assert not type(user).objects.filter(pk=user.pk).exists()
-
-    def test_the_delete_form_keeps_the_hooks_the_page_script_reads(
-        self, declare, client, user
-    ):
-        declare("tests.kinds.DeletesNotes")
-        client.force_login(user)
-        confirm(client)
-
-        content = client.get(delete_address()).content.decode()
-
-        assert 'id="delete-account-form"' in content
-        assert f'data-expected="{user.email}"' in content
-        assert 'type="submit"' in content

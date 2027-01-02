@@ -27,6 +27,7 @@ from django.utils import timezone
 from mvp_compliance import middleware
 from mvp_compliance.middleware import CLEAR_SINCE_KEY
 from mvp_compliance.models import Acceptance, Document
+from tests.conftest import agreement_address
 from tests.factories import DocumentFactory, UserFactory, VersionFactory
 
 MIDDLEWARE = "mvp_compliance.middleware.AgreementMiddleware"
@@ -101,10 +102,6 @@ def stopped(client, version):
     user = UserFactory()
     client.force_login(user)
     return user
-
-
-def agreement_address():
-    return reverse("mvp_compliance:agree")
 
 
 def sent_to_the_page_that_asks(response):
@@ -309,6 +306,39 @@ class TestAgreementCheck:
         assert response["HX-Redirect"] == agreement_address()
         assert "Location" not in response
         assert called == []
+
+    @pytest.mark.parametrize("method", ["get", "post"])
+    @pytest.mark.parametrize("mode", ["cors", "same-origin", "no-cors"])
+    def test_a_script_request_is_refused_naming_the_page_that_asks(
+        self, client, stopped, method, mode
+    ):
+        response = getattr(client, method)(
+            "/elsewhere/", headers={"Sec-Fetch-Mode": mode}
+        )
+
+        assert response.status_code == 403
+        assert response["Agreement-Page"] == agreement_address()
+        assert "Location" not in response
+        assert "Sec-Fetch-Mode" in response["Vary"]
+        assert "no-store" in response["Cache-Control"]
+        assert called == []
+
+    def test_an_htmx_request_is_answered_for_htmx_whatever_its_fetch_mode(
+        self, client, stopped
+    ):
+        response = client.get(
+            "/elsewhere/", headers={"HX-Request": "true", "Sec-Fetch-Mode": "cors"}
+        )
+
+        assert response.status_code == 200
+        assert response["HX-Redirect"] == agreement_address()
+
+    def test_a_page_load_the_browser_marks_as_a_navigation_is_redirected(
+        self, client, stopped
+    ):
+        response = client.get("/elsewhere/", headers={"Sec-Fetch-Mode": "navigate"})
+
+        assert sent_to_the_page_that_asks(response)
 
     def test_a_boosted_link_keeps_its_return_address(self, client, stopped):
         response = client.get(

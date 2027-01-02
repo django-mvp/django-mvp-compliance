@@ -3,7 +3,10 @@
 A site that switches the check on sends every signed-in person who has not accepted the
 current version of an [enforced](models.md#enforcement) document to the page that asks them to,
 from any address on the site, and takes them back to the address they wanted once they have
-agreed. No view is marked up, so the view somebody forgets is stopped too.
+agreed. No view is marked up, so the view somebody forgets is stopped too. It sees the people
+that middleware has identified, which means session sign-in: a request authenticated by a token
+inside the view, as an API usually is, goes through
+([Requests authenticated by a token](#requests-authenticated-by-a-token)).
 
 The check is one middleware. Without it nothing here happens: a project that does not add it
 sends nobody anywhere.
@@ -194,7 +197,7 @@ about on every request, because the answer is not remembered, and that is what m
 permission away take effect on their next request. The cost is the queries Django makes to read
 that account's permissions.
 
-## A form submission, and a request for part of a page
+## A form submission, a request for part of a page, and a script
 
 Letting either through would leave a way to keep using the site without agreeing, so both are
 stopped.
@@ -217,11 +220,58 @@ A link that htmx boosts is a `GET` for a whole page, which htmx marks with `HX-B
 address, so `HX-Redirect` names the page with `next` set to the address asked for, as for any
 other link. A boosted form submission is a `POST` and carries none.
 
-Only an htmx request is recognised as a request for part of a page. Nothing marks one in general,
-so a request made by a script with `fetch()` or by another library is answered with the ordinary
-redirect, which the script follows as it would any other. A project that loads parts of a page
-with something other than htmx should keep the addresses it requests reachable, or handle the
-redirect in its script.
+**A request made by a script.** A script that sends a request with `fetch()` or a form library
+follows a redirect without telling anyone, gets the page that asks with a `200`, and would take
+that for success while the submission is lost. Browsers mark every request with `Sec-Fetch-Mode`
+([Fetch metadata](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Sec-Fetch-Mode)), and
+only a page load is `navigate`. So a request whose `Sec-Fetch-Mode` is present and is anything
+else is answered with `403` and an `Agreement-Page` header naming the page that asks. The script
+sees a failure and can send the person there:
+
+```javascript
+const response = await fetch("/notes/", { method: "POST", body });
+const agreementPage = response.headers.get("Agreement-Page");
+if (response.status === 403 && agreementPage) {
+  window.location.assign(agreementPage);
+}
+```
+
+A request with no `Sec-Fetch-Mode`, from an older browser or a client that is not a browser, is
+redirected as before, and so is every page load.
+
+## Requests authenticated by a token
+
+The check runs as a middleware, so it sees only the people an earlier middleware identified, which
+is how Django's session sign-in works. Django REST framework and similar API stacks authenticate a
+token inside the view, after every middleware has run, so when the check runs `request.user` is
+still anonymous and the request goes through. The check does not stop those requests.
+
+An API that should stop the same people asks the same questions in its own permission check: the
+accounts the check lets past (`MVP_COMPLIANCE_AGREEMENT_EXEMPT_USERS` and the
+`mvp_compliance.skip_agreement` permission), then
+`Document.objects.enforced_outstanding_for(user)`. With Django REST framework, in your project:
+
+```python
+from django.conf import settings
+from rest_framework.permissions import BasePermission
+
+from mvp_compliance.models import Document
+
+
+class HasAgreed(BasePermission):
+    message = "Agree to the site's current documents before using the API."
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not user.is_authenticated:
+            return True
+        exempt = getattr(settings, "MVP_COMPLIANCE_AGREEMENT_EXEMPT_USERS", ())
+        if user.get_username() in exempt:
+            return True
+        if user.has_perm("mvp_compliance.skip_agreement"):
+            return True
+        return not Document.objects.enforced_outstanding_for(user).exists()
+```
 
 ## The delay
 

@@ -57,6 +57,11 @@ PO_PLURAL_ENTRY_RE = re.compile(
 PO_LINE_RE = re.compile(r'"((?:[^"\\]|\\.)*)"')
 
 
+#: What a kept translation's row and page say about its language (FS-003 US-16).
+NO_LONGER_OFFERED = "The site no longer offers this language."
+NOW_MAIN = "This is now the site&#x27;s main language."
+
+
 def catalog_entries() -> list[tuple[str, str]]:
     """Every ``(msgid, msgstr)`` pair in the shipped English catalog.
 
@@ -846,6 +851,74 @@ class TestDocumentAdmin:
         assert history_url in content
         assert not VERSION_CHANGE_URL_RE.search(content)
 
+    @pytest.mark.parametrize("with_draft", [False, True])
+    def test_a_document_with_nothing_in_force_offers_to_start_a_version(
+        self, client, editor, document, with_draft
+    ) -> None:
+        # FS-002 US-9, scenario 1: the document's own page.
+        client.force_login(editor)
+        if with_draft:
+            VersionFactory(document=document, markdown="Unpublished wording")
+        add_url = escape(
+            f"{reverse('admin:mvp_compliance_version_add')}?document={document.pk}"
+        )
+
+        response = client.get(
+            reverse("admin:mvp_compliance_document_change", args=[document.pk])
+        )
+
+        assert add_url in response.content.decode()
+
+    def test_a_narrowed_history_with_nothing_in_force_offers_to_start_a_version(
+        self, client, editor, document
+    ) -> None:
+        # FS-002 US-9, scenario 1: the narrowed version history.
+        client.force_login(editor)
+        add_url = escape(
+            f"{reverse('admin:mvp_compliance_version_add')}?document={document.pk}"
+        )
+
+        response = client.get(
+            reverse("admin:mvp_compliance_version_changelist"),
+            {"document__id__exact": document.pk},
+        )
+
+        assert response.status_code == 200
+        assert add_url in response.content.decode()
+
+    def test_the_narrowed_history_of_a_document_in_force_offers_no_add_control(
+        self, client, editor, document
+    ) -> None:
+        client.force_login(editor)
+        VersionFactory(document=document, published=True)
+        add_url = reverse("admin:mvp_compliance_version_add")
+
+        response = client.get(
+            reverse("admin:mvp_compliance_version_changelist"),
+            {"document__id__exact": document.pk},
+        )
+
+        assert add_url not in response.content.decode()
+
+    def test_someone_who_may_not_add_versions_is_not_offered_to_start_one(
+        self, client, document
+    ) -> None:
+        client.force_login(
+            grant(UserFactory(is_staff=True), "view_document", "view_version")
+        )
+        add_url = reverse("admin:mvp_compliance_version_add")
+
+        document_page = client.get(
+            reverse("admin:mvp_compliance_document_change", args=[document.pk])
+        )
+        history = client.get(
+            reverse("admin:mvp_compliance_version_changelist"),
+            {"document__id__exact": document.pk},
+        )
+
+        assert add_url not in document_page.content.decode()
+        assert add_url not in history.content.decode()
+
     def test_editing_the_copy_leaves_the_published_version_alone(
         self, client, editor, document
     ) -> None:
@@ -1076,14 +1149,14 @@ class TestDocumentEnforcement:
         assert not Document.objects.get(slug="cookie-policy").enforced
 
     def test_the_change_form_switches_enforcement_off_and_on_and_nothing_recorded_moves(
-        self, client, editor, document
+        self, client, publisher, document
     ) -> None:
         for wording in ("First wording", "Second wording"):
             version = VersionFactory(document=document, markdown=wording)
             version.publish()
             AcceptanceFactory(version=version)
         before = self.held_about(document)
-        client.force_login(editor)
+        client.force_login(publisher)
         url = reverse("admin:mvp_compliance_document_change", args=[document.pk])
         fields = {
             "name": document.name,
@@ -1176,7 +1249,7 @@ class TestDocumentKindInTheAdmin:
         assert Document.objects.get(slug="impressum").kind == Document.Kind.NOTICE
 
     def test_the_change_form_changes_the_kind_of_a_document_with_published_versions(
-        self, client, editor, document
+        self, client, publisher, document
     ) -> None:
         first = VersionFactory(document=document, markdown="First wording")
         first.publish()
@@ -1187,7 +1260,7 @@ class TestDocumentKindInTheAdmin:
                 "pk", "number", "status", "markdown", "html"
             )
         )
-        client.force_login(editor)
+        client.force_login(publisher)
         url = reverse("admin:mvp_compliance_document_change", args=[document.pk])
 
         response = client.post(
@@ -1643,6 +1716,17 @@ class TestUserFacingStrings:
         missing = shipped_strings - catalog_msgids
 
         assert not missing
+
+    def test_every_english_entry_translates_to_itself(self) -> None:
+        # Guards against a translation makemessages guessed when a string was
+        # reworded: the English catalog carries the original wording unchanged.
+        differing = [
+            (msgid, msgstr)
+            for msgid, msgstr in catalog_entries()
+            if msgid and msgstr != msgid
+        ]
+
+        assert differing == []
 
 
 @pytest.mark.django_db
@@ -2153,6 +2237,37 @@ def add_translation_url(version, language="de") -> str:
 @pytest.mark.urls(__name__)
 @pytest.mark.usefixtures("site_languages")
 class TestTranslationAdmin:
+    @pytest.mark.usefixtures("site_languages")
+    @pytest.mark.parametrize(
+        ("changed", "said", "not_said"),
+        [
+            ({"LANGUAGES": [("en", "English")]}, NO_LONGER_OFFERED, NOW_MAIN),
+            ({"LANGUAGE_CODE": "de"}, NOW_MAIN, NO_LONGER_OFFERED),
+            ({}, None, None),
+        ],
+        ids=["no-longer-listed", "now-main", "offered"],
+    )
+    def test_a_translations_own_page_says_whether_its_language_is_offered(
+        self, client, translator, changed, said, not_said
+    ) -> None:
+        # FS-003 US-16, scenario 3.
+        client.force_login(translator)
+        german = TranslationFactory(version=locked(), language="de", live=True)
+
+        with override_settings(**changed):
+            response = client.get(
+                reverse("admin:mvp_compliance_translation_change", args=[german.pk])
+            )
+
+        content = response.content.decode()
+        assert response.status_code == 200
+        if said is None:
+            assert NO_LONGER_OFFERED not in content
+            assert NOW_MAIN not in content
+        else:
+            assert said in content
+            assert not_said not in content
+
     @pytest.mark.parametrize("state", ["pending", "published"])
     def test_a_translation_is_added_from_a_pending_or_published_version(
         self, client, translator, state
@@ -2486,11 +2601,15 @@ def href(url: str) -> bytes:
     return f'href="{escape(url)}"'.encode()
 
 
-def put_live(version, language):
-    """Write and put live a translation of a version, returning it."""
-    translation = TranslationFactory(version=version, language=language)
-    translation.publish()
-    return translation
+def listed_row_text(content: bytes, language: str) -> str:
+    """The whole row a page gives one language, tags included."""
+    match = re.search(
+        rf'<li[^>]*data-translation-language="{language}"[^>]*>.*?</li>',
+        content.decode(),
+        re.DOTALL,
+    )
+    assert match, f"no row for {language}"
+    return match.group(0)
 
 
 def listed_row(content: bytes, language: str) -> str:
@@ -2520,7 +2639,7 @@ class TestVersionTranslations:
     ) -> None:
         client.force_login(editor)
         version = locked()
-        german = put_live(version, "de")
+        german = TranslationFactory(version=version, language="de", live=True)
         if state == "published":
             version.publish()
 
@@ -2608,12 +2727,12 @@ class TestVersionTranslations:
     ) -> None:
         client.force_login(editor)
         both = locked()
-        put_live(both, "de")
-        put_live(both, "fr")
+        TranslationFactory(version=both, language="de", live=True)
+        TranslationFactory(version=both, language="fr", live=True)
         german_only = locked()
-        put_live(german_only, "de")
+        TranslationFactory(version=german_only, language="de", live=True)
         french_only = locked()
-        put_live(french_only, "fr")
+        TranslationFactory(version=french_only, language="fr", live=True)
         neither = locked()
         published_neither = VersionFactory()
         published_neither.publish()
@@ -2640,7 +2759,7 @@ class TestVersionTranslations:
     ) -> None:
         client.force_login(editor)
         version = locked()
-        german = put_live(version, "de")
+        german = TranslationFactory(version=version, language="de", live=True)
 
         with override_settings(LANGUAGES=[("en", "English")]):
             response = client.get(
@@ -2661,7 +2780,7 @@ class TestVersionTranslations:
     ) -> None:
         client.force_login(editor)
         version = locked()
-        put_live(version, "de")
+        TranslationFactory(version=version, language="de", live=True)
 
         with override_settings(LANGUAGE_CODE="de"):
             response = client.get(
@@ -2672,10 +2791,60 @@ class TestVersionTranslations:
         assert "data-translation-kept" not in listed_row(response.content, "en")
 
     @pytest.mark.usefixtures("site_languages")
+    def test_a_kept_translation_says_the_site_no_longer_offers_its_language(
+        self, client, editor
+    ) -> None:
+        # FS-003 US-16, scenario 1.
+        client.force_login(editor)
+        version = locked()
+        TranslationFactory(version=version, language="de", live=True)
+
+        with override_settings(LANGUAGES=[("en", "English")]):
+            response = client.get(
+                reverse("admin:mvp_compliance_version_change", args=[version.pk])
+            )
+
+        row = listed_row_text(response.content, "de")
+        assert NO_LONGER_OFFERED in row
+        assert NOW_MAIN not in row
+
+    @pytest.mark.usefixtures("site_languages")
+    def test_a_kept_translation_says_its_language_is_now_the_main_one(
+        self, client, editor
+    ) -> None:
+        # FS-003 US-16, scenario 2.
+        client.force_login(editor)
+        version = locked()
+        TranslationFactory(version=version, language="de", live=True)
+
+        with override_settings(LANGUAGE_CODE="de"):
+            response = client.get(
+                reverse("admin:mvp_compliance_version_change", args=[version.pk])
+            )
+
+        row = listed_row_text(response.content, "de")
+        assert NOW_MAIN in row
+        assert NO_LONGER_OFFERED not in row
+
+    @pytest.mark.usefixtures("site_languages")
+    def test_an_offered_language_carries_no_note(self, client, editor) -> None:
+        client.force_login(editor)
+        version = locked()
+        TranslationFactory(version=version, language="de", live=True)
+
+        response = client.get(
+            reverse("admin:mvp_compliance_version_change", args=[version.pk])
+        )
+
+        row = listed_row_text(response.content, "de")
+        assert NO_LONGER_OFFERED not in row
+        assert NOW_MAIN not in row
+
+    @pytest.mark.usefixtures("site_languages")
     def test_an_offered_language_is_not_flagged_as_kept(self, client, editor) -> None:
         client.force_login(editor)
         version = locked()
-        put_live(version, "de")
+        TranslationFactory(version=version, language="de", live=True)
 
         response = client.get(
             reverse("admin:mvp_compliance_version_change", args=[version.pk])
@@ -2701,7 +2870,7 @@ class TestTranslationChangelistCost:
             for _ in range(count):
                 version = VersionFactory()
                 version.publish()
-                put_live(version, "de")
+                TranslationFactory(version=version, language="de", live=True)
 
         add_put_live(1)
         with CaptureQueriesContext(connection) as at_one:
@@ -2886,6 +3055,69 @@ class TestVersionAndDocumentPages:
             return "enforced" in response.context["adminform"].form.fields
 
         assert (editable(notice), editable(agreed)) == (False, True)
+
+
+@pytest.mark.django_db
+@pytest.mark.urls(__name__)
+class TestPublishedDocumentSettingsNeedThePublishPermission:
+    """FS-002 US-13, US-14: once a document has a published version, changing
+    its kind or switching its enforcement off needs ``publish_version``."""
+
+    @staticmethod
+    def editable(client, document) -> set[str]:
+        response = client.get(
+            reverse("admin:mvp_compliance_document_change", args=[document.pk])
+        )
+        return {"kind", "enforced"} & set(response.context["adminform"].form.fields)
+
+    def test_without_the_permission_a_published_kind_and_enforcement_are_read_only(
+        self, client, editor, document
+    ) -> None:
+        VersionFactory(document=document, published=True)
+        client.force_login(editor)
+
+        assert self.editable(client, document) == set()
+
+    def test_without_the_permission_enforcement_can_still_be_switched_on(
+        self, client, editor
+    ) -> None:
+        document = DocumentFactory(enforced=False)
+        VersionFactory(document=document, published=True)
+        client.force_login(editor)
+
+        assert self.editable(client, document) == {"enforced"}
+
+    def test_without_the_permission_a_document_with_nothing_published_is_editable(
+        self, client, editor, document
+    ) -> None:
+        VersionFactory(document=document)
+        client.force_login(editor)
+
+        assert self.editable(client, document) == {"kind", "enforced"}
+
+    def test_with_the_permission_a_published_documents_settings_are_editable(
+        self, client, publisher, document
+    ) -> None:
+        VersionFactory(document=document, published=True)
+        client.force_login(publisher)
+
+        assert self.editable(client, document) == {"kind", "enforced"}
+
+    def test_a_post_without_the_permission_changes_neither(
+        self, client, editor, document
+    ) -> None:
+        VersionFactory(document=document, published=True)
+        client.force_login(editor)
+
+        response = client.post(
+            reverse("admin:mvp_compliance_document_change", args=[document.pk]),
+            {"name": document.name, "kind": Document.Kind.NOTICE},
+        )
+
+        assert response.status_code == 302
+        document.refresh_from_db()
+        assert document.kind == Document.Kind.AGREED
+        assert document.enforced
 
 
 @pytest.mark.django_db

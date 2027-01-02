@@ -25,10 +25,26 @@ from mvp_compliance.models import (
     TranslationQuerySet,
     Version,
     language_name,
+    main_language,
     offered_languages,
 )
 from mvp_compliance.records import produce, resolve_subject
 from mvp_compliance.rendering import render_markdown
+
+
+def kept_language_note(code: str) -> str:
+    """Say why a translation in ``code`` is kept but no longer offered (FS-003 US-16).
+
+    Args:
+        code: The language of a translation the site no longer offers.
+
+    Returns:
+        That the language became the site's main one, or that the site no
+        longer offers it.
+    """
+    if code == main_language():
+        return str(_("This is now the site's main language."))
+    return str(_("The site no longer offers this language."))
 
 
 class MissingTranslationFilter(admin.SimpleListFilter):
@@ -298,22 +314,56 @@ class DocumentAdmin(admin.ModelAdmin):
         """
         if not hasattr(document, "slug_is_fixed"):
             document.slug_is_fixed = (
-                document.slug in declared_documents()
-                or document.versions.published().exists()
+                document.slug in declared_documents() or self.has_published(document)
             )
         return bool(document.slug_is_fixed)
 
-    def get_readonly_fields(self, request, obj=None):
-        """Show the slug read-only when it is fixed, and ``enforced`` on a notice.
+    def has_published(self, document: Any) -> bool:
+        """Say whether the document has a published version, once per request.
 
-        A notice is never enforced, so the field means nothing there.
+        Args:
+            document: The document the page shows.
+
+        Returns:
+            Whether any of its versions is published.
+        """
+        if not hasattr(document, "has_published_version"):
+            document.has_published_version = document.versions.published().exists()
+        return bool(document.has_published_version)
+
+    def get_readonly_fields(self, request, obj=None):
+        """Show read-only what this person may not change on this document.
+
+        The slug once it is fixed. ``enforced`` on a notice, which is never
+        enforced. Once the document has a published version, changing its kind
+        or switching its enforcement off decides who is asked to agree and who
+        is stopped, so without ``publish_version`` the kind is read-only, and so
+        is ``enforced`` while it is on (ADR 0033).
         """
         readonly = list(super().get_readonly_fields(request, obj))
-        if obj is not None and self.fixes_slug(obj):
+        if obj is None:
+            return readonly
+        if self.fixes_slug(obj):
             readonly.append("slug")
-        if obj is not None and obj.kind == Document.Kind.NOTICE:
+        may_publish = request.user.has_perm("mvp_compliance.publish_version")
+        if not may_publish and self.has_published(obj):
+            readonly.append("kind")
+            if obj.enforced:
+                readonly.append("enforced")
+        if obj.kind == Document.Kind.NOTICE and "enforced" not in readonly:
             readonly.append("enforced")
         return readonly
+
+    def render_change_form(
+        self, request, context, add=False, change=False, form_url="", obj=None
+    ):
+        """Offer to start a version when nothing is in force (FS-002 US-9)."""
+        if obj is not None:
+            version_admin = cast(VersionAdmin, self.admin_site.get_model_admin(Version))
+            context["start_version_url"] = version_admin.start_version_url(request, obj)
+        return super().render_change_form(
+            request, context, add=add, change=change, form_url=form_url, obj=obj
+        )
 
     def get_prepopulated_fields(self, request, obj=None):
         """Drop the prepopulation when the slug is read-only.
@@ -489,7 +539,7 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
 
         A translation in a language the site no longer offers, or that has
         become the main language, is kept and listed with a ``data-`` hook
-        marking it.
+        marking it and a note saying which of the two it is.
 
         Args:
             version: The pending or published version the page shows.
@@ -567,13 +617,16 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
                 )
             )
         return format_html(
-            '<li data-translation-language="{}"{}>{}: {}</li>',
+            '<li data-translation-language="{}"{}>{}: {}{}</li>',
             code,
             mark_safe(" data-translation-kept") if kept else "",
             name,
             format_html_join(" ", "{}", [(link,) for link in links])
             if links
             else _("No translation"),
+            format_html(' <span class="help">{}</span>', kept_language_note(code))
+            if kept
+            else "",
         )
 
     @admin.display(description=_("number"), ordering="published_at")
@@ -686,6 +739,36 @@ class VersionAdmin(RowPagesMixin, admin.ModelAdmin):
         if not super().has_add_permission(request):
             return False
         return self.document_from(request.GET.get("document")) is not None
+
+    def start_version_url(
+        self, request: HttpRequest, document: Document | None
+    ) -> str | None:
+        """Return the add form for a document with nothing in force (FS-002 US-9).
+
+        A document with a version in force starts its next version from that
+        version's page, so it is offered nothing here.
+
+        Args:
+            request: The request, whose user must be allowed to add versions.
+            document: The document, or ``None`` when none was named.
+
+        Returns:
+            The add form's address with the document named, or ``None``.
+        """
+        if document is None or document.current is not None:
+            return None
+        if not super().has_add_permission(request):
+            return None
+        return f"{reverse('admin:mvp_compliance_version_add')}?document={document.pk}"
+
+    def changelist_view(self, request, extra_context=None):
+        """Offer to start a version from a narrowed history (FS-002 US-9)."""
+        document = self.document_from(request.GET.get("document__id__exact"))
+        extra_context = {
+            **(extra_context or {}),
+            "start_version_url": self.start_version_url(request, document),
+        }
+        return super().changelist_view(request, extra_context)
 
     def render_change_form(
         self, request, context, add=False, change=False, form_url="", obj=None
@@ -880,6 +963,7 @@ class TranslationAdmin(RowPagesMixin, admin.ModelAdmin):
     form = TranslationForm
     readonly_fields = [
         "translating",
+        "language_offered",
         "status",
         "live_since",
         "put_live_by",
@@ -916,6 +1000,18 @@ class TranslationAdmin(RowPagesMixin, admin.ModelAdmin):
             "version": translation.version,
             "language": translation.language_name,
         }
+
+    @admin.display(description=_("Language offered"))
+    def language_offered(self, translation: Translation) -> str:
+        """Say why the site no longer offers this wording's language (FS-003 US-16).
+
+        Args:
+            translation: A wording in a language the site no longer offers.
+
+        Returns:
+            The reason, in words.
+        """
+        return kept_language_note(translation.language)
 
     @admin.display(description=_("Live since"))
     def live_since(self, translation: Translation):
@@ -978,6 +1074,8 @@ class TranslationAdmin(RowPagesMixin, admin.ModelAdmin):
             version = obj.version
         if version is not None and not version.summary.strip():
             fields.remove("summary")
+        if obj is not None and not obj.is_offered:
+            fields.insert(fields.index("translating") + 1, "language_offered")
         return fields
 
     def has_change_permission(self, request, obj=None):

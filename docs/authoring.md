@@ -12,11 +12,16 @@ to know Markdown.
 `MarkdownEditorWidget` turns the version's `markdown` field into an editor with formatting
 controls, so no syntax has to be typed. It offers seven of them and nothing else:
 
-- a heading control that steps through the heading levels
+- a heading control that steps through levels 2, 3 and 4, then back to plain text
 - bold and italic
 - bulleted and numbered lists
 - links
 - block quotes
+
+Headings start at level 2 (`##`). The document's page shows the document's name as its title, the
+page's only level-1 heading, so a version that starts with `# Privacy policy` gives the page the
+name twice. The heading control never writes a level-1 heading, and the field's help text says the
+same. A published version can never be corrected, so this is worth checking before publishing.
 
 There is no control for an image, an embed, a table, a tag or raw HTML. A legal document is
 structured prose, and every control offered is one somebody has to be supported in using.
@@ -177,6 +182,12 @@ there is nothing fixed yet to translate. **Missing a translation** on the versio
 to the versions that lack a current translation in some offered language, or in one language when
 that is chosen.
 
+A translation in a language the site stops offering is kept. This happens when the language is
+taken out of `LANGUAGES`, or when `LANGUAGE_CODE` changes so that it becomes the main language.
+Its row is listed after the offered languages with no **Add** or **Correct** link, and says why:
+"The site no longer offers this language." or "This is now the site's main language." The
+translation's own page says the same under **Language offered**.
+
 The add page for a translation is opened from that row, and says which version and language it is
 for. A translation has a Markdown field, with the same editor as a version, and a summary field
 when the version has a summary to translate. It starts empty, or from the current wording when
@@ -268,6 +279,12 @@ the version can be translated, and nothing renders a wording when it is put live
 Most rewordings are edits to what is already there rather than a rewrite from nothing, so a
 version that is currently in force offers a **Start the next version** link on its own change
 page, next to Preview. It opens the version add form with that document already chosen.
+
+A document with nothing in force has no such page to start from, which is always the case for a
+new document and for every declared document when it is first created. Its own change page, and
+its version history (the versions list narrowed to it), offer **Write a new version** instead,
+which opens the same add form with the document chosen. Both offer it only to someone with
+`add_version`.
 
 `VersionAdmin.get_changeform_initial_data()` reads the document named in the query string and,
 when it has a version in force, hands that version's Markdown to the form as an initial value,
@@ -378,9 +395,17 @@ them reaches nothing at any address the package serves, and a document with no p
 version is invisible to a visitor.
 
 A version can only be added from a document: `VersionAdmin.has_add_permission()` refuses a
-request that names none, so the versions list offers no add control and a bare request for the
-add form is refused regardless of `add_version`. Reaching the add form from a document, the way
-both change pages above do, still works.
+request that names none, so the full versions list offers no add control and a bare request for
+the add form is refused regardless of `add_version`. The add form is reached from a document:
+**Start the next version** on the page of the version in force, or **Write a new version** on the
+page or the version history of a document with nothing in force.
+
+A document's own page needs `change_document`. Once the document has a published version,
+changing its kind or switching **Enforced** off also needs `publish_version`, because either
+decides who is asked to agree and who the agreement check stops: without it, the kind is shown
+read-only, and so is **Enforced** while it is on. Switching **Enforced** on, and both fields on a
+document with nothing published, need only `change_document`. See
+[the decision record](https://github.com/django-mvp/django-mvp-compliance/blob/main/docs/adr/0033-a-published-documents-kind-and-enforcement-need-the-publish-permission.md).
 
 Translations have their own permissions on `Translation`, the ones Django creates:
 `view_translation` and `change_translation` for reading and writing, and `add_translation` to

@@ -87,7 +87,7 @@ Delivered before this spec was written; described from the code in https://githu
 
 **Acceptance scenarios**
 
-1. **Given** a signed-in account, **When** it opens the account area from the user menu, **Then** the "Privacy" group lists "Agreements", "Your data" and "Delete account".
+1. **Given** a signed-in account, **When** it opens the account area from the user menu, **Then** the "Privacy" group lists "Documents you agreed to", "Your data" and "Delete account".
 2. **Given** `veteran.user@example.com` or `regular.user@example.com`, **When** it confirms its password on "Your data" and downloads a copy, **Then** the copy holds its profile and the files it uploaded; `veteran.user`'s include two files of the same name and an upload with no file.
 3. **Given** `leaving.user@example.com`, **When** it deletes its account, **Then** the account, its profile and its upload are deleted; `leaving.nameless@example.com`, which has no email address, is asked to type its username instead.
 4. **Given** either account has been deleted, **When** `seed_demo` runs again, **Then** it is created afresh with an upload and every document in force accepted, so the site-wide check never stops it on its way to "Delete account".

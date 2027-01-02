@@ -115,7 +115,9 @@ Delivered before this spec was written; described from the code in https://githu
 7. **Given** a draft saying exactly what the version in force says, ignoring line endings and surrounding whitespace, **When** it is saved, **Then** it is saved; **When** it is published, **Then** publication is refused with a message saying so.
 8. **Given** a draft repeating the wording of a superseded version, **When** it is published, **Then** it publishes.
 
-### US-9 — A compliance editor starts a new document's first version from the document's page
+### US-9 — A compliance editor starts a new document's first version from the document's page — **delivered**
+
+Delivered in https://github.com/django-mvp/django-mvp-compliance/pull/266
 
 Issue: https://github.com/django-mvp/django-mvp-compliance/issues/236
 
@@ -167,8 +169,9 @@ Delivered before this spec was written; described from the code in https://githu
 
 1. **Given** the documents list, **When** it is read, **Then** it shows each document's kind.
 2. **Given** a new document being added, **When** it is saved, **Then** its kind is the one chosen, or **Agreed to** when nobody chose.
-3. **Given** a document with published versions, **When** its kind is changed on its page, **Then** the change is saved and no version of it changes.
-4. **Given** a declared document with no version, **When** it is made a notice before its first version is published, **Then** publishing a version never makes it outstanding for anybody (FS-007).
+3. **Given** a document with published versions, **When** someone who may publish changes its kind on its page, **Then** the change is saved and no version of it changes.
+4. **Given** a document with published versions, **When** someone who may not publish opens its page, **Then** its kind is shown read-only.
+5. **Given** a declared document with no version, **When** it is made a notice before its first version is published, **Then** publishing a version never makes it outstanding for anybody (FS-007).
 
 ### US-14 — A compliance editor marks whether a document is enforced — **delivered**
 
@@ -179,8 +182,10 @@ Whether a document is enforced decides whether a person who has not accepted it 
 **Acceptance scenarios**
 
 1. **Given** a new document being added, **When** **Enforced** is left as it is shown, **Then** the document is enforced; **When** it is cleared, **Then** it is not.
-2. **Given** a document's page, **When** **Enforced** is switched off and on again, **Then** each change is saved and no version and no acceptance changes.
+2. **Given** a document's page, **When** someone who may publish switches **Enforced** off and on again, **Then** each change is saved and no version and no acceptance changes.
 3. **Given** the documents list, **When** it is read, **Then** each row shows whether the document is enforced.
+4. **Given** a document with a published version, **When** someone who may not publish opens its page, **Then** **Enforced** is shown read-only while it is on, and can be switched on while it is off.
+5. **Given** a document with nothing published, **When** someone who may not publish opens its page, **Then** its kind and **Enforced** can both be changed.
 
 ### US-15 — A member of staff who manages accounts grants writing and publishing separately — **delivered**
 
@@ -232,7 +237,7 @@ Delivered before this spec was written; described from the code in https://githu
 ### The document's form and the documents list
 
 - `DocumentAdmin` builds its form from every editable field: name, slug, kind and enforced. `prepopulated_fields` suggests the slug from the name. `DocumentAdmin.get_readonly_fields` makes the slug read-only for a declared document (`declared_documents()`) or one with a published version, and `DocumentAdmin.get_prepopulated_fields` then drops the suggestion, since a read-only field is not on the form.
-- The kind is a select defaulting to **Agreed to**; **Enforced** is a checkbox shown on. Both can be changed at any time with the document change permission alone; neither touches a version or an acceptance. What a change of kind does to what is outstanding is FS-007's; what enforcement does is FS-008's.
+- The kind is a select defaulting to **Agreed to**; **Enforced** is a checkbox shown on. On a document with nothing published both need only the document change permission. Once a version is published, `DocumentAdmin.get_readonly_fields` shows the kind read-only, and **Enforced** read-only while it is on, to anyone without `publish_version` (ADR 0033). Neither touches a version or an acceptance. What a change of kind does to what is outstanding is FS-007's; what enforcement does is FS-008's.
 - `DocumentAdmin.list_display` shows name, kind, enforced, `current_version` (a link to the version in force, or "No version in force"), `in_force_since`, `published_by` and `published_version_count`, and the list searches by name. `DocumentAdmin.get_queryset` annotates the published count and prefetches every version in force with its publisher in one query (#39).
 - The document page's template `admin/mvp_compliance/document/change_form.html` adds **View current version** when one is in force and **Version history**, the versions list filtered with `document__id__exact`.
 - `VersionAdmin` lists document, `version_number` ("Draft" until published), status, published at and `published_by`, filters by document, status and the translation filter (FS-003), searches by document name, and orders by document, then newest publication first with drafts on top.
@@ -250,7 +255,7 @@ Full reasoning, rejected alternatives and history: [decisions.md](decisions.md).
 - **A version identical to the one in force is refused at publication, not at save**, and two wordings are the same when they read the same.
 - **A version is only added from a document**, named in the query string and checked before it is used.
 - **Concurrent editing of a draft is not solved**; the last save wins.
-- **The kind and enforcement need only the document change permission.**
+- **On a published document, changing the kind or switching enforcement off needs `publish_version`** (ADR 0033); switching enforcement on, and either on a document with nothing published, needs only the change permission.
 - **A summary is optional plain text, frozen with the wording.**
 
 ## Out of scope

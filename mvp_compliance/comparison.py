@@ -1,5 +1,6 @@
 """Two published versions of one document, compared word by word (FS-005)."""
 
+import hashlib
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -7,10 +8,13 @@ from datetime import datetime
 from difflib import SequenceMatcher
 from typing import ClassVar, cast
 
+from django.core.cache import cache
 from django.utils.html import escape
 from django.utils.safestring import SafeString, mark_safe
+from django.utils.translation import get_language
 from django.utils.translation import gettext as _
 
+from mvp_compliance import __version__
 from mvp_compliance.models import Version
 
 
@@ -79,9 +83,41 @@ class Comparison:
     def html(self) -> SafeString:
         """Mark what the newer version added and what it removed from the older.
 
+        Kept in Django's default cache, keyed on the two stored texts, the
+        active language (the hidden labels are translated) and the package's
+        version, so an entry can never be stale: both texts are immutable.
+        How long an entry lives is the cache's own ``TIMEOUT``.
+
         Returns:
             The newer version's text with ``<ins>`` and ``<del>`` around the
             words that differ, each starting with a hidden label.
+        """
+        key = self.cache_key()
+        marked: str | None = cache.get(key)
+        if marked is None:
+            marked = self.compute()
+            cache.set(key, marked)
+        # Built by compute() from stored, sanitised HTML, whether just now or
+        # earlier and kept in the cache.
+        return mark_safe(marked)  # noqa: S308
+
+    def cache_key(self) -> str:
+        """Name this comparison in the cache.
+
+        Returns:
+            A key built from a digest of both stored texts, the active
+            language and the package's version.
+        """
+        digest = hashlib.sha256(
+            f"{self.older.html}\0{self.newer.html}".encode()
+        ).hexdigest()
+        return f"mvp_compliance:comparison:{__version__}:{get_language()}:{digest}"
+
+    def compute(self) -> str:
+        """Compute the marked text, without the cache.
+
+        Returns:
+            The newer version's text with the differences marked.
         """
         old, new = self.blocks(self.older.html), self.blocks(self.newer.html)
         matcher = SequenceMatcher(
@@ -97,7 +133,7 @@ class Comparison:
                 out.extend(self.added(new[j1:j2]))
             else:
                 out.extend(self.pair(old[i1:i2], new[j1:j2]))
-        return mark_safe("".join(out))  # noqa: S308 — built only from stored, sanitised HTML
+        return "".join(out)
 
     def tokens(self, html: str) -> list[str]:
         """Split HTML into tags, runs of whitespace and words.

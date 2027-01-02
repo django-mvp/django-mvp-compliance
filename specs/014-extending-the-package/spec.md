@@ -44,19 +44,19 @@ Delivered before this spec was written; described from the code in https://githu
 **Acceptance scenarios**
 
 1. **Given** a project template that draws `<c-compliance.outstanding :document="entry.document" :version="entry.version" :field="entry.field" :optional="entry.optional" :changes="entry.changes" :since="entry.since" />` for each entry, inside a `<ul class="list">` in its form, **When** a person submits the page, **Then** it records and sends the person on as the package's page does, because each row carries its own hidden `listed` field and the toggle's attributes.
-2. **Given** a row, **When** it is drawn, **Then** it shows the document's name under the id `document-<slug>`, a "Required" or "Optional" badge, the version's number, a link that opens that exact version's page in a new tab, and a toggle labelled "I agree" carrying every attribute in `field`, `aria-describedby` and `data-required` included.
+2. **Given** a row, **When** it is drawn, **Then** it shows the document's name under the id `document-<slug>`, a "Required" or "Optional" badge, the version's number, a link that opens that exact version's page in a new tab, and a toggle labelled "I agree", with the document's name for screen readers, carrying every attribute in `field`, `data-required` and `aria-required` included.
 3. **Given** a row with `since` set, **When** it is drawn, **Then** it carries a "See what's changed" link to the comparison of `since` with the version asked about, opening in a new tab; without `since` it carries none.
 4. **Given** a row with `changes`, **When** it is drawn, **Then** it lists each summary under its version's number, newest first, under "What changed since you last agreed"; with none it lists nothing.
 
-### US-5 — A developer keeps the package's script on a page of their own — **delivered**
+### US-5 — A developer's page of their own is told what a refused submission left out — **delivered**
 
 Delivered before this spec was written; described from the code in https://github.com/django-mvp/django-mvp-compliance/pull/247
 
 **Acceptance scenarios**
 
-1. **Given** a page that loads `{% static 'mvp_compliance/agreement.js' %}` and has a form with the id `agreement`, toggles marked `data-required` and a button of `type="submit"`, **When** a required toggle is off, **Then** the button is disabled, and it is enabled once every required toggle is on.
-2. **Given** the package's own page, **When** it is drawn, **Then** the form carries the id `agreement`, each required toggle carries `data-required` and `aria-describedby` naming an id on the page, and the script is loaded.
-3. **Given** a page that leaves the script out, or a submission made with the button enabled by other means, **When** something required is left off, **Then** the server draws the page again with `missing` and sends nobody on.
+1. **Given** the package's own page, **When** it is drawn, **Then** its submit button is enabled, and each required toggle carries `data-required` and `aria-required`.
+2. **Given** any page that posts the form, **When** something required is left off, **Then** the server draws the page again with `missing` and sends nobody on.
+3. **Given** that page drawn again, **When** a required toggle is still off, **Then** its `field` carries `aria-invalid` and `aria-describedby` naming `agreement-missing`, the id of the message saying what is missing.
 
 ### US-6 — A developer restyles the account area's list of what a person agreed to — **delivered**
 
@@ -78,7 +78,7 @@ Delivered before this spec was written; described from the code in https://githu
 2. **Given** the "Your data" template, **When** it is rendered, **Then** it is given django-mvp's `page` context, and `failed` after a copy that could not be made; a form that posts to the page's own address with the CSRF token gets the person their copy.
 3. **Given** the "Delete account" template, **When** it is rendered, **Then** it is given `sections`, the declared kinds that will be deleted, each with its `key`, `heading` and `description`; `kept`, the agreements when acceptances outlive the account, otherwise absent; `form`, whose one field is `confirmation`; `account_center_url`; `copy_url`, or `None` when the copy page is not mounted; and `failed` after a deletion that could not be carried out.
 4. **Given** a "Delete account" template whose form posts `confirmation` with the person's email address, or their username when the account has none, and the CSRF token, **When** it is submitted, **Then** the account is deleted as from the package's page; anything else typed deletes nothing and the template is drawn again with the form's errors.
-5. **Given** a page that loads `{% static 'mvp_compliance/delete_account.js' %}`, with a form whose id is `delete-account-form`, an input carrying `data-expected` and a button of `type="submit"`, **When** what is typed differs from `data-expected`, ignoring case and surrounding spaces, **Then** the button is disabled.
+5. **Given** the package's "Delete account" page, **When** it is drawn, **Then** its delete button is enabled; a text that does not match is refused by the server with the field's error.
 
 ### US-8 — A developer links to any of the package's pages by its URL name — **delivered**
 
@@ -119,11 +119,11 @@ The page that asks records only what its form sends: `agree` once for each toggl
 
 ### The row component
 
-`cotton/compliance/outstanding.html`, used as `<c-compliance.outstanding>`, draws one outstanding document as an `<li class="list-row">` for a `<ul class="list">`. It takes `document`, `version`, `field`, `optional`, `changes` and `since`, and draws the hidden `listed` field, the document's name under the id `document-<slug>`, a "Required" or "Optional" badge, "Version <number>", a "View document in full" link to the version's `?version=` address and, when `since` is set, a "See what's changed" link to the comparison of `since` with the version, both opening in a new tab and described by the document's name, the summaries in `changes` under "What changed since you last agreed", and a toggle labelled "I agree" given `field` as its attributes. A component rather than an include, because it is the block repeated once per document. The package's own page uses it once per entry.
+`cotton/compliance/outstanding.html`, used as `<c-compliance.outstanding>`, draws one outstanding document as an `<li class="list-row">` for a `<ul class="list">`. It takes `document`, `version`, `field`, `optional`, `changes` and `since`, and draws the hidden `listed` field, the document's name under the id `document-<slug>`, a "Required" or "Optional" badge, "v<number>", a "View document in full" link to the version's `?version=` address and, when `since` is set, a "See what's changed" link to the comparison of `since` with the version, both opening in a new tab and described by the document's name, the summaries in `changes` under "What changed since you last agreed", and a toggle labelled "I agree", with the document's name after it for screen readers only, given `field` as its attributes. A component rather than an include, because it is the block repeated once per document. The package's own page uses it once per entry.
 
-### The scripts
+### No scripts
 
-`mvp_compliance/agreement.js` keeps the submit button disabled until every `data-required` toggle is on. It finds the form by the id `agreement`, the toggles by `data-required` and the button by `type="submit"`, and does nothing on a page with no such form. `mvp_compliance/delete_account.js` keeps the delete button disabled until the input carrying `data-expected` holds that text, ignoring case and surrounding spaces; it finds the form by the id `delete-account-form`. Each is loaded from the page's `extra_js` block with `{% static %}`. Both are a convenience: a project template may keep the hooks and load the script, or leave it out, and the server refuses a submission that leaves something required, or that types the wrong text, whatever the page does.
+Neither page disables its submit button. The server refuses a submission that leaves something required, or that types the wrong text, and draws the page again with a message saying what was wrong, so a keyboard or screen reader user reaches the button and hears the reason.
 
 ### The emails
 
@@ -131,7 +131,7 @@ The two ready-made emails are templates too, found the same way: `mvp_compliance
 
 ### Templates that are not pages
 
-The readable page inside a person's copy of their data is drawn from `mvp_compliance/copy/index.html`, with `css`, `theme`, `site_name`, `made_at`, `person` and `sections`, and each value through the Cotton component `c-compliance.copy_value`; a declared kind's own `template_name` is how a project changes how one kind is drawn (FS-011). The admin's screens extend Django's admin templates from `admin/mvp_compliance/document/`, `version/`, `translation/` and `disclosure/`, and hold the buttons that preview, publish, lock, return and produce (FS-002, FS-003, FS-010). Both are found through the template loaders like any other template; nothing in the documentation offers them for replacement or says what they are given.
+The readable page inside a person's copy of their data is drawn from `mvp_compliance/copy/index.html`, with `css`, `theme`, `site_name`, `made_at`, `person` and `sections`, and each value through the Cotton component `c-compliance.copy_value`; a declared kind's own `template_name` is how a project changes how one kind is drawn (FS-011). The admin's screens extend Django's admin templates from `admin/mvp_compliance/document/`, `version/`, `translation/` and `disclosure/`, and hold the buttons that preview, publish, lock, return and produce (FS-002, FS-003, FS-010). Both are found through the template loaders like any other template, and neither is offered for replacement: the admin's screens carry actions a replacement could drop without anyone noticing, and the copy is evidence handed to a person, where a kind's own template already covers the need. The documentation says so in one sentence each.
 
 ## Decisions
 
@@ -163,6 +163,5 @@ Research: [research.md](research.md). The maintainer's note on the row component
 - `mvp_compliance/templates/mvp_compliance/document_detail.html`, `comparison.html`, `agreement.html`, `agreed_documents.html`, `_agreed_version_rows.html`, `personal_data.html`, `delete_account.html`, `account_deleted.html`, `copy/index.html`, `email/version_published_subject.txt`, `email/version_published_body.txt`, `email/new_version_subject.txt`, `email/new_version_message.txt`, `email/new_version_message.html`
 - `mvp_compliance/templates/cotton/compliance/outstanding.html` (`c-compliance.outstanding`), `mvp_compliance/templates/cotton/compliance/copy_value.html` (`c-compliance.copy_value`)
 - `mvp_compliance/templates/admin/mvp_compliance/document/change_form.html`, `version/change_form.html`, `version/preview.html`, `version/publish_confirmation.html`, `version/lock_confirmation.html`, `version/return_to_draft_confirmation.html`, `translation/change_form.html`, `translation/preview.html`, `translation/publish_confirmation.html`, `disclosure/produce.html`, `disclosure/acceptances.html`
-- `mvp_compliance/static/mvp_compliance/agreement.js`, `mvp_compliance/static/mvp_compliance/delete_account.js`
 - `mvp_compliance/locale/en/LC_MESSAGES/django.po`
 - Docs: `docs/pages.md` (The address, Overriding a template, Replacing the page that asks), `docs/announcing.md` (Changing the wording, Changing its wording or its look), `CONSTITUTION.md` (Article XV)

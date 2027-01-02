@@ -13,6 +13,13 @@
     </li>
     {% endif %}
     {% endwith %}
+    {% if start_version_url %}
+    <li>
+      <a href="{{ start_version_url }}" class="button">
+        {% translate "Write a new version" %}
+      </a>
+    </li>
+    {% endif %}
     <li>
       <a href="{% url 'admin:mvp_compliance_version_changelist' %}?document__id__exact={{ original.pk }}"
          class="button">

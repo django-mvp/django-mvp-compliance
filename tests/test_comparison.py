@@ -6,7 +6,7 @@ from html.parser import HTMLParser
 from unittest import mock
 
 import pytest
-from django.utils import timezone
+from django.utils import timezone, translation
 
 from mvp_compliance.comparison import Comparison
 from mvp_compliance.models import Version
@@ -502,3 +502,48 @@ class TestAMovedParagraph:
         assert html.index("<del") < html.index("second paragraph")
         assert html.rindex("<ins") > html.index("fourth paragraph")
         assert not any("second paragraph" in text for text in removed + added)
+
+
+@pytest.mark.django_db
+class TestCaching:
+    """A comparison is kept in Django's cache, keyed on what it is computed from."""
+
+    def test_the_same_two_are_compared_once(self, document):
+        older = stored(document, "<p>Original wording</p>")
+        newer = stored(document, "<p>Revised wording</p>", minutes=1)
+        first = Comparison.of(older, newer).html()
+
+        with mock.patch.object(
+            Comparison, "blocks", side_effect=AssertionError("computed again")
+        ):
+            again = Comparison.of(older, newer).html()
+
+        assert again == first
+
+    def test_another_language_is_compared_again(self, document):
+        older = stored(document, "<p>Original wording</p>")
+        newer = stored(document, "<p>Revised wording</p>", minutes=1)
+        Comparison.of(older, newer).html()
+
+        with (
+            mock.patch.object(
+                Comparison, "blocks", autospec=True, side_effect=Comparison.blocks
+            ) as blocks,
+            translation.override("de"),
+        ):
+            Comparison.of(older, newer).html()
+
+        assert blocks.call_count == 2
+
+    def test_other_wording_is_compared_again(self, document):
+        older = stored(document, "<p>Original wording</p>")
+        newer = stored(document, "<p>Revised wording</p>", minutes=1)
+        other = stored(document, "<p>Other wording</p>", minutes=2)
+        Comparison.of(older, newer).html()
+
+        with mock.patch.object(
+            Comparison, "blocks", autospec=True, side_effect=Comparison.blocks
+        ) as blocks:
+            Comparison.of(older, other).html()
+
+        assert blocks.call_count == 2

@@ -23,7 +23,10 @@ AccountCenterMenu.append(
             MenuItem(
                 name="agreed-documents",
                 view_name="mvp_compliance:agreed",
-                extra_context={"label": _("Agreements"), "icon": "document"},
+                extra_context={
+                    "label": _("Documents you agreed to"),
+                    "icon": "document",
+                },
             ),
             MenuItem(
                 name="personal-data",

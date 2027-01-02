@@ -52,20 +52,23 @@ class DocumentFactory(factory.django.DjangoModelFactory):
 class VersionFactory(factory.django.DjangoModelFactory):
     """Build a saved :class:`Version`, auto-creating its owning document.
 
-    ``number`` is left unset — the model assigns it in ``publish()``. The
-    ``pending`` trait builds a draft that has been locked for translation, and
-    ``published=True`` calls ``publish()``.
+    ``number`` is left unset — the model assigns it in ``publish()``.
+    ``pending=True`` calls ``lock_for_translation()``, and ``published=True``
+    calls ``publish()``.
     """
 
     class Meta:
         model = Version
         skip_postgeneration_save = True
 
-    class Params:
-        pending = factory.Trait(status="pending")
-
     document = factory.SubFactory(DocumentFactory)
     markdown = factory.Sequence(lambda n: f"Wording {n}")
+
+    @factory.post_generation
+    def pending(self, create, extracted, **kwargs):
+        """Lock the version for translation through the model's method when asked."""
+        if create and extracted:
+            self.lock_for_translation()
 
     @factory.post_generation
     def published(self, create, extracted, **kwargs):
@@ -79,7 +82,7 @@ class TranslationFactory(factory.django.DjangoModelFactory):
 
     The version is a pending one, since a draft cannot be translated. The site
     must offer the language: ask for the ``site_languages`` fixture.
-    ``live=True`` calls ``publish()``.
+    ``live=True`` calls ``publish()``, and ``live__publisher`` names who did.
     """
 
     class Meta:
@@ -92,9 +95,12 @@ class TranslationFactory(factory.django.DjangoModelFactory):
 
     @factory.post_generation
     def live(self, create, extracted, **kwargs):
-        """Put the wording live through the model's own method when asked to."""
+        """Put the wording live through the model's own method when asked to.
+
+        ``live__publisher=<user>`` names who puts it live.
+        """
         if create and extracted:
-            self.publish()
+            self.publish(**kwargs)
 
 
 class AcceptanceFactory(factory.django.DjangoModelFactory):

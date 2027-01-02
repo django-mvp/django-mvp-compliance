@@ -8,17 +8,7 @@
   <link rel="stylesheet" href="{% static 'mvp_compliance/comparison.css' %}" />
 {% endblock styles %}
 {% block page.side %}
-  <c-mvp.page.side label="{% translate "Documents" %}" id="documents" position="start" breakpoint="lg">
-    <nav id="document-list" aria-labelledby="documents-label">
-      <ul class="menu w-full p-0">
-        {% for item in documents %}
-          <li>
-            <a href="{% url 'mvp_compliance:document' item.slug %}"{% if item.pk == document.pk %} class="menu-active" aria-current="page"{% endif %}>{{ item.name }}</a>
-          </li>
-        {% endfor %}
-      </ul>
-    </nav>
-  </c-mvp.page.side>
+  <c-compliance.documents :documents="documents" :current="document" />
 {% endblock page.side %}
 {% block page.actions %}
   {% with older=comparison.older newer=comparison.newer %}

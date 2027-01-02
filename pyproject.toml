@@ -68,7 +68,8 @@ include = ["/mvp_compliance", "/README.md", "/LICENSE"]
 # mypy, deptry, pre-commit, pytest, pytest-django, coverage and django-stubs.
 dev = [
     "mvp-shared[dev,test]",
-    "django-allauth>=65.19,<66",
+    # The personal-data pages are tested, so the suite needs their extra.
+    "django-mvp-compliance[personal-data]",
     # Draws allauth's sign-in and account pages in the shell, for the demo only.
     "django-mvp-accounts>=0.6.2",
     # Serves docs/ as the demo's pages. Sphinx and myst-parser build them from
@@ -135,21 +136,25 @@ extend = "ruff-base.toml"
 
 [tool.mypy]
 files = ["mvp_compliance"]
-disallow_untyped_defs = "False"
-disallow_any_unimported = "False"
-ignore_missing_imports = "True"
-no_implicit_optional = "True"
-check_untyped_defs = "True"
-warn_return_any = "True"
-warn_unused_ignores = "True"
-show_error_codes = "True"
+# Off on purpose. Most unannotated functions here are Django hooks a view or
+# admin overrides (get_context_data, get_queryset, get_readonly_fields), whose
+# types come from django-stubs through the base class. check_untyped_defs below
+# still type-checks their bodies, which is what ADR 0006 relies on.
+disallow_untyped_defs = false
+disallow_any_unimported = false
+ignore_missing_imports = true
+no_implicit_optional = true
+check_untyped_defs = true
+warn_return_any = true
+warn_unused_ignores = true
+show_error_codes = true
 exclude = ["docs/", "migrations/", "tests/settings.py"]
 mypy_path = "mvp_compliance/"
 plugins = ["mypy_django_plugin.main"]
 
 [tool.django-stubs]
 django_settings_module = "tests.settings"
-ignore_missing_model_attributes = "True"
+ignore_missing_model_attributes = true
 
 [tool.forge.conformance]
 # test_migrations.py has no source module to mirror: its subject is the set of
