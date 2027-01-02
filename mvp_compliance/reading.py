@@ -71,6 +71,16 @@ class ReaderLanguage:
         general = self.code.split("-")[0]
         return tuple(dict.fromkeys(c for c in (self.code, general) if c in offered))
 
+    @property
+    def served(self) -> str:
+        """The code a page drawn for this reader submits back.
+
+        Returns:
+            The first candidate, which is the language the reader's translations
+            are drawn in, and an empty string when there is none.
+        """
+        return next(iter(self.candidates), "")
+
     def pick(self, translations: Iterable[Translation]) -> Translation | None:
         """Choose the translation that best serves this reader.
 

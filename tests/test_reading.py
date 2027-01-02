@@ -50,6 +50,28 @@ class TestReaderLanguageCandidates:
             assert ReaderLanguage("en-us").candidates == ()
 
 
+@pytest.mark.usefixtures("site_languages")
+class TestReaderLanguageServed:
+    """The code a page drawn for a reader hands back when it is submitted."""
+
+    @pytest.mark.parametrize(
+        ("code", "expected"),
+        [("de", "de"), ("de-at", "de"), ("en", ""), ("it", "")],
+    )
+    def test_it_is_the_first_candidate_or_empty(self, code, expected):
+        assert ReaderLanguage(code).served == expected
+
+    def test_an_offered_regional_code_is_served_as_itself(self):
+        with override_settings(
+            LANGUAGES=[("en", "English"), ("de", "German"), ("de-at", "Austrian")]
+        ):
+            assert ReaderLanguage("de-at").served == "de-at"
+
+    def test_it_is_empty_on_a_single_language_site(self):
+        with override_settings(LANGUAGES=[("en", "English")]):
+            assert ReaderLanguage("de").served == ""
+
+
 class TestReaderLanguageOnASingleLanguageSite:
     """A site that sets no LANGUAGES offers no translation."""
 
