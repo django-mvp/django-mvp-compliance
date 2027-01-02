@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 
 import pytest
 from django.contrib.auth.models import Permission
+from django.core.cache import cache
 from django.test import override_settings
 from django.urls import clear_url_caches, reverse
 
@@ -129,6 +130,12 @@ def acceptance(db):
 @pytest.fixture
 def document(db):
     return DocumentFactory()
+
+
+@pytest.fixture(autouse=True)
+def empty_cache():
+    """Start every test with an empty cache, so no comparison is carried over."""
+    cache.clear()
 
 
 @pytest.fixture

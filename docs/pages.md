@@ -463,6 +463,13 @@ shown first, so `?from=2026.3&to=2026.1` shows the same page. The marks are work
 text each version stored when it was published, so a published address keeps showing the same
 comparison after a newer version is published.
 
+Working out the marks for long documents costs real time, so each comparison is kept in Django's
+default cache once worked out, keyed on the two stored texts and the language, and served from
+there until the cache's own `TIMEOUT` expires. Configure `CACHES` with a shared backend, such as
+Redis or Memcached, so every worker can use what another computed. The page an anonymous visitor
+is sent carries `Cache-Control: public, max-age=3600` (`ComparisonView.cache_max_age`), so a CDN
+or proxy can keep it. A signed-in person's page shows their own menu and is not marked public.
+
 The document's page offers it. When a document has more than one published version, a
 "See what's changed" dropdown beside the version switcher lists every other published version,
 each linking to its comparison with the version shown. A replaced version's notice links to the
