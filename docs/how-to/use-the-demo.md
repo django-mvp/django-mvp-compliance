@@ -75,6 +75,15 @@ still a draft. The impressum has a German wording and a Spanish one in a languag
 longer offers, and the cookie policy's draft can be locked. See
 [Writing and publishing](../authoring.md#translating-a-version).
 
+## Reading in another language
+
+The demo chooses a reader's language from the language switcher, the globe button, and from the browser's
+language when none has been chosen. Switch to German and open `/legal/privacy-policy/` or
+`/legal/impressum/` to read the live German translation, under a notice that links to the original.
+French, English and any other language are served the original with no notice. The terms of use's
+German translation is not served, because its version is not published yet, and neither is the
+impressum's Spanish one, because Spanish is not a language the demo offers.
+
 ## Being asked to agree
 
 A signed-in person with something required outstanding is sent from any page to a list of it and
