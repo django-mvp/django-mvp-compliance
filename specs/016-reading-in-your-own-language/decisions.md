@@ -6,7 +6,7 @@ The maintainer ruled at the spec review that recording the language alone says n
 whether a person was directed to the original. An acceptance given on a translated page keeps the
 full text of the notice it was shown. The notice comes from a translation catalogue, which can
 change after the fact, so a key or a template name would not do (FR-010, FR-011).
-**ADR:** 0033 — the recorded notice is text on the acceptance.
+**ADR:** `docs/adr/0033-a-recorded-notice-is-text-on-the-acceptance.md`
 
 
 ## D2 — The staff page and the person's copy show it
@@ -73,7 +73,7 @@ blank by default, neither editable, with a constraint that they are both empty o
 indexed: no page filters or orders by them, and the staff page reads them with the row it already reads
 (Article IX). Both say what they are for in their `help_text` (Article XIV).
 
-**ADR:** 0033 — the
+**ADR:** `docs/adr/0033-a-recorded-notice-is-text-on-the-acceptance.md`
 recorded notice is text on the acceptance.
 
 ## D9 — The wording live at the moment is found from the history, never stored on the acceptance
@@ -85,7 +85,7 @@ naming a translation is added: it could not be as exact as the history already i
 second source for the same fact (Article III). No queryset method is added: one moment cannot serve one
 query for many acceptances.
 
-**ADR:** 0033 — the notice and the wording found from the history are part of the same rule.
+**ADR:** `docs/adr/0033-a-recorded-notice-is-text-on-the-acceptance.md`
 
 ## D10 — An original summary on a translated page is marked untranslated
 
@@ -102,7 +102,7 @@ The document's page says the text is a translation, that the original governs an
 agreement page says the same and points at each row's "Read the original" link. Both are built by
 `TranslationNotice`, which gives the text the page prints and the text an acceptance keeps, so the
 words recorded cannot drift from the words shown. What is recorded is the agreement page's notice.
-**ADR:** 0033 — the notice and the wording found from the history are part of the same rule.
+**ADR:** `docs/adr/0033-a-recorded-notice-is-text-on-the-acceptance.md`
 
 ## D12 — `record_agreed(versions)` keeps its signature and reads what was shown from the view
 
@@ -112,7 +112,7 @@ that calls `super()` keeps recording the language and notice with no change; one
 read `self.shown`, and the documentation says so (FR-019). Changing the signature would break every
 existing override on a site that offers one language, against FR-017 and SC-005.
 
-**ADR:** none.
+**ADR:** none — a detail of one page, sealed inside one view.
 
 ## D13 — A site that offers no other language pays nothing
 
@@ -120,7 +120,7 @@ With `LANGUAGES` not set, or only the main language offered, no query is added, 
 agreement page and no column is shown on the staff page or in the person's copy (FR-017). Where other
 languages are offered, the document page makes one extra read whether or not a translation exists
 (SC-006), and the agreement page one, for every document on it together.
-**ADR:** none.
+**ADR:** none — a detail of one page, sealed inside one view.
 
 ## D14 — An optional-only page keeps today's behaviour
 
@@ -128,7 +128,7 @@ A submission that leaves nothing required redirects on before the page is drawn 
 it does now. So a translation changing under a page that lists only optional documents does not redraw
 it: what is recorded is still what the person submitted, checked against D5 for each document agreed to
 (a changed one is dropped from `agreed`). The changed-redraw tests use a required document.
-**ADR:** none.
+**ADR:** none — a detail of one page, sealed inside one view.
 
 ## D15 — The window between the comparison and the write is accepted
 
@@ -136,7 +136,7 @@ The comparison of what was shown with what is live and the write are not locked 
 replaced version today. A translation corrected in that one request is recorded against what the person
 did see, and the history (D9) still identifies the wording they were shown by its moment.
 
-**ADR:** none.
+**ADR:** none — a detail of one page, sealed inside one view.
 
 ## D16 — The page-template guard lists the notice component
 
@@ -144,7 +144,7 @@ did see, and the history (D9) still identifies the wording they were shown by it
 `translation_notice.html` now. The list is the behaviour the test pins (every page template is checked
 for translatable strings); a new component joins it.
 
-**ADR:** none.
+**ADR:** none — a detail of one page, sealed inside one view.
 
 ## D17 — The original leads back to the translation with a notice of its own
 
@@ -157,7 +157,7 @@ translations are read whenever the reader has a candidate language, `?original=1
 offered (D13). **Revisit if** a third page needs a link that is not to the original: give the component a
 generic address prop then.
 
-**ADR:** none.
+**ADR:** none — a detail of one page, sealed inside one view.
 
 ## D18 — What a submission records follows what the submitted page drew
 
@@ -168,7 +168,7 @@ submitted page still counts as one that carried the notice: an acceptance of an 
 made in a submission where another document's translation was put live after the page was drawn, records
 the notice and the language the page was drawn in (FR-010).
 
-**ADR:** none.
+**ADR:** none — a detail of one page, sealed inside one view.
 
 ## D19 — Every row links to its original once the page shows translated text
 
@@ -179,7 +179,7 @@ only when given `original`, so a project's own page that passes nothing draws no
 `translation` prop sets `hreflang` on the link to the document, the language of the page it leads to.
 **Revisit if** a row without a translation should not offer the link.
 
-**ADR:** none.
+**ADR:** none — a detail of one page, sealed inside one view.
 
 ## D20 — A write that fails draws the page again for the reader's current language
 
@@ -188,7 +188,7 @@ page drawn again after a failed write shows the person their own current languag
 `shown` fields, so the entries are read again for it. The other paths already read them again after the
 write. **Revisit if** the failed path needs to avoid the extra reads.
 
-**ADR:** none.
+**ADR:** none — a detail of one page, sealed inside one view.
 
 ## D21 — The staff page and the person's copy name the language and draw the history wording
 
@@ -198,4 +198,4 @@ wording live then, summary live then, notice), and the columns and the longer de
 while some acceptance holds a language, as the address column does (FR-017). The person's readable copy
 draws the language, summary, folded wording and notice beside the original wording line.
 
-**ADR:** none.
+**ADR:** none — a detail of one page, sealed inside one view.
