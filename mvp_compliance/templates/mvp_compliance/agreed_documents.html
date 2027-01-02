@@ -5,7 +5,7 @@
 {% endblock title %}
 {% block account.content %}
   <c-mvp.page>
-    <c-mvp.page.title :title="page.title_args.title" :lead="page.title_args.lead" />
+    <c-mvp.page.title :title="page.title_args.title"><c-slot name="lead">{{ page.title_args.lead }}</c-slot></c-mvp.page.title>
     <div id="agreed-documents" class="flex flex-col gap-4 max-w-3xl">
       {% for entry in entries %}
         <c-card only><c-card.header title="{{ entry.document.name }}" /><c-card.body>

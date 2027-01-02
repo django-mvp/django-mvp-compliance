@@ -388,10 +388,16 @@ class TestDocumentView:
 
         # The shell's sign-in link carries the address it was opened from, and its
         # sidebar id is derived from that address, so the only differences between
-        # the pages are that address and the id.
+        # the pages are that address and the id. Each page also carries its own
+        # masked CSRF token.
         sidebar_id = re.compile(r"sidebar-[0-9a-f]{12}")
-        assert sidebar_id.sub("sidebar", without_param) == sidebar_id.sub(
-            "sidebar", with_param.replace(f"%3Fversion%3D{current.number}", "")
+        csrf_token = re.compile(r'(<meta name="csrf-token" content=")[^"]*')
+
+        def comparable(html):
+            return csrf_token.sub(r"\1", sidebar_id.sub("sidebar", html))
+
+        assert comparable(without_param) == comparable(
+            with_param.replace(f"%3Fversion%3D{current.number}", "")
         )
 
     def test_a_later_publication_leaves_an_earlier_versions_wording_alone(self, client):
@@ -4389,8 +4395,11 @@ class TestPersonalDataPage:
         client.force_login(user)
         confirm(client)
 
+        is_installed = apps.is_installed
         with patch.object(
-            apps, "is_installed", side_effect=lambda name: name != "allauth.account"
+            apps,
+            "is_installed",
+            side_effect=lambda name: name != "allauth.account" and is_installed(name),
         ):
             response = client.get(personal_data_address())
 
@@ -4854,8 +4863,11 @@ class TestDeleteAccountPage:
         client.force_login(user)
         confirm(client)
 
+        is_installed = apps.is_installed
         with patch.object(
-            apps, "is_installed", side_effect=lambda name: name != "allauth.account"
+            apps,
+            "is_installed",
+            side_effect=lambda name: name != "allauth.account" and is_installed(name),
         ):
             response = client.get(delete_address())
 
